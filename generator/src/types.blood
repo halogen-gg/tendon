@@ -1,0 +1,112 @@
+/// How C types in the interface file map to Blood types.
+namespace tendon
+
+pub enum GenError {
+    /// The dump is not one this generator understands.
+    Unsupported { why: str },
+}
+
+/// Named types from the interface file, without the deprecated ones.
+pub struct Types {
+    by_name: Map<str, TypeDef>
+    deprecated: Set<str>
+}
+
+pub fn Types.new(defs: Vec<TypeDef>) -> Types {
+    let by_name: Map<str, TypeDef> = Map.new()
+    let deprecated: Set<str> = Set.new()
+    for t in defs {
+        if t.deprecated.is_some() {
+            deprecated.insert(t.name.clone())
+        } else {
+            by_name.insert(t.name.clone(), t.clone())
+        }
+    }
+    Types { by_name, deprecated }
+}
+
+/// `GDExtensionPropertyInfo` is `PropertyInfo` in Blood; the namespace already says the rest.
+pub fn short_name(name: str) -> str {
+    if name.starts_with("GDExtension") { return name[11..name.len()].clone() }
+    name.clone()
+}
+
+/// Words Blood 0.0.19 does not accept as a plain identifier.
+const KEYWORDS: [str; 40] = [
+    "namespace", "priv", "fn", "struct", "enum", "const", "test", "requires", "ensures", "view",
+    "mut", "move", "let", "if", "else", "match", "loop", "for", "recur", "continue", "while",
+    "return", "break", "region", "self", "Self", "true", "false", "assert", "fail", "try",
+    "provide", "scope", "fork", "all", "race", "quote", "race_ok", "with_timeout", "_",
+]
+
+pub fn ident(name: str) -> str {
+    for k in KEYWORDS {
+        if k == name { return "r#$name" }
+    }
+    name.clone()
+}
+
+priv fn scalar(c: str) -> Option<str> {
+    let blood = match c {
+        "uint8_t" => "u8",
+        "int32_t" => "i32",
+        "uint32_t" => "u32",
+        "char32_t" => "u32",
+        "int64_t" => "i64",
+        "uint64_t" => "u64",
+        "size_t" => "std.ffi.CSize",
+        "float" => "f32",
+        "double" => "f64",
+        _ => return .None,
+    }
+    .Some(blood.clone())
+}
+
+/// `inside_callback` is set for a function pointer's own parameters and result. C has no nested
+/// checking there, and Blood wants a flat signature, so a function pointer becomes an address.
+pub fn Types.map(types: Types, c: str, inside_callback: bool) -> str fails { GenError } {
+    let is_const = c.starts_with("const ")
+    let bare = if is_const { c[6..c.len()].clone() } else { c.clone() }
+    if bare.ends_with("*") {
+        let target = bare[0..bare.len() - 1].trim().clone()
+        if types.by_name.get_view(target) is .Some(t) {
+            if t.kind == "struct" {
+                let kind = if is_const { "Ptr" } else { "MutPtr" }
+                return "std.ffi.$kind<${short_name(target)}>"
+            }
+        } else if types.deprecated.contains(target) {
+            fail GenError.Unsupported { why: "uses the deprecated type $target" }
+        }
+        return "u64"
+    }
+    if scalar(bare) is .Some(s) { return s }
+    let .Some(t) = types.by_name.get_view(bare) else {
+        fail GenError.Unsupported { why: "unknown type $c" }
+    }
+    match t.kind {
+        "enum" => "i32",
+        "handle" => "u64",
+        "alias" => {
+            let .Some(target) = t.ty.clone() else { fail GenError.Unsupported { why: "alias $bare has no target" } }
+            types.map(target, inside_callback)?
+        }
+        "function" => if inside_callback { "u64" } else { types.callback(t)? },
+        "struct" => short_name(bare),
+        _ => fail GenError.Unsupported { why: "$bare has unknown kind ${t.kind}" },
+    }
+}
+
+/// A C function pointer type as `std.ffi.CFn<fn(..) -> R>`.
+pub fn Types.callback(types: Types, t: TypeDef) -> str fails { GenError } {
+    let out = "std.ffi.CFn<fn("
+    if t.arguments is .Some(args) {
+        for i in 0..args.len() {
+            if i > 0 { out.push(", ") }
+            out.push(types.map(args[i].ty, true)?)
+        }
+    }
+    out.push(") -> ")
+    if t.return_value is .Some(r) { out.push(types.map(r.ty, true)?) } else { out.push("()") }
+    out.push(">")
+    out
+}

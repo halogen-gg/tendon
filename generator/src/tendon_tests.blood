@@ -1,0 +1,63 @@
+namespace tendon
+
+const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patch":0,"version_status":"stable",
+"version_full_name":"Godot Engine v4.8.stable.official","precision":"single"},
+"builtin_class_sizes":[{"build_configuration":"float_64","sizes":[{"name":"String","size":8},{"name":"StringName","size":8},{"name":"Variant","size":24}]}],
+"utility_functions":[{"name":"print","hash":1}],
+"classes":[{"name":"Node","methods":[{"name":"_ready","is_virtual":true,"hash":2}]},
+{"name":"Object","constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"notification","is_virtual":false,"hash":3}]}]}"#
+
+const TYPES: str = r#"{"name":"GDExtensionBool","kind":"alias","type":"uint8_t"},
+{"name":"GDExtensionObjectPtr","kind":"handle"},
+{"name":"GDExtensionOld","kind":"struct","members":[],"deprecated":{"since":"4.2"}},
+{"name":"GDExtensionMake","kind":"function","return_value":{"type":"GDExtensionObjectPtr"},"arguments":[{"type":"void*"},{"type":"GDExtensionBool"}]},
+{"name":"GDExtensionInfo","kind":"struct","members":[{"name":"self","type":"GDExtensionBool"},{"name":"make","type":"GDExtensionMake"}]}"#
+
+fn generated(functions: str) -> Output fails { GenError, std.json.Bad } {
+    let interface: Interface = std.json.decode("{\"format_version\":1,\"types\":[$TYPES],\"interface\":[$functions]}")?
+    emit(interface, std.json.decode(API)?, Inputs { engine: "4.8-stable", api_sha256: "a", interface_sha256: "b" })?
+}
+
+fn refusal(functions: str) -> str {
+    try { let _ = generated(functions)?; "accepted" } catch {
+        GenError.Unsupported { why } => why
+        std.json.Bad { .. } => "bad JSON"
+    }
+}
+
+test "struct fields keep C types, and keywords are escaped" {
+    let out = generated("")?
+    assert out.raw.contains("pub struct Info {\n    r#self: u8\n    make: std.ffi.CFn<fn(u64, u8) -> u64>\n}")
+    assert out.layout_check.contains("SAME_FIELD(GDExtensionInfo, godot_raw_Info, self);")
+}
+
+test "functions get an indirect call and a wrapper" {
+    let out = generated(r#"{"name":"use","arguments":[{"name":"p","type":"const GDExtensionInfo*"}],"return_value":{"type":"GDExtensionMake"}}"#)?
+    assert out.raw.contains("@indirect fn use(fp: u64, p: std.ffi.Ptr<Info>) -> u64;")
+    assert out.raw.contains("Calls.use(t.address(0), p)")
+    assert out.raw.contains("@indirect fn call_make(fp: u64, arg0: u64, arg1: u8) -> u64;")
+}
+
+test "deprecated entries are left out and listed" {
+    let out = generated(r#"{"name":"old","deprecated":{"since":"4.1"}}"#)?
+    assert !out.raw.contains("fn old") && !out.raw.contains("struct Old")
+    assert out.manifest.contains("{ \"name\": \"old\", \"reason\": \"deprecated\" }")
+}
+
+test "unknown and deprecated types are refused" {
+    assert refusal(r#"{"name":"f","arguments":[{"name":"p","type":"long"}]}"#) == "unknown type long"
+    assert refusal(r#"{"name":"f","arguments":[{"name":"p","type":"GDExtensionOld*"}]}"#) == "uses the deprecated type GDExtensionOld"
+}
+
+test "a dump missing something the runtime needs is refused" {
+    let interface: Interface = std.json.decode(r#"{"format_version":1,"types":[],"interface":[]}"#)?
+    let api: Api = std.json.decode(API.replace("_ready", "_other"))?
+    let why = try { let _ = emit(interface, api, Inputs { engine: "", api_sha256: "", interface_sha256: "" })?; "" } catch {
+        GenError.Unsupported { why } => why
+    }
+    assert why == "extension_api.json lacks an entry the runtime needs"
+}
+
+test "names become snake case" {
+    assert call_name("GDExtensionPtrDestructor") == "call_ptr_destructor"
+}

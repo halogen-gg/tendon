@@ -1,0 +1,98 @@
+/// The parts of Godot's two API dumps that the generator reads. Unknown keys are skipped, so
+/// anything that decides whether a binding is correct is checked in `check`.
+namespace tendon
+
+@derive(std.Json)
+pub struct Interface {
+    format_version: u64
+    types: Vec<TypeDef>
+    interface: Vec<Function>
+}
+
+@derive(std.Json)
+pub struct Deprecated {
+    since: str
+}
+
+@derive(std.Json)
+pub struct TypeDef {
+    name: str
+    kind: str
+    @std.Json(rename: "type") ty: Option<str>
+    values: Option<Vec<EnumValue>>
+    members: Option<Vec<Slot>>
+    arguments: Option<Vec<Slot>>
+    return_value: Option<Slot>
+    deprecated: Option<Deprecated>
+}
+
+@derive(std.Json)
+pub struct EnumValue {
+    name: str
+    value: i64
+}
+
+/// A struct member, an argument or a return value.
+@derive(std.Json)
+pub struct Slot {
+    name: Option<str>
+    @std.Json(rename: "type") ty: str
+}
+
+@derive(std.Json)
+pub struct Function {
+    name: str
+    arguments: Option<Vec<Slot>>
+    return_value: Option<Slot>
+    deprecated: Option<Deprecated>
+}
+
+@derive(std.Json)
+pub struct Api {
+    header: Header
+    builtin_class_sizes: Vec<SizeTable>
+    utility_functions: Vec<Utility>
+    classes: Vec<Class>
+}
+
+@derive(std.Json)
+pub struct Header {
+    version_major: u64
+    version_minor: u64
+    version_patch: u64
+    version_status: str
+    version_full_name: str
+    precision: str
+}
+
+@derive(std.Json)
+pub struct SizeTable {
+    build_configuration: str
+    sizes: Vec<Size>
+}
+
+@derive(std.Json)
+pub struct Size {
+    name: str
+    size: u64
+}
+
+@derive(std.Json)
+pub struct Utility {
+    name: str
+    hash: u64
+}
+
+@derive(std.Json)
+pub struct Class {
+    name: str
+    methods: Option<Vec<Method>>
+    constants: Option<Vec<EnumValue>>
+}
+
+@derive(std.Json)
+pub struct Method {
+    name: str
+    is_virtual: bool
+    hash: Option<u64>
+}

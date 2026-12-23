@@ -1,0 +1,66 @@
+/// `tendon generate`: turns Godot's API dumps into Blood bindings.
+namespace tendon
+
+const USAGE: str = "usage: tendon generate --api FILE --interface FILE --engine VERSION --output DIR --layout DIR\n"
+
+priv fn option(args: Vec<str>, name: str) -> str fails { GenError } {
+    for i in 0..args.len() {
+        if args[i] == name && i + 1 < args.len() { return args[i + 1].clone() }
+    }
+    fail GenError.Unsupported { why: "missing $name" }
+}
+
+priv fn hex(digest: [u8]) -> str {
+    let out = ""
+    std.enc.push_hex(mut out, digest, digest.len())
+    out
+}
+
+/// `4.8-stable`, the way Godot names its releases.
+pub fn engine_name(h: Header) -> str {
+    let patch = if h.version_patch > 0 { ".${h.version_patch}" } else { "" }
+    "${h.version_major}.${h.version_minor}$patch-${h.version_status}"
+}
+
+priv fn generate(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio }
+    fails { GenError, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let api_text = std.sys.Fs.read_text(option(args, "--api")?)?
+    let interface_text = std.sys.Fs.read_text(option(args, "--interface")?)?
+    let engine = option(args, "--engine")?
+    let output = option(args, "--output")?
+    let layout = option(args, "--layout")?
+
+    let api: Api = std.json.decode(api_text)?
+    let interface: Interface = std.json.decode(interface_text)?
+    let found = engine_name(api.header)
+    if found != engine { fail GenError.Unsupported { why: "the dump is from $found, not $engine" } }
+
+    let made = emit(interface, api, Inputs {
+        engine: engine.clone(),
+        api_sha256: hex(std.crypto.sha256(api_text)),
+        interface_sha256: hex(std.crypto.sha256(interface_text)),
+    })?
+    std.sys.Fs.make_dir_all(output)?
+    std.sys.Fs.make_dir_all(layout)?
+    std.sys.write_text(std.path.join(output, "raw.blood"), made.raw)?
+    std.sys.write_text(std.path.join(output, "manifest.json"), made.manifest)?
+    std.sys.write_text(std.path.join(layout, "layout.blood"), made.layout)?
+    std.sys.write_text(std.path.join(layout, "check.c"), made.layout_check)?
+    std.sys.Stdio.write_out("tendon: wrote bindings for Godot $engine\n")?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 0 || args[0] != "generate" {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        try { generate(args)?; 0 } catch {
+            GenError.Unsupported { why } => { std.sys.Stdio.eprintln("tendon: $why"); 1 }
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("tendon: could not read or write a file"); 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("tendon: input is not UTF-8"); 1 }
+            std.json.Bad { at, .. } => { std.sys.Stdio.eprintln("tendon: bad JSON at byte $at"); 1 }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+/// Reads the API files a Godot editor dumps and writes the raw Blood bindings.
+Package {
+    name: "tendon"
+    src: "src"
+    entry: "tendon.main"
+    caps: [.Env, .Fs, .Stdio]
+}
