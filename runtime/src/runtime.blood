@@ -1,0 +1,336 @@
+/// State that outlives a single engine callback.
+///
+/// Blood has no globals, so everything lives in one block from the engine's allocator. Its address
+/// is the `userdata` Godot hands back to each callback. The block stays valid from `Runtime.start`
+/// to `Runtime.stop`.
+namespace godot_runtime
+
+/// Names the extension may intern, by index.
+pub const NAME_CAPACITY: u64 = 32
+
+const FIRST_SLOTS: u32 = 64
+const NO_SLOT: u32 = 0
+const IN_USE: u32 = 0xFFFF_FFFF
+
+@repr(C)
+@derive(Copy)
+priv struct State {
+    table: godot.raw.Table
+    library: u64
+    main_thread: u64
+    names: u64
+    slots: u64
+    capacity: u32
+    /// Index + 1 of the first free slot.
+    free: u32
+    live: u32
+    rejected: u32
+    int_to_variant: u64
+    variant_to_int: u64
+    /// Memory the extension keeps for itself, or 0. Freed with the runtime.
+    user: u64
+    /// Holds an integer for the length of one engine call that cannot call back into us.
+    cell: i64
+}
+
+@repr(C)
+@derive(Copy)
+priv struct Slot {
+    generation: u32
+    /// `IN_USE`, or index + 1 of the next free slot.
+    next: u32
+    instance: Instance
+}
+
+/// What the runtime keeps for each engine object of an extension class.
+@repr(C)
+@derive(Copy)
+pub struct Instance {
+    object: u64
+    value: i64
+}
+
+@derive(Copy)
+pub struct Runtime { priv base: u64 }
+
+/// Reports to Godot's error log before the runtime exists. Works as soon as `get_proc_address` does.
+priv fn report(get_proc: u64, message: std.ffi.CStr) needs { std.Unsafe, godot.raw.Calls } {
+    let print_error = godot.raw.Calls.get_proc_address(get_proc, c"print_error".as_ptr())
+    if print_error != 0 {
+        godot.raw.Calls.print_error(print_error, message.as_ptr(), c"tendon_entry".as_ptr(), c"runtime.blood".as_ptr(), 0, 0)
+    }
+}
+
+pub extern service Loader {
+    @target(os: "windows") fn module_handle(flags: u32, address: u64, out: u64) -> i32 = "GetModuleHandleExW";
+    @target(os: "linux") fn dladdr(address: u64, info: u64) -> i32 = "dladdr";
+    @target(os: "linux") fn dlopen(path: u64, flags: i32) -> u64 = "dlopen";
+}
+
+/// Keeps this library mapped until the process ends. Blood registers a per-thread exit hook that it
+/// never removes (std/rt/win32.blood, "CDYLIB LIFETIME INVARIANT"), so if Godot really unloaded the
+/// library, the next thread to exit would jump into unmapped memory. `scratch` holds four words.
+priv fn pin(address: u64, scratch: u64) -> bool needs { std.Unsafe, Loader } {
+    if std.os.target() is .Windows {
+        // GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+        Loader.module_handle(5, address, scratch) != 0
+    } else {
+        // The first word of Dl_info is the path. RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE
+        Loader.dladdr(address, scratch) != 0
+            && Loader.dlopen(std.ffi.Ptr.from_raw<u64>(scratch).read(), 0x1006) != 0
+    }
+}
+
+/// Resolves every engine function and checks the version. Returns nothing, and leaves nothing
+/// allocated, if the engine is not one these bindings were generated for. `own_address` is any
+/// function in the extension's library.
+pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Runtime>
+    needs { std.Unsafe, Loader, godot.raw.Calls } {
+    if get_proc == 0 || library == 0 { return .None }
+    let alloc = godot.raw.Calls.get_proc_address(get_proc, c"mem_alloc2".as_ptr())
+    let release = godot.raw.Calls.get_proc_address(get_proc, c"mem_free2".as_ptr())
+    if alloc == 0 || release == 0 {
+        report(get_proc, c"Tendon needs Godot 4.8")
+        return .None
+    }
+    let head = std.mem.size_of<State>()
+    let procs = godot.raw.PROC_COUNT * 8
+    let size = head + procs + NAME_CAPACITY * 8
+    let base = godot.raw.Calls.mem_alloc2(alloc, std.ffi.CSize.from_u64(size), 0)
+    if base == 0 { return .None }
+
+    let table = std.ffi.MutPtr.from_raw<u64>(base + head)
+    for i in 0..godot.raw.PROC_COUNT {
+        let address = godot.raw.Calls.get_proc_address(get_proc, godot.raw.proc_name(i).as_ptr())
+        if address == 0 {
+            report(get_proc, c"Tendon: this engine lacks a function the bindings need")
+            godot.raw.Calls.mem_free2(release, base, 0)
+            return .None
+        }
+        table.write_at(i, address)
+    }
+    let names = std.ffi.MutPtr.from_raw<u64>(base + head + procs)
+    for i in 0..NAME_CAPACITY { names.write_at(i, 0) }
+
+    let rt = Runtime { base }
+    rt.save(State {
+        table: godot.raw.Table.at(table.raw()), library, main_thread: std.perf.thread_id(), names: names.raw(),
+        slots: 0, capacity: 0, free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, cell: 0,
+    })
+    if !rt.version_matches() {
+        report(get_proc, c"Tendon: these bindings are for Godot 4.8")
+        rt.stop()
+        return .None
+    }
+    let scratch = rt.alloc(32)
+    let pinned = scratch != 0 && pin(own_address, scratch)
+    rt.release(scratch)
+    if !pinned {
+        report(get_proc, c"Tendon: could not keep the library loaded")
+        rt.stop()
+        return .None
+    }
+    let s = rt.load()
+    rt.save(State {
+        int_to_variant: s.table.get_variant_from_type_constructor(godot.raw.VARIANT_TYPE_INT),
+        variant_to_int: s.table.get_variant_to_type_constructor(godot.raw.VARIANT_TYPE_INT),
+        ..s
+    })
+    .Some(rt)
+}
+
+/// The runtime behind a callback's `userdata`.
+pub fn Runtime.from_userdata(userdata: u64) -> Runtime needs { std.Unsafe } { Runtime { base: userdata } }
+pub fn Runtime.userdata(rt: Runtime) -> u64 { rt.base }
+
+priv fn Runtime.load(rt: Runtime) -> State needs { std.Unsafe } { std.ffi.Ptr.from_raw<State>(rt.base).read() }
+priv fn Runtime.save(rt: Runtime, s: State) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<State>(rt.base).write(s) }
+
+pub fn Runtime.table(rt: Runtime) -> godot.raw.Table needs { std.Unsafe } { rt.load().table }
+pub fn Runtime.library(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().library }
+pub fn Runtime.live(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().live }
+pub fn Runtime.rejected(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().rejected }
+
+pub fn Runtime.user(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().user }
+
+/// Hands over a block from `alloc`.
+pub fn Runtime.set_user(rt: Runtime, address: u64) needs { std.Unsafe } {
+    let s = rt.load()
+    rt.save(State { user: address, ..s })
+}
+
+pub fn Runtime.alloc(rt: Runtime, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    rt.table().mem_alloc2(std.ffi.CSize.from_u64(bytes), 0)
+}
+pub fn Runtime.release(rt: Runtime, address: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if address != 0 { rt.table().mem_free2(address, 0) }
+}
+
+priv fn Runtime.version_matches(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    let p = rt.alloc(std.mem.size_of<godot.raw.GodotVersion2>())
+    if p == 0 { return false }
+    let out = std.ffi.MutPtr.from_raw<godot.raw.GodotVersion2>(p)
+    rt.table().get_godot_version2(out)
+    let v = out.read()
+    rt.release(p)
+    v.major == godot.raw.ENGINE_MAJOR && v.minor == godot.raw.ENGINE_MINOR
+}
+
+/// Frees everything. The runtime and every handle are dead afterwards.
+pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
+    let s = rt.load()
+    let destroy = s.table.variant_get_ptr_destructor(godot.raw.VARIANT_TYPE_STRING_NAME)
+    let names = std.ffi.MutPtr.from_raw<u64>(s.names)
+    for i in 0..NAME_CAPACITY {
+        if names.read_at(i) != 0 { godot.raw.Calls.call_ptr_destructor(destroy, names.add(i).raw()) }
+    }
+    rt.release(s.slots)
+    rt.release(s.user)
+    rt.release(rt.base)
+}
+
+/// Whether this is the thread the extension was started on.
+pub fn Runtime.on_main_thread(rt: Runtime) -> bool needs { std.Unsafe } {
+    let s = rt.load()
+    s.main_thread == std.perf.thread_id()
+}
+
+/// Counts a refused call and reports it to Godot's error log.
+pub fn Runtime.reject(rt: Runtime, message: std.ffi.CStr, function: std.ffi.CStr) needs { std.Unsafe, godot.raw.Calls } {
+    // Other threads must not write the state.
+    if rt.on_main_thread() {
+        let s = rt.load()
+        rt.save(State { rejected: s.rejected.wrapping_add(1), ..s })
+    }
+    rt.table().print_error(message.as_ptr(), function.as_ptr(), c"runtime.blood".as_ptr(), 0, 0)
+}
+
+// Names
+
+/// Interns `text` as name number `index`. Asking again for the same index keeps the first one.
+pub fn Runtime.set_name(rt: Runtime, index: u64, text: std.ffi.CStr) needs { std.Unsafe, godot.raw.Calls }
+    requires index < NAME_CAPACITY {
+    let at = std.ffi.MutPtr.from_raw<u64>(rt.load().names).add(index)
+    if at.read() == 0 { rt.table().string_name_new_with_latin1_chars(at.raw(), text.as_ptr(), 0) }
+}
+
+/// Address of a `StringName`, for passing to the engine.
+pub fn Runtime.name(rt: Runtime, index: u64) -> u64 needs { std.Unsafe } requires index < NAME_CAPACITY {
+    std.ffi.Ptr.from_raw<u64>(rt.load().names).add(index).raw()
+}
+
+/// Godot interns names, so equal names hold the same pointer.
+pub fn Runtime.is_name(rt: Runtime, index: u64, name: u64) -> bool needs { std.Unsafe } requires index < NAME_CAPACITY {
+    name != 0 && std.ffi.Ptr.from_raw<u64>(name).read() == std.ffi.Ptr.from_raw<u64>(rt.name(index)).read()
+}
+
+// Instances. Godot stores a handle, never an address: generation in the high half, index + 1 in the
+// low half. A handle whose slot was freed or reused no longer matches and is refused.
+
+priv fn Runtime.slot(rt: Runtime, index: u32) -> std.ffi.MutPtr<Slot> needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<Slot>(rt.load().slots).add(index.to_u64())
+}
+
+priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    let s = rt.load()
+    let capacity = if s.capacity == 0 { FIRST_SLOTS } else { s.capacity * 2 }
+    let bytes = std.ffi.CSize.from_u64(capacity.to_u64() * std.mem.size_of<Slot>())
+    let slots = if s.slots == 0 { s.table.mem_alloc2(bytes, 0) } else { s.table.mem_realloc2(s.slots, bytes, 0) }
+    if slots == 0 { return false }
+    let first = std.ffi.MutPtr.from_raw<Slot>(slots)
+    for i in s.capacity..capacity {
+        let next = if i + 1 < capacity { i + 2 } else { s.free }
+        first.write_at(i.to_u64(), Slot { generation: 1, next, instance: Instance { object: 0, value: 0 } })
+    }
+    rt.save(State { slots, capacity, free: s.capacity + 1, ..s })
+    true
+}
+
+/// Returns 0 if there is no memory left.
+pub fn Runtime.add_instance(rt: Runtime, object: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    if rt.load().free == NO_SLOT && !rt.grow() { return 0 }
+    let s = rt.load()
+    let at = rt.slot(s.free - 1)
+    let slot = at.read()
+    at.write(Slot { next: IN_USE, instance: Instance { object, value: 0 }, ..slot })
+    rt.save(State { free: slot.next, live: s.live + 1, ..s })
+    (slot.generation.to_u64() << 32) | s.free.to_u64()
+}
+
+priv fn Runtime.find(rt: Runtime, handle: u64) -> Option<u32> needs { std.Unsafe } {
+    let low = handle & 0xFFFF_FFFF
+    if low == 0 || low > rt.load().capacity.to_u64() { return .None }
+    let index = (low - 1).to_u32()
+    let slot = rt.slot(index).read()
+    if slot.next != IN_USE || slot.generation.to_u64() != handle >> 32 { return .None }
+    .Some(index)
+}
+
+pub fn Runtime.instance(rt: Runtime, handle: u64) -> Option<Instance> needs { std.Unsafe } {
+    let .Some(index) = rt.find(handle) else { return .None }
+    .Some(rt.slot(index).read().instance)
+}
+
+pub fn Runtime.set_value(rt: Runtime, handle: u64, value: i64) -> bool needs { std.Unsafe } {
+    let .Some(index) = rt.find(handle) else { return false }
+    let at = rt.slot(index)
+    let slot = at.read()
+    at.write(Slot { instance: Instance { value, ..slot.instance }, ..slot })
+    true
+}
+
+pub fn Runtime.remove_instance(rt: Runtime, handle: u64) -> bool needs { std.Unsafe } {
+    let .Some(index) = rt.find(handle) else { return false }
+    let s = rt.load()
+    let generation = rt.slot(index).read().generation.wrapping_add(1)
+    rt.slot(index).write(Slot {
+        // Generation 0 would make a handle look like a bare index.
+        generation: if generation == 0 { 1 } else { generation }, next: s.free,
+        instance: Instance { object: 0, value: 0 },
+    })
+    rt.save(State { free: index + 1, live: s.live - 1, ..s })
+    true
+}
+
+// Values
+
+/// Writes `value` over the initialized Variant at `out`, which must not own anything yet.
+pub fn Runtime.write_int(rt: Runtime, out: u64, value: i64) needs { std.Unsafe, godot.raw.Calls } {
+    let s = rt.load()
+    rt.save(State { cell: value, ..s })
+    godot.raw.Calls.call_variant_from_type_constructor_func(s.int_to_variant, out, rt.cell())
+}
+
+/// Reads the Variant at `from`, or nothing if it is not an integer.
+pub fn Runtime.read_int(rt: Runtime, from: u64) -> Option<i64> needs { std.Unsafe, godot.raw.Calls } {
+    let s = rt.load()
+    if s.table.variant_get_type(from) != godot.raw.VARIANT_TYPE_INT { return .None }
+    godot.raw.Calls.call_type_from_variant_constructor_func(s.variant_to_int, rt.cell(), from)
+    .Some(rt.load().cell)
+}
+
+priv fn Runtime.cell(rt: Runtime) -> u64 { rt.base + std.mem.size_of<State>() - 8 }
+
+/// Prints a line through Godot's own `print`.
+pub fn Runtime.print(rt: Runtime, text: std.ffi.CStr) needs { std.Unsafe, godot.raw.Calls } {
+    let t = rt.table()
+    // One argument address, a String and a Variant.
+    let block = rt.alloc(16 + godot.raw.SIZE_VARIANT)
+    if block == 0 { return }
+    let string = block + 8
+    let variant = block + 16
+    t.string_new_with_utf8_chars(string, text.as_ptr())
+    godot.raw.Calls.call_variant_from_type_constructor_func(t.get_variant_from_type_constructor(godot.raw.VARIANT_TYPE_STRING), variant, string)
+    std.ffi.MutPtr.from_raw<u64>(block).write(variant)
+    let name = rt.alloc(godot.raw.SIZE_STRINGNAME)
+    if name != 0 {
+        t.string_name_new_with_latin1_chars(name, c"print".as_ptr(), 0)
+        let print = t.variant_get_ptr_utility_function(name, godot.raw.HASH_UTILITY_PRINT)
+        if print != 0 { godot.raw.Calls.call_ptr_utility_function(print, 0, block, 1) }
+        godot.raw.Calls.call_ptr_destructor(t.variant_get_ptr_destructor(godot.raw.VARIANT_TYPE_STRING_NAME), name)
+        rt.release(name)
+    }
+    t.variant_destroy(variant)
+    godot.raw.Calls.call_ptr_destructor(t.variant_get_ptr_destructor(godot.raw.VARIANT_TYPE_STRING), string)
+    rt.release(block)
+}

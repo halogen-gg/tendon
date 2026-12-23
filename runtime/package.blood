@@ -1,0 +1,8 @@
+/// Keeps an extension's state between engine callbacks: engine functions, names and instances.
+Package {
+    name: "godot_runtime"
+    src: "src"
+    caps: []
+    deps: [Dep { name: "godot", allow_ffi: true }]
+    ffi: Ffi { symbols: ["@indirect", "GetModuleHandleExW", "dladdr", "dlopen"] }
+}
