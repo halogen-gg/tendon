@@ -1,0 +1,21 @@
+# Exact tools Tendon is built and verified with. Read by tools/lock.py. See docs/toolchain.md.
+
+[blood]
+version = "0.0.19"
+commit = "2d107f137191b2c89b36998034017627a48fbf34"
+url = "https://github.com/anomalyco/blood"
+license = "MIT"
+
+[blood.linux]
+archive = "blood-0.0.19-linux-x86_64.tar.gz"
+sha256 = "1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8"
+binary_sha256 = "64eca06fd298496edcc7b99600f6f7dbee20939b64cfa46b2c255155e76c573d"
+
+[llvm]
+# Windows only. Same version as upstream Blood's Windows CI. Blood itself accepts Clang 16+.
+version = "21.1.8"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[llvm.windows]
+archive = "clang+llvm-21.1.8-x86_64-pc-windows-msvc.tar.xz"
+sha256 = "749d22f565fcd5718dbed06512572d0e5353b502c03fe1f7f17ee8b8aca21a47"
