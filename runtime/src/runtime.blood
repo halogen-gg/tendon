@@ -10,17 +10,25 @@ pub const NAME_CAPACITY: u64 = 32
 
 const FIRST_SLOTS: u32 = 64
 const NO_SLOT: u32 = 0
-const IN_USE: u32 = 0xFFFF_FFFF
+pub const IN_USE: u32 = 0xFFFF_FFFF
+
+/// The start of the runtime's block: what a callback needs to tell whether it may go ahead.
+/// Callbacks without a trap boundary read it themselves, see `docs/decisions/0003-performance.md`.
+@repr(C)
+@derive(Copy)
+pub struct Live {
+    main_thread: u64
+    slots: u64
+    capacity: u32
+}
 
 @repr(C)
 @derive(Copy)
 priv struct State {
+    live_check: Live
     table: godot.raw.Table
     library: u64
-    main_thread: u64
     names: u64
-    slots: u64
-    capacity: u32
     /// Index + 1 of the first free slot.
     free: u32
     live: u32
@@ -35,7 +43,7 @@ priv struct State {
 
 @repr(C)
 @derive(Copy)
-priv struct Slot {
+pub struct Slot {
     generation: u32
     /// `IN_USE`, or index + 1 of the next free slot.
     next: u32
@@ -114,8 +122,8 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
 
     let rt = Runtime { base }
     rt.save(State {
-        table: godot.raw.Table.at(table.raw()), library, main_thread: std.perf.thread_id(), names: names.raw(),
-        slots: 0, capacity: 0, free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, cell: 0,
+        live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0 },
+        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, cell: 0,
     })
     if !rt.version_matches() {
         report(get_proc, c"Tendon: these bindings are for Godot 4.8")
@@ -184,7 +192,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     for i in 0..NAME_CAPACITY {
         if names.read_at(i) != 0 { godot.raw.Calls.call_ptr_destructor(destroy, names.add(i).raw()) }
     }
-    rt.release(s.slots)
+    rt.release(s.live_check.slots)
     rt.release(s.user)
     rt.release(rt.base)
 }
@@ -192,7 +200,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
 /// Whether this is the thread the extension was started on.
 pub fn Runtime.on_main_thread(rt: Runtime) -> bool needs { std.Unsafe } {
     let s = rt.load()
-    s.main_thread == std.perf.thread_id()
+    s.live_check.main_thread == std.perf.thread_id()
 }
 
 /// Counts a refused call and reports it to Godot's error log.
@@ -228,21 +236,22 @@ pub fn Runtime.is_name(rt: Runtime, index: u64, name: u64) -> bool needs { std.U
 // low half. A handle whose slot was freed or reused no longer matches and is refused.
 
 priv fn Runtime.slot(rt: Runtime, index: u32) -> std.ffi.MutPtr<Slot> needs { std.Unsafe } {
-    std.ffi.MutPtr.from_raw<Slot>(rt.load().slots).add(index.to_u64())
+    std.ffi.MutPtr.from_raw<Slot>(rt.load().live_check.slots).add(index.to_u64())
 }
 
 priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {
     let s = rt.load()
-    let capacity = if s.capacity == 0 { FIRST_SLOTS } else { s.capacity * 2 }
+    let old = s.live_check
+    let capacity = if old.capacity == 0 { FIRST_SLOTS } else { old.capacity * 2 }
     let bytes = std.ffi.CSize.from_u64(capacity.to_u64() * std.mem.size_of<Slot>())
-    let slots = if s.slots == 0 { s.table.mem_alloc2(bytes, 0) } else { s.table.mem_realloc2(s.slots, bytes, 0) }
+    let slots = if old.slots == 0 { s.table.mem_alloc2(bytes, 0) } else { s.table.mem_realloc2(old.slots, bytes, 0) }
     if slots == 0 { return false }
     let first = std.ffi.MutPtr.from_raw<Slot>(slots)
-    for i in s.capacity..capacity {
+    for i in old.capacity..capacity {
         let next = if i + 1 < capacity { i + 2 } else { s.free }
         first.write_at(i.to_u64(), Slot { generation: 1, next, instance: Instance { object: 0, value: 0 } })
     }
-    rt.save(State { slots, capacity, free: s.capacity + 1, ..s })
+    rt.save(State { live_check: Live { slots, capacity, ..old }, free: old.capacity + 1, ..s })
     true
 }
 
@@ -259,7 +268,7 @@ pub fn Runtime.add_instance(rt: Runtime, object: u64) -> u64 needs { std.Unsafe,
 
 priv fn Runtime.find(rt: Runtime, handle: u64) -> Option<u32> needs { std.Unsafe } {
     let low = handle & 0xFFFF_FFFF
-    if low == 0 || low > rt.load().capacity.to_u64() { return .None }
+    if low == 0 || low > rt.load().live_check.capacity.to_u64() { return .None }
     let index = (low - 1).to_u32()
     let slot = rt.slot(index).read()
     if slot.next != IN_USE || slot.generation.to_u64() != handle >> 32 { return .None }

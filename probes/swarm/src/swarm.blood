@@ -267,8 +267,18 @@ pub fn get_virtual(userdata: u64, name: u64, hash: u32) -> u64 {
     }
 }
 
+/// What one frame has in common for every mover.
+@derive(Copy)
+priv struct Frame {
+    pull: f32
+    delta: f32
+}
+
+priv fn frame(delta: f64) -> Frame { Frame { pull: (PULL * delta).to_f32(), delta: delta.to_f32() } }
+
 /// One step: accelerate towards the middle, slow down a little, move, bounce off the edges.
-priv fn step(body: Body, pull: f32, delta: f32) -> Body {
+@inline(always)
+priv fn step(body: Body, f: Frame) -> Body {
     let dx = WIDTH * 0.5 - body.pos.x
     let dy = HEIGHT * 0.5 - body.pos.y
     let square = dx * dx + dy * dy
@@ -277,21 +287,20 @@ priv fn step(body: Body, pull: f32, delta: f32) -> Body {
         dx = dx / length
         dy = dy / length
     }
-    let vx = (body.vel.x + dx * pull) * DRAG
-    let vy = (body.vel.y + dy * pull) * DRAG
-    let x = body.pos.x + vx * delta
-    let y = body.pos.y + vy * delta
+    let vx = (body.vel.x + dx * f.pull) * DRAG
+    let vy = (body.vel.y + dy * f.pull) * DRAG
+    let x = body.pos.x + vx * f.delta
+    let y = body.pos.y + vy * f.delta
     if x < 0.0 { x = 0.0; vx = -vx } else if x > WIDTH { x = WIDTH; vx = -vx }
     if y < 0.0 { y = 0.0; vy = -vy } else if y > HEIGHT { y = HEIGHT; vy = -vy }
     Body { pos: Vec2 { x, y }, vel: Vec2 { x: vx, y: vy } }
 }
 
-priv fn advance(user: u64, index: u64, delta: f64) needs { std.Unsafe } {
-    let pos = positions(user).add(index)
-    let vel = velocities(user).add(index)
-    let next = step(Body { pos: pos.read(), vel: vel.read() }, (PULL * delta).to_f32(), delta.to_f32())
-    pos.write(next.pos)
-    vel.write(next.vel)
+@inline(always)
+priv fn advance(pos: std.ffi.MutPtr<Vec2>, vel: std.ffi.MutPtr<Vec2>, index: u64, f: Frame) needs { std.Unsafe } {
+    let next = step(Body { pos: pos.read_at(index), vel: vel.read_at(index) }, f)
+    pos.write_at(index, next.pos)
+    vel.write_at(index, next.vel)
 }
 
 /// Hands one stored position to its node.
@@ -317,8 +326,9 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
         // `_process` is the only virtual `get_virtual` answers for.
         let delta = std.ffi.Ptr.from_raw<f64>(std.ffi.Ptr.from_raw<u64>(args).read()).read()
         let index = (handle & 0xFFFF_FFFF) - 1
-        advance(rt.user(), index, delta)
-        place(rt, rt.user(), index)
+        let user = rt.user()
+        advance(positions(user), velocities(user), index, frame(delta))
+        place(rt, user, index)
     } }
 }
 
@@ -336,12 +346,14 @@ priv fn invoke(rt: godot_runtime.Runtime, id: u64, index: u64, argument: u64) ->
         place(rt, user, index)
         return 1
     }
-    let delta = if id == PUBLISH { 0.0 } else { std.ffi.Ptr.from_raw<f64>(argument).read() }
+    let f = frame(if id == PUBLISH { 0.0 } else { std.ffi.Ptr.from_raw<f64>(argument).read() })
     let all = objects(user)
+    let pos = positions(user)
+    let vel = velocities(user)
     let count: i64 = 0
     for i in 0..CAPACITY {
         if all.read_at(i) == 0 { continue }
-        if id != PUBLISH { advance(user, i, delta) }
+        if id != PUBLISH { advance(pos, vel, i, f) }
         if id != UPDATE_ALL { place(rt, user, i) }
         count += 1
     }

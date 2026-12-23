@@ -1,7 +1,8 @@
 /// The smallest useful extension: a Node subclass with `_ready` and a few methods.
 ///
 /// Godot only ever calls the `@c_fn` functions below. Each one runs behind Blood's trap boundary,
-/// so a trap ends the callback and never unwinds through the engine.
+/// so a trap ends the callback and never unwinds through the engine. Blood leaves the boundary out
+/// where it can prove that nothing traps, which `ptrcall_simple` is written for.
 namespace node_probe
 
 const CLASS: u64 = 0
@@ -27,7 +28,11 @@ const METHODS: u64 = 6
 pub struct Method {
     runtime: u64
     id: u64
+    /// Address of `ptrcall`.
+    guarded: u64
 }
+
+pub extern service Guarded { @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64); }
 
 /// Arguments of `notification(NOTIFICATION_POSTINITIALIZE, false)`, laid out for ptrcall.
 @repr(C)
@@ -47,6 +52,7 @@ pub extern service Symbols {
     @c_symbol("tendon_get_virtual") fn get_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u32) -> u64>;
     @c_symbol("tendon_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_call") fn call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, std.ffi.MutPtr<godot.raw.CallError>) -> ()>;
+    @c_symbol("tendon_ptrcall_simple") fn ptrcall_simple_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
 }
 
@@ -175,10 +181,11 @@ priv fn register_methods(rt: godot_runtime.Runtime, methods: u64) needs { std.Un
     for id in 0..METHODS {
         rt.set_name(FIRST_METHOD + id, method_name(id))
         let data = std.ffi.MutPtr.from_raw<Method>(methods).add(id)
-        data.write(Method { runtime: rt.userdata(), id })
+        data.write(Method { runtime: rt.userdata(), id, guarded: Symbols.ptrcall_ptr().raw() })
         info.write(godot.raw.ClassMethodInfo {
             name: rt.name(FIRST_METHOD + id), method_userdata: data.raw(),
-            call_func: Symbols.call_ptr(), ptrcall_func: Symbols.ptrcall_ptr(),
+            call_func: Symbols.call_ptr(),
+            ptrcall_func: if id <= ADD { Symbols.ptrcall_simple_ptr() } else { Symbols.ptrcall_ptr() },
             method_flags: godot.raw.METHOD_FLAGS_DEFAULT.to_u32(),
             has_return_value: 1, return_value_info: returned,
             return_value_metadata: godot.raw.METHOD_ARGUMENT_METADATA_INT_IS_INT64,
@@ -255,12 +262,14 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
     } }
 }
 
-priv fn invoke(rt: godot_runtime.Runtime, id: u64, me: godot_runtime.Instance, amount: i64) -> i64 needs { std.Unsafe } {
+priv fn invoke(rt: godot_runtime.Runtime, id: u64, me: godot_runtime.Instance, amount: i64) -> i64 needs { std.Unsafe, godot.raw.Calls } {
     match id {
         0 => 42,
         1 => me.value,
         2 => amount.wrapping_add(1),
         3 => {
+            // Lets the engine call back in first, so harness.c can check a trap after nested callbacks.
+            rt.release(rt.alloc(8))
             // Out of bounds on purpose, to show what a bug in a method does.
             let xs: Vec<i64> = [1, 2]
             xs[id]
@@ -328,5 +337,29 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
             std.ffi.Ptr.from_raw<i64>(std.ffi.Ptr.from_raw<u64>(args).read()).read()
         }
         out.write(invoke(rt, method.id, me, amount))
+    } }
+}
+
+/// `ptrcall` for the methods up to `add`, which cannot trap. It handles a live instance on the main
+/// thread and leaves everything else to `ptrcall`. Blood checks the claim: with anything in here that
+/// could trap, the boundary comes back, and the gate fails because it looks for one.
+@c_fn("tendon_ptrcall_simple")
+pub fn ptrcall_simple(userdata: u64, handle: u64, args: u64, ret: u64) {
+    provide { std.Unsafe } { provide { Guarded } {
+        let method = std.ffi.load_unchecked<Method>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(method.runtime)
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let result: i64 = 42
+                if method.id == READY_COUNT { result = slot.instance.value }
+                if method.id == ADD { result = std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)).wrapping_add(1) }
+                std.ffi.store_unchecked<i64>(ret, result)
+                return
+            }
+        }
+        let guarded = method.guarded
+        if guarded != 0 { Guarded.ptrcall(guarded, userdata, handle, args, ret) }
     } }
 }

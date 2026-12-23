@@ -195,7 +195,7 @@ def main():
                 "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                 "system": g.SYSTEM, "os": platform.platform(), "cpu": cpu_name(), "cores": os.cpu_count(),
                 "source_sha256": g.source_hash(), **gate.facts, "godot_runtime": template.name,
-                "blood_build": "blood build --emit cdylib (default release build)", "c_build": " ".join(("clang", *g.C_FLAGS, "-shared")),
+                "blood_build": " ".join(("blood build --emit cdylib", *g.LTO)), "c_build": " ".join(("clang", *g.C_FLAGS, "-shared")),
                 "summary": summarize(suite, sessions, starts), "sessions": sessions, "starts": starts,
             }
             save(report, g.REPO / "build" / "bench" / f"{g.SYSTEM}-{suite}.json")

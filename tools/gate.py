@@ -40,6 +40,10 @@ SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures
 MIN_TESTS = 10
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
+# Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
+LTO = ("--lto", "thin")
+# Smaller than any jump buffer, larger than what a simple callback keeps on its stack.
+GUARD_FRAME = 0x80
 # What Blood compiles with. Any C we compare against gets the same.
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("blood", "c", "unchecked", "gdscript")
@@ -197,8 +201,18 @@ class Gate:
         folder.mkdir(parents=True, exist_ok=True)
         lib = folder / (f"{package}.dll" if WINDOWS else f"lib{package}.so")
         extra = ["--emit-header", folder / f"{package}.h"] if header else []
-        self.ok(package, self.blood, "build", package, "--emit", "cdylib", *extra, "-o", lib)
+        self.ok(package, self.blood, "build", package, "--emit", "cdylib", *LTO, *extra, "-o", lib)
         return lib
+
+    def guarded(self, lib, name):
+        """Whether an exported callback has a trap boundary, going by the room it makes for a jump buffer."""
+        tool = Path(self.clang).parent / "llvm-objdump.exe" if WINDOWS else (
+            shutil.which("llvm-objdump") or shutil.which("llvm-objdump-18") or "objdump")
+        out, _ = self.ok("harness", tool, "-d", "--no-show-raw-insn", lib)
+        require(f"<{name}>:" in out, f"{name} is not in the disassembly")
+        start = out.split(f"<{name}>:", 1)[1].splitlines()[1:20]
+        frames = [int(m[1], 16) for m in (re.search(r"\bsubq?\s+\$0x([0-9a-f]+),\s*%rsp", line) for line in start) if m]
+        return max(frames, default=0) >= GUARD_FRAME
 
     def cc(self, log, *args):
         return self.ok(log, self.clang, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.api}", *args)
@@ -289,12 +303,14 @@ class Gate:
             out, _ = self.ok("harness", nm, "-D", "--defined-only", lib)
             symbols = re.findall(r" T (\w+)", out)
         require("tendon_entry" in symbols, f"tendon_entry is not exported: {symbols}")
+        require(self.guarded(lib, "tendon_ptrcall"), "tendon_ptrcall lost its trap boundary")
+        require(not self.guarded(lib, "tendon_ptrcall_simple"), "tendon_ptrcall_simple can trap, so Blood guards it")
         exe = self.work / ("harness.exe" if WINDOWS else "harness")
-        link = [] if WINDOWS else ["-ldl"]
+        link = [] if WINDOWS else ["-ldl", "-pthread"]
         self.cc("harness", "-Wno-cast-function-type", self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
         out, _ = self.ok("harness", exe, lib)
-        self.checks(out.replace("harness: ", "done: "), 26)
-        return "26 checks without Godot"
+        self.checks(out.replace("harness: ", "done: "), 32)
+        return "32 checks without Godot"
 
     def editor(self):
         # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits

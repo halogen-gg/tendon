@@ -13,11 +13,16 @@
 #define OPEN(p) ((void *)LoadLibraryA(p))
 #define FIND(l, s) ((void *)GetProcAddress((HMODULE)(l), s))
 #define CLOSE(l) (FreeLibrary((HMODULE)(l)) != 0)
+#define THREAD(name) static DWORD WINAPI name(void *p)
+#define RUN(f, p) do { HANDLE t = CreateThread(NULL, 0, f, p, 0, NULL); WaitForSingleObject(t, INFINITE); CloseHandle(t); } while (0)
 #else
 #include <dlfcn.h>
+#include <pthread.h>
 #define OPEN(p) dlopen(p, RTLD_NOW | RTLD_LOCAL)
 #define FIND(l, s) dlsym(l, s)
 #define CLOSE(l) (dlclose(l) == 0)
+#define THREAD(name) static void *name(void *p)
+#define RUN(f, p) do { pthread_t t; if (!pthread_create(&t, NULL, f, p)) pthread_join(t, NULL); } while (0)
 #endif
 
 typedef struct { int64_t type, value, unused; } Variant;
@@ -37,7 +42,29 @@ static void check(bool ok, const char *what) {
     printf("%s %s\n", ok ? "PASS" : "FAIL", what);
 }
 
-static void *mem_alloc2(size_t n, GDExtensionBool pad) { (void)pad; blocks++; return memset(malloc(n), 0xAA, n); }
+/* A typed call, as compiled GDScript makes it. Refused calls have to give 0. */
+static int64_t typed(const char *name, GDExtensionClassInstancePtr on, int64_t arg) {
+    GDExtensionConstTypePtr args[] = {&arg};
+    int64_t ret = -1;
+    for (int i = 0; i < method_count; i++)
+        if (!strcmp(methods[i].name, name)) methods[i].info.ptrcall_func(methods[i].info.method_userdata, on, args, &ret);
+    return ret;
+}
+
+/* While set, the engine's allocator calls the extension back through this instance. */
+static GDExtensionClassInstancePtr nested;
+static int nested_ok;
+
+static void *mem_alloc2(size_t n, GDExtensionBool pad) {
+    (void)pad;
+    if (nested) {
+        GDExtensionClassInstancePtr on = nested;
+        nested = NULL;
+        nested_ok = typed("answer", on, 0) == 42 && typed("trap", on, 0) == 0 && typed("answer", NULL, 0) == 0 && typed("add", on, 6) == 7;
+    }
+    blocks++;
+    return memset(malloc(n), 0xAA, n);
+}
 static void *mem_realloc2(void *p, size_t n, GDExtensionBool pad) { (void)pad; return realloc(p, n); }
 static void mem_free2(void *p, GDExtensionBool pad) { (void)pad; blocks--; free(p); }
 static void get_version(GDExtensionGodotVersion2 *v) { memset(v, 0, sizeof *v); v->major = 4; v->minor = minor; }
@@ -131,6 +158,8 @@ static GDExtensionCallError call(const char *name, GDExtensionClassInstancePtr o
     return error;
 }
 
+THREAD(from_thread) { *(int64_t *)p = typed("answer", *(void **)p, 0); return 0; }
+
 int main(int argc, char **argv) {
     void *library = argc == 2 ? OPEN(argv[1]) : NULL;
     check(library != NULL, "library loads");
@@ -171,6 +200,19 @@ int main(int argc, char **argv) {
           "trap stops at the boundary");
     check(call("answer", first, NULL, &ret).error == GDEXTENSION_CALL_OK && last_trap() == 0, "usable after a trap");
 
+    check(typed("answer", first, 0) == 42 && typed("add", first, 41) == 42 && typed("ready_count", first, 0) == 0, "typed calls");
+    check(typed("trap", first, 0) == 0 && last_trap() == 1 && typed("answer", first, 0) == 42 && last_trap() == 0,
+          "trap in a typed call gives 0");
+    errors = 0;
+    nested = first;
+    GDExtensionCallErrorType outer = call("trap", first, NULL, &ret).error;
+    check(nested_ok && errors == 1, "callbacks inside a callback");
+    check(outer == GDEXTENSION_CALL_ERROR_INVALID_METHOD && last_trap() == 1, "outer callback still guarded after them");
+    errors = 0;
+    int64_t slot = (int64_t)(size_t)first;
+    RUN(from_thread, &slot);
+    check(slot == 0 && errors == 1, "typed call from another thread refused");
+
     uint64_t ready;
     new_name(&ready, "_ready", 0);
     void *data = class_info.get_virtual_call_data_func(class_info.class_userdata, &ready, 3218959716);
@@ -188,6 +230,10 @@ int main(int argc, char **argv) {
           "old handle refused after its slot is reused");
     check(call("answer", (void *)~(size_t)0, NULL, &ret).error == GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL &&
           call("answer", NULL, NULL, &ret).error == GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL, "made-up handles refused");
+    int before = errors;
+    check(typed("answer", first, 0) == 0 && typed("answer", (void *)~(size_t)0, 0) == 0 && typed("add", NULL, 1) == 0 &&
+          typed("answer", second, 0) == 42 && errors == before + 3, "typed calls refuse the same handles");
+    errors = before;
     class_info.free_instance_func(class_info.class_userdata, first);
     class_info.call_virtual_with_data_func(first, &ready, data, NULL, NULL);
     check(errors == 6 && call("live_count", second, NULL, &ret).error == GDEXTENSION_CALL_OK && ret.value == 1,
