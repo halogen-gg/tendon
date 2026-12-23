@@ -1,0 +1,5 @@
+/// This test is supposed to fail. The gate runs it to prove it notices failures.
+Package {
+    name: "failing"
+    src: "src"
+}

@@ -1,0 +1,9 @@
+/// Shared library with a C ABI, called from probes/abi/driver.c.
+Package {
+    name: "abi_probe"
+    src: "src"
+    caps: []
+    ffi: Ffi {
+        symbols: ["tendon_probe_*"]
+    }
+}

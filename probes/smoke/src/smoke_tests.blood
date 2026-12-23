@@ -1,0 +1,20 @@
+namespace smoke
+
+test "failures are typed and recoverable" {
+    assert describe(8) == "ok 4"
+    assert describe(101) == "too big 101"
+}
+
+test "ownership moves through a call" {
+    let xs: Vec<u64> = [1, 2]
+    let ys = append(move xs, 3)
+    assert ys.len() == 3
+    assert ys[2] == 3
+}
+
+test "file service can be swapped for memory" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("probe.txt", "tendon")?
+        assert std.sys.Fs.read_text("probe.txt")? == "tendon"
+    }
+}

@@ -1,0 +1,26 @@
+/// Small program covering the language features Tendon leans on: failures, services,
+/// ownership transfer and heap allocation.
+namespace smoke
+
+@derive(Copy)
+pub struct TooBig { n: u64 }
+
+pub fn halve_small(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } }
+    n / 2
+}
+
+pub fn describe(n: u64) -> str {
+    try { "ok ${halve_small(n)?}" } catch { TooBig { n: got } => "too big $got" }
+}
+
+/// Takes ownership of `xs` and hands it back with one more element.
+pub fn append(move xs: Vec<u64>, x: u64) -> Vec<u64> {
+    xs.push(x)
+    xs
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let xs: Vec<u64> = append([1, 2], 3)
+    std.sys.Stdio.write_out("tendon smoke: ${describe(8)}, ${describe(101)}, len ${xs.len()}\n")?
+}

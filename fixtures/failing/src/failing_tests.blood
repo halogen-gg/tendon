@@ -1,0 +1,6 @@
+namespace failing
+
+test "deliberate failure" {
+    let got: u64 = 1
+    assert got == 2
+}

@@ -1,0 +1,6 @@
+/// Proves the pinned compiler can check, test, lint, build and run on this host.
+Package {
+    name: "smoke"
+    src: "src"
+    entry: "smoke.main"
+}

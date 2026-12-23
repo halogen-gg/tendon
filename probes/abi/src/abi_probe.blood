@@ -1,0 +1,41 @@
+/// The C ABI features a GDExtension needs: exports, `@repr(C)` structs filled through a
+/// pointer, callbacks in both directions, and traps that stop at the boundary.
+namespace abi_probe
+
+@repr(C)
+@derive(Copy)
+pub struct Init {
+    level: i32
+    userdata: u64
+    on_event: std.ffi.CFn<fn(u64, i32) -> i32>
+}
+
+@c_fn("tendon_probe_on_event")
+pub fn on_event(userdata: u64, value: i32) -> i32 {
+    value * 2i32 + userdata.to_i32()
+}
+
+pub extern service Symbols {
+    @c_symbol("tendon_probe_on_event")
+    fn on_event_ptr() -> std.ffi.CFn<fn(u64, i32) -> i32>;
+}
+
+/// Fills `out` the way a GDExtension entry point fills its initialization struct.
+///
+/// Blood 0.0.19 refuses `mut out: Init` here because the record holds a `CFn`, so the struct
+/// crosses as a raw pointer. A null pointer is refused instead of written through.
+@export("tendon_probe_init")
+pub fn init(out: std.ffi.MutPtr<Init>, userdata: u64) -> bool {
+    if out.is_null() { return false }
+    provide { Symbols, std.Unsafe } {
+        out.write(Init { level: 2i32, userdata, on_event: Symbols.on_event_ptr() })
+    }
+    true
+}
+
+/// Reads past the end when `i >= 2`. The trap must not unwind into C.
+@export("tendon_probe_trap")
+pub fn trap(i: u64) -> u64 {
+    let xs: Vec<u64> = [10u64, 20u64]
+    xs[i]
+}
