@@ -37,9 +37,9 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 
 | | Milestone | |
 |---|---|---|
-| **H0** | Pinned compiler on Windows and Linux, tests that can fail | In progress |
-| **P0** | Godot loads a Blood library and calls a method on a Blood node | Next |
-| **P1** | Typed bindings, properties, signals, and a small 2D game | |
+| **H0** | Pinned compiler on Windows and Linux, tests that can fail | Done |
+| **P0** | Godot loads a Blood library and calls a method on a Blood node | Done |
+| **P1** | Typed bindings, properties, signals, and a small 2D game | Next |
 | **P2** | 3D, resources, docs, benchmarks, v1.0 | |
 
 ## How it will work
@@ -55,13 +55,14 @@ the checks.
 
 ## Building
 
-You need Python 3.12 or newer and Clang 16 or newer. Setup downloads the pinned compiler into
-`.toolchain/` and leaves the rest of your system alone.
+You need Python 3.12 or newer and Clang 16 or newer. Setup downloads the pinned compiler and
+Godot into `.toolchain/` and leaves the rest of your system alone.
 
 **Linux**
 
 ```sh
 tools/setup-linux.sh
+python3 tools/setup_godot.py
 python3 tools/gate.py --quick
 ```
 
@@ -71,11 +72,13 @@ Blood has no Windows download at this version, so the compiler has to be built f
 [docs/toolchain.md](docs/toolchain.md) walks through it. After that:
 
 ```powershell
+python tools/setup_godot.py
 python tools/gate.py --quick
 ```
 
-`gate.py` checks, tests, lints and builds everything, then calls a Blood library from C. It also runs
-a test that is meant to fail, to make sure failures get noticed.
+`gate.py` checks, tests, lints and builds everything. It regenerates the bindings, loads the example
+node into Godot, and misuses it on purpose. It also runs a test that is meant to fail, to make sure
+failures get noticed.
 
 ## Platforms
 

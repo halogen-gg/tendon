@@ -45,14 +45,38 @@ C++ workload and a Windows SDK. The script downloads LLVM for you (about 900 MB)
 The script rebuilds the compiler with itself until two builds are byte-identical, so a wrong seed
 can't slip through unnoticed.
 
+## Godot
+
+`python tools/setup_godot.py` installs the pinned editor for the system it runs on. Add `--templates`
+for the release export template, which only the benchmark needs (1.3 GB download).
+
+## Bindings
+
+`sdk/generated` and `probes/layout/generated` are written by the generator. Don't edit them; the gate
+regenerates them and compares. After changing the generator:
+
+```sh
+godot --headless --dump-extension-api --dump-gdextension-interface-json --quit
+tendon generate --api extension_api.json --interface gdextension_interface.json \
+    --engine 4.8-stable --output sdk/generated --layout probes/layout/generated
+```
+
+Build `tendon` from a copy of `generator/` outside the workspace. Inside it, Blood also checks the
+packages that use the bindings, and those may need names you haven't generated yet.
+
+## Benchmarks
+
+`python tools/bench.py` times the Blood extension against the same one in C, in Godot's release
+template. Baselines are in `docs/benchmarks`.
+
 ## The gate
 
 | Command | What it does |
 |---|---|
 | `python tools/gate.py --quick` | Every check on this machine |
-| `python tools/gate.py --phase H0` | The same, plus passing evidence from both systems for these exact sources |
-| `python tools/gate.py --phase H0 --record` | Also saves this machine's result in `docs/evidence/H0/` |
+| `python tools/gate.py --phase P0` | The same, plus passing evidence from both systems for these exact sources |
+| `python tools/gate.py --phase P0 --record` | Also saves this machine's result in `docs/evidence/P0/` |
 
-Logs land in `build/gate/<system>/`.
+`--phase H0` runs only the compiler checks. Logs land in `build/gate/<system>/`.
 
 Changing anything the gate builds makes the old evidence stale. Record it again on both systems.
