@@ -1,0 +1,6 @@
+/// Blood bindings for Godot. `generated/` is written by `tendon generate`.
+Package {
+    name: "godot"
+    caps: []
+    ffi: Ffi { symbols: ["@indirect"] }
+}

@@ -1,0 +1,8 @@
+/// Exports every generated struct so C can compare it with Godot's own header.
+Package {
+    name: "layout"
+    src: "generated"
+    caps: []
+    deps: [Dep { name: "godot", allow_ffi: true }]
+    ffi: Ffi { symbols: ["tendon_layout_*"] }
+}
