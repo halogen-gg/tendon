@@ -1,8 +1,8 @@
 """Tendon's verification gate.
 
     python tools/gate.py --quick              checks for this machine only
-    python tools/gate.py --phase H0           full phase gate, also needs evidence from both systems
-    python tools/gate.py --phase H0 --record  same, and saves this machine's result as evidence
+    python tools/gate.py --phase P0           full phase gate, also needs evidence from both systems
+    python tools/gate.py --phase P0 --record  same, and saves this machine's result as evidence
 
 Exits 0 only if every required step ran and passed. Logs go to build/gate/<system>/.
 """
@@ -34,8 +34,10 @@ TOOLCHAIN = Path(os.environ.get("TENDON_TOOLCHAIN") or REPO / ".toolchain")
 LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
-SOURCES = ("workspace.blood", "probes", "fixtures")
-MIN_TESTS = 3
+SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures")
+MIN_TESTS = 9
+LEVELS = ("core", "servers", "scene", "editor")
+LAUNCHES = 10
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -69,9 +71,9 @@ def source_hash():
 
 
 class Gate:
-    def __init__(self, work):
+    def __init__(self, work, logs="gate"):
         self.work = work
-        self.logs = REPO / "build" / "gate" / SYSTEM
+        self.logs = REPO / "build" / logs / SYSTEM
         shutil.rmtree(self.logs, ignore_errors=True)
         self.logs.mkdir(parents=True)
         self.results = []
@@ -89,6 +91,9 @@ class Gate:
             self.env["BLOOD_CC"] = self.clang
         else:
             self.clang = os.environ.get("BLOOD_CC") or shutil.which("clang") or "clang"
+        self.godot = TOOLCHAIN / "godot" / SYSTEM / LOCK["godot"][SYSTEM]["binary"]
+        self.api = work / "api"
+        self.project = work / "probes" / "node" / "project"
 
     def step(self, name, body):
         start = time.monotonic()
@@ -180,6 +185,150 @@ class Gate:
         require(passed == 7 and "FAIL" not in out, f"expected 7 checks to pass, got {passed}")
         return f"{passed} checks from C"
 
+    # Steps added in P0
+
+    def blood_library(self, package, folder, header=True):
+        """Builds a package as a shared library in `folder`, and returns its path."""
+        folder.mkdir(parents=True, exist_ok=True)
+        lib = folder / (f"{package}.dll" if WINDOWS else f"lib{package}.so")
+        extra = ["--emit-header", folder / f"{package}.h"] if header else []
+        self.ok(package, self.blood, "build", package, "--emit", "cdylib", *extra, "-o", lib)
+        return lib
+
+    def cc(self, log, *args):
+        return self.ok(log, self.clang, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.api}", *args)
+
+    def play(self, log, *args, project=None, timeout=90):
+        """Runs the project without a window. Godot can exit 0 after failing to load an extension, so
+        the whole load and unload sequence has to be in the output too."""
+        code, out, err = self.run(log, self.godot, "--headless", "--path", project or self.project, *args, timeout=timeout)
+        text = out + err
+        require(code == 0, f"Godot exited with {code} (see {log}.log)")
+        require("dynamic library not found" not in text and "Error loading extension" not in text, "extension not loaded")
+        return text
+
+    def lifecycle(self, text):
+        found = re.findall(r"tendon: (initialize|deinitialize) (\w+)", text)
+        want = [("initialize", n) for n in LEVELS] + [("deinitialize", n) for n in reversed(LEVELS)]
+        require(found == want, f"unexpected start and stop order: {found}")
+
+    def checks(self, text, count):
+        require(f"done: {count} checks, 0 failures" in text and text.count("PASS ") == count, f"expected {count} passes")
+
+    def godot_editor(self):
+        require(self.godot.is_file(), f"no Godot at {self.godot}; run tools/setup_godot.py")
+        self.facts["godot_sha256"] = sha256(self.godot)
+        require(self.facts["godot_sha256"] == LOCK["godot"][SYSTEM]["binary_sha256"], "not the pinned Godot")
+        out, _ = self.ok("godot", self.godot, "--version")
+        self.facts["godot"] = out.strip()
+        commit = LOCK["godot"]["commit"][:9]
+        require(out.strip() == f"4.8.stable.official.{commit}", f"wrong Godot: {out.strip()}")
+        return self.facts["godot"]
+
+    def api_dumps(self):
+        self.api.mkdir()
+        self.ok("dumps", self.godot, "--headless", "--dump-extension-api", "--dump-gdextension-interface", "--quit", cwd=self.api)
+        self.ok("dumps", self.godot, "--headless", "--dump-gdextension-interface-json", "--quit", cwd=self.api)
+        for name, want in LOCK["godot"]["dumps"].items():
+            require(sha256(self.api / name) == want, f"{name} is not the frozen one")
+        return f"{len(LOCK['godot']['dumps'])} files match"
+
+    def generate(self):
+        """Builds the generator outside the workspace, so it can't depend on its own old output."""
+        alone = self.work / "alone"
+        shutil.copytree(self.work / "generator", alone)
+        tool = self.work / ("tendon.exe" if WINDOWS else "tendon")
+        self.ok("generate", self.blood, "build", "tendon.main", "-o", tool, cwd=alone)
+        made = {}
+        for run in ("first", "second"):
+            out = self.work / run
+            self.ok("generate", tool, "generate", "--api", self.api / "extension_api.json",
+                    "--interface", self.api / "gdextension_interface.json", "--engine", LOCK["godot"]["version"],
+                    "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
+            made[run] = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+        require(len(made["first"]) == 4 and made["first"] == made["second"], "two runs differ")
+        for name, data in made["first"].items():
+            require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
+        code, _, _ = self.run("generate", tool, "generate", "--api", self.api / "extension_api.json",
+                              "--interface", self.api / "gdextension_interface.json", "--engine", "4.7-stable",
+                              "--output", self.work / "wrong", "--layout", self.work / "wrong")
+        require(code == 1 and not (self.work / "wrong").exists(), "a dump of another version was accepted")
+        return "4 files, same as committed"
+
+    def layout(self):
+        folder = self.work / "build-layout"
+        self.blood_library("layout", folder)
+        check = self.work / "probes" / "layout" / "generated" / "check.c"
+        self.cc("layout", "-fsyntax-only", f"-I{folder}", check)
+        # The check has to be able to fail.
+        header = folder / "layout.h"
+        text = header.read_text(encoding="utf-8")
+        wrong = text.replace("uint32_t method_flags;", "uint64_t method_flags;")
+        require(wrong != text, "could not break the header")
+        (folder / "wrong").mkdir()
+        (folder / "wrong" / "layout.h").write_text(wrong, encoding="utf-8")
+        code, _, err = self.run("layout", self.clang, "-std=c11", "-fsyntax-only", f"-I{folder / 'wrong'}", f"-I{self.api}", check)
+        require(code != 0 and "width of" in err, "a changed field went unnoticed")
+        count = check.read_text(encoding="utf-8").count("\nSAME_TYPE(")
+        require(count == 12, f"expected 12 structs, compared {count}")
+        return f"{count} structs match Godot's header"
+
+    def harness(self):
+        lib = self.blood_library("node_probe", self.project / "bin")
+        tools = Path(self.clang).parent if WINDOWS else None
+        if WINDOWS:
+            out, _ = self.ok("harness", tools / "llvm-readobj.exe", "--coff-exports", lib)
+            symbols = re.findall(r"Name: (\w+)", out)
+        else:
+            nm = shutil.which("llvm-nm") or shutil.which("llvm-nm-18") or shutil.which("nm") or "nm"
+            out, _ = self.ok("harness", nm, "-D", "--defined-only", lib)
+            symbols = re.findall(r" T (\w+)", out)
+        require("tendon_entry" in symbols, f"tendon_entry is not exported: {symbols}")
+        exe = self.work / ("harness.exe" if WINDOWS else "harness")
+        link = [] if WINDOWS else ["-ldl"]
+        self.cc("harness", "-Wno-cast-function-type", self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
+        out, _ = self.ok("harness", exe, lib)
+        self.checks(out.replace("harness: ", "done: "), 26)
+        return "26 checks without Godot"
+
+    def editor(self):
+        # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits
+        # that soon after first loading any extension class, see docs/decisions/0002-gdextension.md.
+        text = self.play("editor", "--editor", "--quit-after", "60")
+        self.lifecycle(text)
+        text = self.play("editor", "--editor", "--quit")
+        self.lifecycle(text)
+        return "loads and unloads twice"
+
+    def scene(self):
+        text = self.play("scene", "--quit-after", "2000")
+        self.lifecycle(text)
+        self.checks(text, 9)
+        require("ERROR" not in text, "Godot reported an error")
+        return "9 checks from GDScript"
+
+    def misuse(self):
+        text = self.play("misuse", "--script", "stress.gd")
+        self.lifecycle(text)
+        self.checks(text, 13)
+        require("called off the main thread" in text, "the call from another thread was not reported")
+        return "13 checks, 1000 cycles"
+
+    def launches(self):
+        for _ in range(LAUNCHES):
+            text = self.play("launches", "--quit-after", "2000")
+            self.lifecycle(text)
+            self.checks(text, 9)
+        return f"{LAUNCHES} clean runs"
+
+    def comparator(self):
+        """The C extension used as a baseline has to do the same work."""
+        project = self.work / "comparator"
+        shutil.copytree(self.project, project, ignore=shutil.ignore_patterns("bin"))
+        build_comparator(self, project)
+        self.checks(self.play("comparator", "--quit-after", "2000", project=project), 9)
+        return "same 9 checks pass in C"
+
     def inventory(self):
         report = inventory.scan(REPO)
         self.facts["source_lines"] = report["lines"]
@@ -196,12 +345,12 @@ class Gate:
             require(record["system"] == system and record["phase"] == phase, f"{path.name} is mislabeled")
             require(record["source_sha256"] == want, f"{system} evidence is for different sources, record it again")
             steps = {r["step"]: r["ok"] for r in record["results"]}
-            require(set(steps) == {name for name, _ in self.steps()} and all(steps.values()),
+            require(set(steps) == {name for name, _ in self.steps(phase)} and all(steps.values()),
                     f"{system} evidence is incomplete or failed")
         return "both systems"
 
-    def steps(self):
-        return [
+    def steps(self, phase):
+        steps = [
             ("toolchain", self.toolchain),
             ("inventory", self.inventory),
             ("check", self.check),
@@ -211,6 +360,20 @@ class Gate:
             ("executable", self.executable),
             ("C ABI", self.c_abi),
         ]
+        if phase == "P0":
+            steps += [
+                ("Godot", self.godot_editor),
+                ("API dumps", self.api_dumps),
+                ("generator", self.generate),
+                ("struct layout", self.layout),
+                ("C harness", self.harness),
+                ("editor", self.editor),
+                ("scene", self.scene),
+                ("misuse", self.misuse),
+                ("launches", self.launches),
+                ("C comparator", self.comparator),
+            ]
+        return steps
 
     def record(self, phase):
         path = EVIDENCE / phase / f"{SYSTEM}.json"
@@ -229,14 +392,22 @@ class Gate:
         print(f"recorded {path.relative_to(REPO)}")
 
 
+def build_comparator(gate, project):
+    (project / "bin").mkdir(exist_ok=True)
+    lib = project / "bin" / ("node_probe.dll" if WINDOWS else "libnode_probe.so")
+    extra = [] if WINDOWS else ["-fPIC"]
+    gate.cc("comparator", "-O2", "-shared", "-Wno-cast-function-type", *extra,
+            gate.work / "probes" / "node" / "comparator" / "comparator.c", "-o", lib)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Tendon verification gate")
-    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="H0")
+    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P0")
     parser.add_argument("--quick", action="store_true", help="skip the evidence check for the other system")
     parser.add_argument("--record", action="store_true", help="save this machine's result under docs/evidence")
     args = parser.parse_args()
 
-    if args.phase != "H0":
+    if args.phase not in ("H0", "P0"):
         print(f"FAIL  the {args.phase} gate has not been written yet")
         return 1
     if platform.machine().lower() not in ("amd64", "x86_64"):
@@ -253,9 +424,10 @@ def main():
                 shutil.copy(source, work / name)
         gate = Gate(work)
         passed = True
-        for name, body in gate.steps():
+        for name, body in gate.steps(args.phase):
             passed &= gate.step(name, body)
-            if name == "toolchain" and not passed:
+            # Later steps build on these two.
+            if name in ("toolchain", "Godot") and not passed:
                 break
         if passed and args.record:
             gate.record(args.phase)

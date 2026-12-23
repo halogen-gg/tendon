@@ -19,6 +19,8 @@ ALLOWED = {
     "Shell": ("tools/",),
     "PowerShell": ("tools/",),
     "C": ("probes/", "fixtures/"),
+    # Drives the native class from Godot's side. Never a replacement for it.
+    "GDScript": ("probes/node/project/",),
 }
 
 
