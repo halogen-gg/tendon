@@ -1,0 +1,31 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Windows is checked by hand on a real Windows 11 machine, see docs/toolchain.md. There is no
+# Windows build of Blood 0.0.19 to download, so a hosted job would have to bootstrap it first.
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-18 lld-18
+      - run: tools/setup-linux.sh
+      - run: python3 tools/gate.py --quick
+        env:
+          BLOOD_CC: /usr/bin/clang-18
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gate-linux
+          path: build/gate/linux
+          if-no-files-found: error
