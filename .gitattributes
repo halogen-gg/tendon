@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# LF everywhere, on Windows too, so source hashes match between systems.
+* text=auto eol=lf
+*.png binary

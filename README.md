@@ -1,0 +1,92 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/tendon-horizontal-on-dark.svg">
+  <img src="assets/tendon-horizontal-color.svg" alt="Tendon" width="420">
+</picture>
+
+<br>
+<br>
+
+**Write native Godot extensions in [Blood](https://github.com/anomalyco/blood).**
+
+[![Status: experimental](https://img.shields.io/badge/status-experimental-B3202F?style=flat-square)](#where-things-stand)
+[![Godot 4.8](https://img.shields.io/badge/Godot-4.8--stable-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://github.com/godotengine/godot/releases/tag/4.8-stable)
+[![Blood 0.0.19](https://img.shields.io/badge/Blood-0.0.19-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.19)
+[![Windows and Linux, x86-64](https://img.shields.io/badge/Windows%20%7C%20Linux-x86--64-6E7681?style=flat-square)](#platforms)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6E7681?style=flat-square)](LICENSE)
+
+[Where things stand](#where-things-stand) ·
+[How it works](#how-it-will-work) ·
+[Building](#building) ·
+[Platforms](#platforms)
+
+</div>
+
+---
+
+Godot loads native code through GDExtension, a C interface. Most people reach it from C++ or Rust.
+Tendon is a way to reach it from Blood: you write a node as a Blood type, build a `.dll` or `.so`,
+and Godot loads it like any other extension. There's no engine fork and no interpreter in between.
+
+## Where things stand
+
+> [!WARNING]
+> **You can't make a game with this yet.** Tendon is being built from the toolchain up, and nothing
+> here talks to Godot so far. Blood is pre-alpha too, so expect both to break.
+
+| | Milestone | |
+|---|---|---|
+| **H0** | Pinned compiler on Windows and Linux, tests that can fail | In progress |
+| **P0** | Godot loads a Blood library and calls a method on a Blood node | Next |
+| **P1** | Typed bindings, properties, signals, and a small 2D game | |
+| **P2** | 3D, resources, docs, benchmarks, v1.0 | |
+
+## How it will work
+
+- **Generated bindings.** Godot can dump its whole API as JSON. A generator written in Blood turns
+  that into bindings, and lists everything it can't support instead of skipping it quietly.
+- **A checked C ABI.** Struct layouts are compared against a C compiler, not assumed.
+- **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
+  track of who owns each object and which thread may touch it.
+
+The generator, the SDK and the example games are all written in Blood. Python and shell only run
+the checks.
+
+## Building
+
+You need Python 3.12 or newer and Clang 16 or newer. Setup downloads the pinned compiler into
+`.toolchain/` and leaves the rest of your system alone.
+
+**Linux**
+
+```sh
+tools/setup-linux.sh
+python3 tools/gate.py --quick
+```
+
+**Windows**
+
+Blood has no Windows download at this version, so the compiler has to be built from source once.
+[docs/toolchain.md](docs/toolchain.md) walks through it. After that:
+
+```powershell
+python tools/gate.py --quick
+```
+
+`gate.py` checks, tests, lints and builds everything, then calls a Blood library from C. It also runs
+a test that is meant to fail, to make sure failures get noticed.
+
+## Platforms
+
+| | Target |
+|---|---|
+| **Windows** | Windows 11, x86-64, native (WSL doesn't count) |
+| **Linux** | Ubuntu 24.04, x86-64 |
+| **Godot** | 4.8-stable |
+
+The CPU needs AVX2. macOS, ARM and other Godot versions aren't planned for v1.
+
+## License
+
+[MIT](LICENSE). Tendon isn't affiliated with the Godot Foundation or the Blood project.

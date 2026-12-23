@@ -1,0 +1,9 @@
+# Local toolchains, build output and gate logs
+/.toolchain/
+/build/
+.blood/
+__pycache__/
+*.pyc
+
+# Godot
+.godot/
