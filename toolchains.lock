@@ -31,3 +31,34 @@ python_windows = "3.13.17"
 clang_linux = "18.1.3"
 msvc_windows = "14.44.35207"
 sdk_windows = "10.0.26100.0"
+
+[godot]
+# Official release files. The archive hashes were checked against Godot's own SHA512-SUMS.txt.
+version = "4.8-stable"
+commit = "6b1d9928daae3867beddb1110a99468b4b09cf34"
+url = "https://github.com/godotengine/godot/releases/download/4.8-stable"
+license = "MIT"
+
+[godot.linux]
+archive = "Godot_v4.8-stable_linux.x86_64.zip"
+sha256 = "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893"
+binary = "Godot_v4.8-stable_linux.x86_64"
+binary_sha256 = "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
+template = "linux_release.x86_64"
+
+[godot.windows]
+archive = "Godot_v4.8-stable_win64.exe.zip"
+sha256 = "a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001"
+binary = "Godot_v4.8-stable_win64.exe"
+binary_sha256 = "8c7728414c31641c0ce9411dc0e00f2f06915890d7fbf94e63b6592379ee491c"
+template = "windows_release_x86_64.exe"
+
+[godot.templates]
+archive = "Godot_v4.8-stable_export_templates.tpz"
+sha256 = "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78"
+
+[godot.dumps]
+# What the editor writes, byte for byte the same on both systems. The gate dumps them again.
+"extension_api.json" = "c0be5e2f1eaf3243e32acaf7bce04c591bcae6a6cab1246c446db9c6e3e81af5"
+"gdextension_interface.h" = "c312ed1dfe6bba973018f0937b38220069467c000ee2aa3f23c34997b56f299a"
+"gdextension_interface.json" = "24bf12720a6fdef3f9d270c792c5abe9ef5f645d67335615383d7e42d77143f3"
