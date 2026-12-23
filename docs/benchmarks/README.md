@@ -1,7 +1,44 @@
 # Benchmarks
 
-Written by `python tools/bench.py --record`. Each file holds every trial, the exact versions and the
-hash of the sources.
+Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
+the hash of the sources.
+
+## P1 baseline
+
+Before any tuning, in `P1-baseline`. 10,000 `Node2D` nodes are pulled towards the middle of the screen
+and bounce off its edges. Blood, C and GDScript do the same arithmetic, and a run only counts if every
+node ends in the same place, to the last bit. Median time to move one node once:
+
+| | System | Blood | C | C, no checks | GDScript | Blood / C |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 107 ns | 100 ns | 97 ns | 289 ns | 1.07× |
+|  | Linux | 33 ns | 27 ns | 27 ns | 150 ns | 1.22× |
+| One call per frame moves every node | Windows | 90 ns | 87 ns | 90 ns | 196 ns | 1.03× |
+|  | Linux | 23 ns | 22 ns | 22 ns | 115 ns | 1.02× |
+| Only the arithmetic, one call per frame | Windows | 5.0 ns | 2.8 ns | 2.8 ns | 72 ns | 1.76× |
+|  | Linux | 5.2 ns | 3.0 ns | 3.1 ns | 74 ns | 1.76× |
+
+**Blood is behind C on all three.** Most of the first two rows is Godot itself, moving the node.
+
+"C" makes the same handle and thread checks as Blood. "C, no checks" trusts the engine, like most C
+extensions. Neither has crash protection. Both use Blood's own compiler flags: `-O3`, AVX2, and no
+fused multiply-add, which would change the results.
+
+Single calls, with C now built for AVX2 as well. "Net" takes off the empty loop:
+
+| | System | Blood | C | Ratio | Net |
+|---|---|---|---|---|---|
+| Typed call | Windows | 24.9 ns | 12.1 ns | 2.05× | 2.80× |
+|  | Linux | 22.4 ns | 12.7 ns | 1.76× | 2.31× |
+| Typed call with an argument | Windows | 23.9 ns | 11.4 ns | 2.09× | 2.94× |
+|  | Linux | 21.8 ns | 11.8 ns | 1.86× | 2.57× |
+| Dynamic call | Windows | 32.1 ns | 22.6 ns | 1.42× | 1.53× |
+|  | Linux | 31.2 ns | 23.6 ns | 1.32× | 1.41× |
+
+Starting the exported game, making one node and quitting takes the same time in every version, about
+150 ms on Windows and 120 ms on Linux. So does memory, within 1.5 MiB.
+
+On Windows, sessions now stay on the CPU's fast cores. P0's didn't, so don't compare the two.
 
 ## P0 baseline
 
@@ -28,7 +65,7 @@ well over twice what it costs into C.** The target is
 at most twice, and the larger goal is to beat C on a realistic workload:
 [decision 3](../decisions/0003-performance.md).
 
-The C version here was built for any x86-64 CPU, while Blood targets AVX2. The next baseline builds both
-for the same level.
+The C version here was built for any x86-64 CPU, while Blood targets AVX2. The P1 baseline above builds
+both for the same level.
 
 The two systems ran on the same machine, Linux under WSL2. Don't compare them with each other.

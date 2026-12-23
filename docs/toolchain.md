@@ -66,17 +66,17 @@ packages that use the bindings, and those may need names you haven't generated y
 
 ## Benchmarks
 
-`python tools/bench.py` times the Blood extension against the same one in C, in Godot's release
-template. Baselines are in `docs/benchmarks`.
+`python tools/bench.py` times the Blood extensions against the same ones in C and GDScript, in Godot's
+release template. It takes about two minutes. Baselines are in `docs/benchmarks`.
 
 ## The gate
 
 | Command | What it does |
 |---|---|
 | `python tools/gate.py --quick` | Every check on this machine |
-| `python tools/gate.py --phase P0` | The same, plus passing evidence from both systems for these exact sources |
-| `python tools/gate.py --phase P0 --record` | Also saves this machine's result in `docs/evidence/P0/` |
+| `python tools/gate.py --phase P1` | The same, plus passing evidence from both systems for these exact sources |
+| `python tools/gate.py --phase P1 --record` | Also saves this machine's result in `docs/evidence/P1/` |
 
-`--phase H0` runs only the compiler checks. Logs land in `build/gate/<system>/`.
+`--phase H0` runs only the compiler checks. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
 
 Changing anything the gate builds makes the old evidence stale. Record it again on both systems.

@@ -1,0 +1,369 @@
+/// The realistic benchmark: thousands of `TendonMover` nodes, a Node2D subclass, pulled towards the
+/// middle of the screen and bouncing off its edges.
+///
+/// The same step runs three ways. `_process` moves one node per engine call, `move_all` moves every
+/// node in one call, and `update_all` only updates the numbers. comparator.c and scripted.gd do the
+/// same arithmetic, rounded the same way, so all three end with identical bits.
+namespace swarm
+
+const CLASS: u64 = 0
+const PARENT: u64 = 1
+const PROCESS: u64 = 2
+const EMPTY: u64 = 3
+const ARGUMENT: u64 = 4
+const OBJECT: u64 = 5
+const NOTIFICATION: u64 = 6
+const SET_POSITION: u64 = 7
+const FIRST_METHOD: u64 = 8
+
+const RESTART: u64 = 0
+const MOVE_ALL: u64 = 1
+const UPDATE_ALL: u64 = 2
+const PUBLISH: u64 = 3
+const LIVE_COUNT: u64 = 4
+const METHODS: u64 = 5
+
+/// More movers than this are refused.
+const CAPACITY: u64 = 16384
+
+const WIDTH: f32 = 1280.0
+const HEIGHT: f32 = 720.0
+const PULL: f64 = 300.0
+const DRAG: f32 = 0.995
+
+/// `Vector2` in a single precision engine.
+@repr(C)
+@derive(Copy)
+pub struct Vec2 {
+    x: f32
+    y: f32
+}
+
+@derive(Copy)
+priv struct Body {
+    pos: Vec2
+    vel: Vec2
+}
+
+/// The extension's own block, followed by one array each of objects, positions and velocities,
+/// indexed like the runtime's instances.
+@repr(C)
+@derive(Copy)
+pub struct Swarm {
+    notification: u64
+    notification_args: [u64; 2]
+    what: i64
+    reversed: u64
+    set_position: u64
+    /// The argument list of one `set_position` call.
+    position: u64
+    methods: [Method; 5]
+}
+
+/// The `method_userdata` of one method.
+@repr(C)
+@derive(Copy)
+pub struct Method {
+    runtime: u64
+    id: u64
+}
+
+pub extern service Symbols {
+    @c_symbol("swarm_initialize") fn initialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
+    @c_symbol("swarm_deinitialize") fn deinitialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
+    @c_symbol("swarm_create") fn create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
+    @c_symbol("swarm_free") fn free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
+    @c_symbol("swarm_get_virtual") fn get_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u32) -> u64>;
+    @c_symbol("swarm_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
+    @c_symbol("swarm_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
+}
+
+@export("tendon_entry")
+pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initialization>) -> u8 {
+    if out.is_null() { return 0 }
+    provide { std.Unsafe, Symbols, godot_runtime.Loader } { provide { godot.raw.Calls } {
+        let .Some(rt) = godot_runtime.Runtime.start(get_proc, library, Symbols.initialize_ptr().raw()) else { return 0 }
+        out.write(godot.raw.Initialization {
+            minimum_initialization_level: godot.raw.INITIALIZATION_SCENE,
+            userdata: rt.userdata(),
+            initialize: Symbols.initialize_ptr(),
+            deinitialize: Symbols.deinitialize_ptr(),
+        })
+        1
+    } }
+}
+
+@c_fn("swarm_initialize")
+pub fn initialize(userdata: u64, level: i32) {
+    provide { std.Unsafe, Symbols } { provide { godot.raw.Calls } {
+        if level == godot.raw.INITIALIZATION_SCENE { register(godot_runtime.Runtime.from_userdata(userdata)) }
+    } }
+}
+
+@c_fn("swarm_deinitialize")
+pub fn deinitialize(userdata: u64, level: i32) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        if level == godot.raw.INITIALIZATION_SCENE {
+            rt.table().classdb_unregister_extension_class(rt.library(), rt.name(CLASS))
+        }
+        if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
+    } }
+}
+
+priv fn method_name(id: u64) -> std.ffi.CStr {
+    match id {
+        0 => c"restart",
+        1 => c"move_all",
+        2 => c"update_all",
+        3 => c"publish",
+        _ => c"live_count",
+    }
+}
+
+priv fn argument_count(id: u64) -> u32 { if id <= UPDATE_ALL { 1 } else { 0 } }
+
+priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot.raw.Calls } {
+    let t = rt.table()
+    rt.set_name(CLASS, c"TendonMover")
+    rt.set_name(PARENT, c"Node2D")
+    rt.set_name(PROCESS, c"_process")
+    rt.set_name(EMPTY, c"")
+    rt.set_name(ARGUMENT, c"value")
+    rt.set_name(OBJECT, c"Object")
+    rt.set_name(NOTIFICATION, c"notification")
+    rt.set_name(SET_POSITION, c"set_position")
+
+    let head = std.mem.size_of<Swarm>()
+    let user = rt.alloc(head + CAPACITY * 24)
+    if user == 0 { return }
+    rt.set_user(user)
+    let methods: [Method; 5] = [Method { runtime: rt.userdata(), id: 0 }; 5]
+    for id in 0..METHODS { methods[id] = Method { runtime: rt.userdata(), id } }
+    std.ffi.MutPtr.from_raw<Swarm>(user).write(Swarm {
+        notification: t.classdb_get_method_bind(rt.name(OBJECT), rt.name(NOTIFICATION), godot.raw.HASH_OBJECT_NOTIFICATION.to_i64()),
+        // `what` and `reversed`, further down this struct.
+        notification_args: [user + 24, user + 32],
+        what: godot.raw.OBJECT_NOTIFICATION_POSTINITIALIZE,
+        reversed: 0,
+        set_position: t.classdb_get_method_bind(rt.name(PARENT), rt.name(SET_POSITION), godot.raw.HASH_NODE2D_SET_POSITION.to_i64()),
+        position: 0,
+        methods,
+    })
+    for i in 0..CAPACITY { objects(user).write_at(i, 0) }
+
+    let info = rt.alloc(std.mem.size_of<godot.raw.ClassCreationInfo6>())
+    if info == 0 { return }
+    let p = std.ffi.MutPtr.from_raw<godot.raw.ClassCreationInfo6>(info)
+    p.write(godot.raw.ClassCreationInfo6 {
+        is_virtual: 0, is_abstract: 0, is_exposed: 1, is_runtime: 0, icon_path: 0,
+        set_func: std.ffi.CFn.null(), get_func: std.ffi.CFn.null(),
+        get_property_list_func: std.ffi.CFn.null(), free_property_list_func: std.ffi.CFn.null(),
+        property_can_revert_func: std.ffi.CFn.null(), property_get_revert_func: std.ffi.CFn.null(),
+        validate_property_func: std.ffi.CFn.null(), notification_func: std.ffi.CFn.null(),
+        to_string_func: std.ffi.CFn.null(), reference_func: std.ffi.CFn.null(), unreference_func: std.ffi.CFn.null(),
+        create_instance_func: Symbols.create_ptr(), free_instance_func: Symbols.free_ptr(),
+        recreate_instance_func: std.ffi.CFn.null(), get_virtual_func: std.ffi.CFn.null(),
+        get_virtual_call_data_func: Symbols.get_virtual_ptr(), call_virtual_with_data_func: Symbols.call_virtual_ptr(),
+        class_userdata: rt.userdata(),
+    })
+    t.classdb_register_extension_class6(rt.library(), rt.name(CLASS), rt.name(PARENT), std.ffi.Ptr.as_const(p))
+    rt.release(info)
+    register_methods(rt, user + head - METHODS * 16)
+}
+
+/// Layout of the temporary block: the empty hint String, argument metadata, the result and
+/// argument descriptions, then the method description.
+priv fn register_methods(rt: godot_runtime.Runtime, methods: u64) needs { std.Unsafe, Symbols, godot.raw.Calls } {
+    let block = rt.alloc(16 + std.mem.size_of<godot.raw.PropertyInfo>() * 2 + std.mem.size_of<godot.raw.ClassMethodInfo>())
+    if block == 0 { return }
+    let t = rt.table()
+    t.string_new_with_utf8_chars(block, c"".as_ptr())
+    let metadata = std.ffi.MutPtr.from_raw<i32>(block + 8)
+    let returned = std.ffi.MutPtr.from_raw<godot.raw.PropertyInfo>(block + 16)
+    let argument = returned.add(1)
+    let integer = godot.raw.PropertyInfo {
+        r#type: godot.raw.VARIANT_TYPE_INT, name: rt.name(EMPTY), class_name: rt.name(EMPTY),
+        hint: 0, hint_string: block, usage: 6,
+    }
+    returned.write(integer)
+    let info = std.ffi.MutPtr.from_raw<godot.raw.ClassMethodInfo>(argument.add(1).raw())
+    for id in 0..METHODS {
+        let whole = id == RESTART
+        argument.write(godot.raw.PropertyInfo {
+            r#type: if whole { godot.raw.VARIANT_TYPE_INT } else { godot.raw.VARIANT_TYPE_FLOAT }, name: rt.name(ARGUMENT), ..integer
+        })
+        metadata.write(if whole { godot.raw.METHOD_ARGUMENT_METADATA_INT_IS_INT64 } else { godot.raw.METHOD_ARGUMENT_METADATA_REAL_IS_DOUBLE })
+        rt.set_name(FIRST_METHOD + id, method_name(id))
+        info.write(godot.raw.ClassMethodInfo {
+            name: rt.name(FIRST_METHOD + id), method_userdata: methods + id * 16,
+            // Only typed calls: this class exists to be timed.
+            call_func: std.ffi.CFn.null(), ptrcall_func: Symbols.ptrcall_ptr(),
+            method_flags: godot.raw.METHOD_FLAGS_DEFAULT.to_u32(),
+            has_return_value: 1, return_value_info: returned,
+            return_value_metadata: godot.raw.METHOD_ARGUMENT_METADATA_INT_IS_INT64,
+            argument_count: argument_count(id), arguments_info: argument, arguments_metadata: block + 8,
+            default_argument_count: 0, default_arguments: 0,
+        })
+        t.classdb_register_extension_class_method(rt.library(), rt.name(CLASS), std.ffi.Ptr.as_const(info))
+    }
+    godot.raw.Calls.call_ptr_destructor(t.variant_get_ptr_destructor(godot.raw.VARIANT_TYPE_STRING), block)
+    rt.release(block)
+}
+
+priv fn objects(user: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(user + std.mem.size_of<Swarm>()) }
+priv fn positions(user: u64) -> std.ffi.MutPtr<Vec2> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(user + std.mem.size_of<Swarm>() + CAPACITY * 8) }
+priv fn velocities(user: u64) -> std.ffi.MutPtr<Vec2> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(user + std.mem.size_of<Swarm>() + CAPACITY * 16) }
+
+@c_fn("swarm_create")
+pub fn create(userdata: u64, notify: u8) -> u64 {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        if !rt.on_main_thread() {
+            rt.reject(c"TendonMover can only be created on the main thread", c"create")
+            return 0
+        }
+        let t = rt.table()
+        let object = t.classdb_construct_object3(rt.name(PARENT))
+        if object == 0 { return 0 }
+        let handle = rt.add_instance(object)
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if index >= CAPACITY {
+            rt.reject(c"Too many TendonMover nodes", c"create")
+            let _ = rt.remove_instance(handle)
+            t.object_destroy(object)
+            return 0
+        }
+        let user = rt.user()
+        objects(user).write_at(index, object)
+        positions(user).write_at(index, Vec2 { x: 0.0, y: 0.0 })
+        velocities(user).write_at(index, Vec2 { x: 0.0, y: 0.0 })
+        t.object_set_instance(object, rt.name(CLASS), handle)
+        let bind = std.ffi.Ptr.from_raw<Swarm>(user).read().notification
+        if notify != 0 && bind != 0 { t.object_method_bind_ptrcall(bind, object, user + 8, 0) }
+        object
+    } }
+}
+
+@c_fn("swarm_free")
+pub fn free(userdata: u64, handle: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        if !rt.on_main_thread() {
+            rt.reject(c"TendonMover can only be freed on the main thread", c"free")
+        } else if rt.remove_instance(handle) {
+            objects(rt.user()).write_at((handle & 0xFFFF_FFFF) - 1, 0)
+        } else {
+            rt.reject(c"TendonMover freed through a stale handle", c"free")
+        }
+    } }
+}
+
+@c_fn("swarm_get_virtual")
+pub fn get_virtual(userdata: u64, name: u64, hash: u32) -> u64 {
+    provide { std.Unsafe } {
+        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        if hash == godot.raw.HASH_NODE_PROCESS && rt.is_name(PROCESS, name) { userdata } else { 0 }
+    }
+}
+
+/// One step: accelerate towards the middle, slow down a little, move, bounce off the edges.
+priv fn step(body: Body, pull: f32, delta: f32) -> Body {
+    let dx = WIDTH * 0.5 - body.pos.x
+    let dy = HEIGHT * 0.5 - body.pos.y
+    let square = dx * dx + dy * dy
+    if square != 0.0 {
+        let length = std.f32.sqrt(square)
+        dx = dx / length
+        dy = dy / length
+    }
+    let vx = (body.vel.x + dx * pull) * DRAG
+    let vy = (body.vel.y + dy * pull) * DRAG
+    let x = body.pos.x + vx * delta
+    let y = body.pos.y + vy * delta
+    if x < 0.0 { x = 0.0; vx = -vx } else if x > WIDTH { x = WIDTH; vx = -vx }
+    if y < 0.0 { y = 0.0; vy = -vy } else if y > HEIGHT { y = HEIGHT; vy = -vy }
+    Body { pos: Vec2 { x, y }, vel: Vec2 { x: vx, y: vy } }
+}
+
+priv fn advance(user: u64, index: u64, delta: f64) needs { std.Unsafe } {
+    let pos = positions(user).add(index)
+    let vel = velocities(user).add(index)
+    let next = step(Body { pos: pos.read(), vel: vel.read() }, (PULL * delta).to_f32(), delta.to_f32())
+    pos.write(next.pos)
+    vel.write(next.vel)
+}
+
+/// Hands one stored position to its node.
+priv fn place(rt: godot_runtime.Runtime, user: u64, index: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let argument = user + 48
+    std.ffi.MutPtr.from_raw<u64>(argument).write(positions(user).add(index).raw())
+    let bind = std.ffi.Ptr.from_raw<u64>(user + 40).read()
+    rt.table().object_method_bind_ptrcall(bind, objects(user).read_at(index), argument, 0)
+}
+
+@c_fn("swarm_call_virtual")
+pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        if !rt.on_main_thread() {
+            rt.reject(c"TendonMover virtual called off the main thread", c"call_virtual")
+            return
+        }
+        if rt.instance(handle).is_none() {
+            rt.reject(c"TendonMover virtual called through a stale handle", c"call_virtual")
+            return
+        }
+        // `_process` is the only virtual `get_virtual` answers for.
+        let delta = std.ffi.Ptr.from_raw<f64>(std.ffi.Ptr.from_raw<u64>(args).read()).read()
+        let index = (handle & 0xFFFF_FFFF) - 1
+        advance(rt.user(), index, delta)
+        place(rt, rt.user(), index)
+    } }
+}
+
+/// Same starting point for mover `n` in every language.
+priv fn start(user: u64, index: u64, n: i64) needs { std.Unsafe } {
+    positions(user).write_at(index, Vec2 { x: (n * 7919 % 1280).to_f32(), y: (n * 104729 % 720).to_f32() })
+    velocities(user).write_at(index, Vec2 { x: (n * 31 % 201 - 100).to_f32(), y: (n * 17 % 201 - 100).to_f32() })
+}
+
+priv fn invoke(rt: godot_runtime.Runtime, id: u64, index: u64, argument: u64) -> i64 needs { std.Unsafe, godot.raw.Calls } {
+    let user = rt.user()
+    if id == LIVE_COUNT { return rt.live().to_i64() }
+    if id == RESTART {
+        start(user, index, std.ffi.Ptr.from_raw<i64>(argument).read())
+        place(rt, user, index)
+        return 1
+    }
+    let delta = if id == PUBLISH { 0.0 } else { std.ffi.Ptr.from_raw<f64>(argument).read() }
+    let all = objects(user)
+    let count: i64 = 0
+    for i in 0..CAPACITY {
+        if all.read_at(i) == 0 { continue }
+        if id != PUBLISH { advance(user, i, delta) }
+        if id != UPDATE_ALL { place(rt, user, i) }
+        count += 1
+    }
+    count
+}
+
+@c_fn("swarm_ptrcall")
+pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let method = std.ffi.Ptr.from_raw<Method>(userdata).read()
+        let rt = godot_runtime.Runtime.from_userdata(method.runtime)
+        let out = std.ffi.MutPtr.from_raw<i64>(ret)
+        out.write(0)
+        if !rt.on_main_thread() {
+            rt.reject(c"TendonMover method called off the main thread", c"ptrcall")
+            return
+        }
+        if rt.instance(handle).is_none() {
+            rt.reject(c"TendonMover method called through a stale handle", c"ptrcall")
+            return
+        }
+        let argument = if argument_count(method.id) == 0 { 0 } else { std.ffi.Ptr.from_raw<u64>(args).read() }
+        out.write(invoke(rt, method.id, (handle & 0xFFFF_FFFF) - 1, argument))
+    } }
+}

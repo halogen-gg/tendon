@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+
+config/name="Tendon swarm"
+run/main_scene="res://run.tscn"
+config/features=PackedStringArray("4.8")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"

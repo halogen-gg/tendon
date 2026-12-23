@@ -1,17 +1,25 @@
-"""Times the Blood extension against the same extension in C, inside Godot's release template.
+"""Times the Blood extensions against the same ones in C and GDScript, in Godot's release template.
 
-    python tools/bench.py             print a summary, raw data in build/bench/<system>.json
-    python tools/bench.py --record    also save it as a baseline under docs/benchmarks
+    python tools/bench.py                   both suites, raw data in build/bench/<system>-<suite>.json
+    python tools/bench.py --suite swarm     10,000 moving nodes, the realistic workload
+    python tools/bench.py --suite calls     single calls, the P0 baseline
+    python tools/bench.py --record NAME     also save the result under docs/benchmarks/NAME
 
-Each round runs one session per library, swapping which goes first. A session does 2 warmups and 20
-trials. Needs `tools/setup_godot.py --templates`. Every number is reported, slower ones included.
+Each round runs one session per version, in rotating order. A session does 2 warmups and 20 trials,
+and its very first trial is reported as the cold one. Needs `tools/setup_godot.py --templates`. Every
+number is kept, slower ones included. Leave the machine alone while it runs.
+
+On Windows, sessions run at high priority on the fastest kind of core only. Some CPUs mix fast and slow
+cores, and moving between them changes the time by a factor of two.
 """
 
 import argparse
+import concurrent.futures
 import datetime
 import json
 import os
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -23,8 +31,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate as g
 
+SUITES = {"calls": ("blood", "c"), "swarm": g.SWARM}
 ROUNDS = 4
-VARIANTS = ("blood", "c")
+STARTS = 20
+TITLES = {"blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript"}
+
+
+def fast_cores():
+    """Affinity mask of the logical processors in the highest efficiency class."""
+    import ctypes
+    from ctypes import wintypes
+    query = ctypes.WinDLL("kernel32", use_last_error=True).GetLogicalProcessorInformationEx
+    query.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    size = wintypes.DWORD()
+    query(0, None, ctypes.byref(size))
+    data = ctypes.create_string_buffer(size.value)
+    g.require(query(0, data, ctypes.byref(size)), "could not list the processor cores")
+    raw, at, masks = data.raw, 0, {}
+    while at < size.value:
+        # Relationship, Size, Flags, EfficiencyClass, 20 reserved bytes, GroupCount, then Mask.
+        length = int.from_bytes(raw[at + 4:at + 8], "little")
+        kind = raw[at + 9]
+        masks[kind] = masks.get(kind, 0) | int.from_bytes(raw[at + 32:at + 40], "little")
+        at += length
+    return masks[max(masks)]
 
 
 def run_session(cmd, env):
@@ -38,7 +68,11 @@ def run_session(cmd, env):
             _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD), ("peak", ctypes.c_size_t)] + [
                 (f"other{i}", ctypes.c_size_t) for i in range(7)]
 
-        process = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        process = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                   creationflags=subprocess.HIGH_PRIORITY_CLASS)
+        pin = ctypes.WinDLL("kernel32").SetProcessAffinityMask
+        pin.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+        g.require(pin(int(process._handle), fast_cores()), "could not choose the processor cores")
         out = process.communicate(timeout=120)[0]
         seconds = time.perf_counter() - start
         counters = Counters(cb=ctypes.sizeof(Counters))
@@ -59,28 +93,12 @@ def p95(values):
     return statistics.quantiles(values, n=20, method="inclusive")[-1]
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Tendon benchmark")
-    parser.add_argument("--record", action="store_true", help="save the result under docs/benchmarks")
-    args = parser.parse_args()
-    template = g.TOOLCHAIN / "godot" / g.SYSTEM / g.LOCK["godot"][g.SYSTEM]["template"]
-    g.require(template.is_file(), f"no release template at {template}; run tools/setup_godot.py --templates")
-
-    with tempfile.TemporaryDirectory(prefix="tendon-bench-", ignore_cleanup_errors=True) as tmp:
-        work = Path(tmp).resolve()
-        for name in g.SOURCES:
-            source = g.REPO / name
-            if source.is_dir():
-                shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood"))
-            else:
-                shutil.copy(source, work / name)
-        gate = g.Gate(work, logs="bench-logs")
-        for name, step in (("toolchain", gate.toolchain), ("Godot", gate.godot_editor), ("API dumps", gate.api_dumps)):
-            if not gate.step(name, step):
-                return 1
-        apps = {}
-        for variant in VARIANTS:
-            project = work / f"project-{variant}"
+def build_apps(gate, suite, template):
+    def build(variant):
+        if suite == "swarm":
+            project = g.build_swarm(gate, variant)
+        else:
+            project = gate.work / f"calls-{variant}"
             shutil.copytree(gate.project, project)
             # A release template ignores --script, so the benchmark is the main scene.
             settings = project / "project.godot"
@@ -89,55 +107,109 @@ def main():
                 gate.blood_library("node_probe", project / "bin")
             else:
                 g.build_comparator(gate, project)
-            gate.play("bench", "--editor", "--quit-after", "60", project=project)
-            apps[variant] = export(gate, project, work / f"app-{variant}", template)
+            gate.play(f"calls-{variant}", "--editor", "--quit-after", "60", project=project)
+        return export(gate, project, gate.work / f"app-{suite}-{variant}", template)
+    variants = SUITES[suite]
+    with concurrent.futures.ThreadPoolExecutor(len(variants)) as pool:
+        return dict(zip(variants, pool.map(build, variants)))
 
-        sessions = []
-        for number in range(ROUNDS):
-            for variant in VARIANTS if number % 2 == 0 else VARIANTS[::-1]:
-                code, out, seconds, peak = run_session([str(apps[variant]), "--headless"], gate.env)
-                line = next((l for l in out.splitlines() if l.startswith("BENCH ")), None)
-                g.require(code == 0 and line, f"{variant} session failed (exit {code}):\n{out[-2000:]}")
-                data = json.loads(line[6:])
-                g.require(data["ok"] and not data["debug"], "wrong results, or not a release build")
-                sessions.append({"variant": variant, "round": number, "seconds": seconds, "peak_rss": peak, "ns": data["ns"]})
 
+def session(gate, app, variant, *args):
+    code, out, seconds, peak = run_session([str(app), "--headless", "--fixed-fps", "60", *args], gate.env)
+    line = next((l for l in out.splitlines() if l.startswith("BENCH ")), None)
+    g.require(code == 0 and line, f"{variant} session failed (exit {code}):\n{out[-2000:]}")
+    data = json.loads(line[6:])
+    g.require(data["ok"] and not data["debug"], "wrong results, or not a release build")
+    g.require(data["native"] == (variant != "gdscript"), f"{variant} did not run its own code")
+    return {"variant": variant, "seconds": seconds, "peak_rss": peak, "ns": data.get("ns")}
+
+
+def spread(values):
+    return {"median": statistics.median(values), "p95": p95(values), "trials": len(values)}
+
+
+def summarize(suite, sessions, starts):
+    variants = SUITES[suite]
+    of = {v: [s for s in sessions if s["variant"] == v] for v in variants}
     summary = {}
-    print(f"\n{'ns per operation':<18}{'Blood p50':>11}{'p95':>9}{'C p50':>11}{'p95':>9}{'ratio':>8}{'net':>8}")
     for name in sessions[0]["ns"]:
         row = {}
-        for variant in VARIANTS:
-            values = [v for s in sessions if s["variant"] == variant for v in s["ns"][name]]
-            row[variant] = {"median": statistics.median(values), "p95": p95(values), "trials": len(values)}
+        for v in variants:
+            row[v] = spread([t for s in of[v] for t in s["ns"][name]["warm"]])
+            row[v]["cold"] = statistics.median(s["ns"][name]["cold"] for s in of[v])
         row["ratio"] = row["blood"]["median"] / row["c"]["median"]
+        # One ratio per round shows whether a small difference is real or noise.
+        row["round_ratios"] = [statistics.median(b["ns"][name]["warm"]) / statistics.median(c["ns"][name]["warm"])
+                               for b, c in zip(of["blood"], of["c"])]
         summary[name] = row
-    # The GDScript loop costs the same for both and hides part of the difference, so take it off.
+    if suite == "calls":
+        # The GDScript loop costs the same for both and hides part of the difference, so take it off.
+        for name, row in summary.items():
+            net = [row[v]["median"] - summary["empty_loop"][v]["median"] for v in ("blood", "c")]
+            row["net_ratio"] = net[0] / net[1] if name.endswith(("call", "argument")) else None
+    print(f"\n{suite}, ns per operation: median (p95, cold)")
+    print(f"{'':<16}" + "".join(f"{TITLES[v]:>26}" for v in variants) + "   Blood/C (rounds)")
     for name, row in summary.items():
-        net = [row[v]["median"] - summary["empty_loop"][v]["median"] for v in VARIANTS]
-        row["net_ratio"] = net[0] / net[1] if name.endswith(("call", "argument")) else None
-        shown = f"{row['net_ratio']:.2f}" if row["net_ratio"] else "-"
-        print(f"{name:<18}{row['blood']['median']:>11.1f}{row['blood']['p95']:>9.1f}"
-              f"{row['c']['median']:>11.1f}{row['c']['p95']:>9.1f}{row['ratio']:>8.2f}{shown:>8}")
-    for variant in VARIANTS:
-        peak = statistics.median(s["peak_rss"] for s in sessions if s["variant"] == variant)
-        summary[f"{variant}_peak_rss"] = peak
-        print(f"{variant} peak memory: {peak / 2**20:.1f} MiB")
+        cells = "".join(f"{row[v]['median']:>10.2f} ({row[v]['p95']:.2f}, {row[v]['cold']:.2f})".rjust(26) for v in variants)
+        net = f", net {row['net_ratio']:.2f}" if row.get("net_ratio") else ""
+        print(f"{name:<16}{cells}   {row['ratio']:.3f} ({min(row['round_ratios']):.3f}-{max(row['round_ratios']):.3f}){net}")
+    memory = {v: statistics.median(s["peak_rss"] for s in of[v]) for v in variants}
+    print(f"{'peak memory':<16}" + "".join(f"{memory[v] / 2**20:>22.1f} MiB" for v in variants))
+    result = {"operations": summary, "peak_rss": memory}
+    if starts:
+        result["start_seconds"] = {v: spread([s["seconds"] for s in starts if s["variant"] == v]) for v in variants}
+        print(f"{'cold start':<16}" + "".join(f"{result['start_seconds'][v]['median'] * 1000:>23.0f} ms" for v in variants))
+    return result
 
-    report = {
-        "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        "system": g.SYSTEM, "os": platform.platform(), "cpu": cpu_name(), "cores": os.cpu_count(),
-        "source_sha256": g.source_hash(), **gate.facts, "godot_runtime": template.name,
-        "blood_build": "blood build --emit cdylib (default release build)", "c_build": "clang -O2 -shared",
-        "summary": summary, "sessions": sessions,
-    }
-    paths = [g.REPO / "build" / "bench" / f"{g.SYSTEM}.json"]
-    if args.record:
-        paths.append(g.REPO / "docs" / "benchmarks" / "P0" / f"{g.SYSTEM}.json")
-    for path in paths:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(report) + "\n", encoding="utf-8", newline="\n")
-        print(path.relative_to(g.REPO).as_posix())
+
+def main():
+    parser = argparse.ArgumentParser(description="Tendon benchmark")
+    parser.add_argument("--suite", choices=sorted(SUITES), help="run only this one")
+    parser.add_argument("--record", metavar="NAME", help="save the result under docs/benchmarks/NAME")
+    args = parser.parse_args()
+    g.require(not args.record or re.fullmatch(r"[\w.-]+", args.record), "NAME is a plain directory name")
+    template = g.TOOLCHAIN / "godot" / g.SYSTEM / g.LOCK["godot"][g.SYSTEM]["template"]
+    g.require(template.is_file(), f"no release template at {template}; run tools/setup_godot.py --templates")
+
+    with tempfile.TemporaryDirectory(prefix="tendon-bench-", ignore_cleanup_errors=True) as tmp:
+        work = Path(tmp).resolve()
+        g.copy_sources(work)
+        gate = g.Gate(work, logs="bench-logs")
+        for name, step in (("toolchain", gate.toolchain), ("Godot", gate.godot_editor), ("API dumps", gate.api_dumps)):
+            if not gate.step(name, step):
+                return 1
+        for suite in [args.suite] if args.suite else SUITES:
+            variants = SUITES[suite]
+            apps = build_apps(gate, suite, template)
+            starts = []
+            if suite == "swarm":
+                for _ in range(STARTS):
+                    starts += [session(gate, apps[v], v, "--", "start") for v in variants]
+            sessions = []
+            for number in range(ROUNDS):
+                turn = number % len(variants)
+                for v in variants[turn:] + variants[:turn]:
+                    sessions.append({"round": number, **session(gate, apps[v], v)})
+            report = {
+                "suite": suite,
+                "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                "system": g.SYSTEM, "os": platform.platform(), "cpu": cpu_name(), "cores": os.cpu_count(),
+                "source_sha256": g.source_hash(), **gate.facts, "godot_runtime": template.name,
+                "blood_build": "blood build --emit cdylib (default release build)", "c_build": " ".join(("clang", *g.C_FLAGS, "-shared")),
+                "summary": summarize(suite, sessions, starts), "sessions": sessions, "starts": starts,
+            }
+            save(report, g.REPO / "build" / "bench" / f"{g.SYSTEM}-{suite}.json")
+            if args.record:
+                save(report, g.REPO / "docs" / "benchmarks" / args.record / f"{g.SYSTEM}-{suite}.json")
     return 0
+
+
+def save(report, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Four digits are plenty, and keep the raw data small.
+    short = json.loads(json.dumps(report), parse_float=lambda x: float(f"{float(x):.4g}"))
+    path.write_text(json.dumps(short) + "\n", encoding="utf-8", newline="\n")
+    print(path.relative_to(g.REPO).as_posix())
 
 
 def export(gate, project, folder, template):
@@ -162,8 +234,8 @@ binary_format/architecture="x86_64"
 texture_format/s3tc_bptc=true
 application/modify_resources=false
 ''', encoding="utf-8")
-    gate.play("bench", "--export-release", "release", str(app), project=project)
-    g.require(app.is_file(), "the export produced nothing, see bench.log")
+    gate.play(f"export-{folder.name}", "--export-release", "release", str(app), project=project)
+    g.require(app.is_file(), "the export produced nothing, see the export log")
     return app
 
 

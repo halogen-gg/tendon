@@ -64,13 +64,16 @@ func _process(_delta: float) -> void:
 	var result := {}
 	for key: String in work:
 		var times: Array[float] = []
+		var cold := 0.0
 		for trial in WARMUPS + TRIALS:
 			var start := Time.get_ticks_usec()
 			ok = work[key][0].call(node) and ok
 			var spent := Time.get_ticks_usec() - start
+			if trial == 0:
+				cold = spent * 1000.0 / work[key][1]
 			if trial >= WARMUPS:
 				times.append(spent * 1000.0 / work[key][1])
-		result[key] = times
+		result[key] = {"cold": cold, "warm": times}
 	node.free()
-	print("BENCH ", JSON.stringify({"ok": ok, "debug": OS.is_debug_build(), "ns": result}))
+	print("BENCH ", JSON.stringify({"ok": ok, "debug": OS.is_debug_build(), "native": true, "ns": result}))
 	get_tree().quit(0 if ok else 1)

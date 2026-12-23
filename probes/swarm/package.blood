@@ -1,0 +1,11 @@
+/// Thousands of moving nodes, `TendonMover`: the realistic benchmark.
+Package {
+    name: "swarm"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_entry", "swarm_*"] }
+}

@@ -1,13 +1,15 @@
 """Tendon's verification gate.
 
     python tools/gate.py --quick              checks for this machine only
-    python tools/gate.py --phase P0           full phase gate, also needs evidence from both systems
-    python tools/gate.py --phase P0 --record  same, and saves this machine's result as evidence
+    python tools/gate.py --phase P1           full phase gate, also needs evidence from both systems
+    python tools/gate.py --phase P1 --record  same, and saves this machine's result as evidence
 
 Exits 0 only if every required step ran and passed. Logs go to build/gate/<system>/.
 """
 
 import argparse
+import concurrent.futures
+import copy
 import datetime
 import hashlib
 import json
@@ -35,9 +37,12 @@ LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures")
-MIN_TESTS = 9
+MIN_TESTS = 10
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
+# What Blood compiles with. Any C we compare against gets the same.
+C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
+SWARM = ("blood", "c", "unchecked", "gdscript")
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -326,8 +331,20 @@ class Gate:
         project = self.work / "comparator"
         shutil.copytree(self.project, project, ignore=shutil.ignore_patterns("bin"))
         build_comparator(self, project)
+        self.play("comparator", "--editor", "--quit-after", "60", project=project)
         self.checks(self.play("comparator", "--quit-after", "2000", project=project), 9)
         return "same 9 checks pass in C"
+
+    def swarm(self):
+        """Blood, C and GDScript have to move 10,000 nodes to exactly the same places."""
+        def play(variant):
+            project = build_swarm(self, variant)
+            text = self.play(f"swarm-{variant}", "--fixed-fps", "60", project=project)
+            result = json.loads(next((l for l in text.splitlines() if l.startswith("BENCH ")), "BENCH {}")[6:])
+            require(result.get("ok") and result["native"] == (variant != "gdscript"), f"{variant} got a different result")
+        with concurrent.futures.ThreadPoolExecutor(len(SWARM)) as pool:
+            list(pool.map(play, SWARM))
+        return f"{len(SWARM)} versions agree to the last bit"
 
     def inventory(self):
         report = inventory.scan(REPO)
@@ -345,35 +362,41 @@ class Gate:
             require(record["system"] == system and record["phase"] == phase, f"{path.name} is mislabeled")
             require(record["source_sha256"] == want, f"{system} evidence is for different sources, record it again")
             steps = {r["step"]: r["ok"] for r in record["results"]}
-            require(set(steps) == {name for name, _ in self.steps(phase)} and all(steps.values()),
+            first, groups = self.steps(phase)
+            require(set(steps) == {name for group in [first, *groups] for name, _ in group} and all(steps.values()),
                     f"{system} evidence is incomplete or failed")
         return "both systems"
 
     def steps(self, phase):
-        steps = [
-            ("toolchain", self.toolchain),
-            ("inventory", self.inventory),
-            ("check", self.check),
-            ("test", self.test),
-            ("lint", self.lint),
-            ("failing test", self.failing_test),
-            ("executable", self.executable),
-            ("C ABI", self.c_abi),
+        """The first group runs alone, in order. The others don't depend on each other, so they run at
+        the same time, and each works in its own copy of the sources."""
+        first = [("toolchain", "toolchain"), ("inventory", "inventory")]
+        groups = [
+            [("check", "check"), ("test", "test"), ("lint", "lint")],
+            [("failing test", "failing_test"), ("executable", "executable"), ("C ABI", "c_abi")],
         ]
-        if phase == "P0":
-            steps += [
-                ("Godot", self.godot_editor),
-                ("API dumps", self.api_dumps),
-                ("generator", self.generate),
-                ("struct layout", self.layout),
-                ("C harness", self.harness),
-                ("editor", self.editor),
-                ("scene", self.scene),
-                ("misuse", self.misuse),
-                ("launches", self.launches),
-                ("C comparator", self.comparator),
-            ]
-        return steps
+        if phase in ("P0", "P1"):
+            first += [("Godot", "godot_editor"), ("API dumps", "api_dumps")]
+            groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
+            groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
+        if phase == "P1":
+            groups.append([("swarm", "swarm")])
+        return first, groups
+
+    def run_steps(self, phase):
+        first, groups = self.steps(phase)
+        if not all([self.step(name, getattr(self, body)) for name, body in first]):
+            return False
+
+        def run_group(number):
+            twin = copy.copy(self)
+            twin.work = self.work / f"group{number}"
+            twin.project = twin.work / "probes" / "node" / "project"
+            copy_sources(twin.work)
+            return all([twin.step(name, getattr(twin, body)) for name, body in groups[number]])
+
+        with concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
+            return all(list(pool.map(run_group, range(len(groups)))))
 
     def record(self, phase):
         path = EVIDENCE / phase / f"{SYSTEM}.json"
@@ -392,22 +415,52 @@ class Gate:
         print(f"recorded {path.relative_to(REPO)}")
 
 
+def copy_sources(work):
+    work.mkdir(exist_ok=True)
+    for name in SOURCES:
+        source = REPO / name
+        if source.is_dir():
+            shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood"))
+        else:
+            shutil.copy(source, work / name)
+
+
+def build_c(gate, source, lib, *flags):
+    lib.parent.mkdir(exist_ok=True)
+    extra = [] if WINDOWS else ["-fPIC", "-lm"]
+    gate.cc(f"c-{lib.parent.parent.name}", *C_FLAGS, "-shared", "-Wno-cast-function-type", *flags, source, *extra, "-o", lib)
+
+
 def build_comparator(gate, project):
-    (project / "bin").mkdir(exist_ok=True)
     lib = project / "bin" / ("node_probe.dll" if WINDOWS else "libnode_probe.so")
-    extra = [] if WINDOWS else ["-fPIC"]
-    gate.cc("comparator", "-O2", "-shared", "-Wno-cast-function-type", *extra,
-            gate.work / "probes" / "node" / "comparator" / "comparator.c", "-o", lib)
+    build_c(gate, gate.work / "probes" / "node" / "comparator" / "comparator.c", lib)
+
+
+def build_swarm(gate, variant):
+    """Makes a project with one version of the movers, and lets the editor import it."""
+    source = gate.work / "probes" / "swarm"
+    project = gate.work / f"swarm-{variant}"
+    shutil.copytree(source / "project", project)
+    if variant == "blood":
+        gate.blood_library("swarm", project / "bin", header=False)
+    elif variant == "gdscript":
+        (project / "tendon.gdextension").unlink()
+        (project / "native.gd").unlink()
+    else:
+        lib = project / "bin" / ("swarm.dll" if WINDOWS else "libswarm.so")
+        build_c(gate, source / "comparator.c", lib, *(["-DUNCHECKED"] if variant == "unchecked" else []))
+    gate.play(f"swarm-{variant}", "--editor", "--quit-after", "60", project=project)
+    return project
 
 
 def main():
     parser = argparse.ArgumentParser(description="Tendon verification gate")
-    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P0")
+    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P1")
     parser.add_argument("--quick", action="store_true", help="skip the evidence check for the other system")
     parser.add_argument("--record", action="store_true", help="save this machine's result under docs/evidence")
     args = parser.parse_args()
 
-    if args.phase not in ("H0", "P0"):
+    if args.phase not in ("H0", "P0", "P1"):
         print(f"FAIL  the {args.phase} gate has not been written yet")
         return 1
     if platform.machine().lower() not in ("amd64", "x86_64"):
@@ -416,19 +469,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="tendon-gate-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp).resolve()
-        for name in SOURCES:
-            source = REPO / name
-            if source.is_dir():
-                shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood"))
-            else:
-                shutil.copy(source, work / name)
         gate = Gate(work)
-        passed = True
-        for name, body in gate.steps(args.phase):
-            passed &= gate.step(name, body)
-            # Later steps build on these two.
-            if name in ("toolchain", "Godot") and not passed:
-                break
+        passed = gate.run_steps(args.phase)
         if passed and args.record:
             gate.record(args.phase)
         if passed and not args.quick:

@@ -1,0 +1,12 @@
+[configuration]
+
+entry_symbol = "tendon_entry"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://bin/swarm.dll"
+windows.release.x86_64 = "res://bin/swarm.dll"
+linux.debug.x86_64 = "res://bin/libswarm.so"
+linux.release.x86_64 = "res://bin/libswarm.so"
