@@ -1,0 +1,70 @@
+==> Building win_m1_exe.exe via native blood.exe (ZERO C shims)
+ok: load
+ok: check
+src/main.blood:16:13: advice lint[silent_try_discard] (win_m1_exe.write_line): discarded `try` result silently swallows any failure | fix: propagate with `?`, handle expected failures in `catch { ... }`, or log the error
+ok: built win_m1_exe.main -> <repo>\build\windows-abi\win_m1_exe.exe
+==> Building win_m1_dll.dll + .lib + .h via native blood.exe (x86_64-pc-windows-msvc, ZERO C shims)
+ok: load
+ok: check
+ok: 0 lint findings
+ok: built win_m1_dll -> <repo>\build\windows-abi\win_m1_dll.dll
+[PASS] pe_machine (win_m1_exe.exe): 0x8664
+[PASS] pe_imports (win_m1_exe.exe): 430 KiB; DLLs = KERNEL32.dll, api-ms-win-core-synch-l1-2-0.dll, bcrypt.dll, WS2_32.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, VCRUNTIME140.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll
+==> [EXE 1/4] Binary stdout/stderr probe (LF stays 0x0A, no CRLF translation)
+[PASS] exe.binary_stdio: stdout=[42 4C 0A 00 1A 0A FF] stderr=[4D 31 5F 53 54 44 45 52 52 5F 4C 46 0A]
+==> [EXE 2/4] Full proof suite (10/10 normal mode)
+win_m1_exe: target_os=2
+[PASS] env: path_ci=verified unicode=verified
+[PASS] clock_time_sleep: wall_ns=1797997711942508700 sleep5ms_min_us=5012 sleep5ms_max_us=5506 sub14=5/5
+[PASS] random: 32B+32B+300B distinct=175/256
+[PASS] concurrency: par_map(256)+mutex(8x500)+channel(4x128)+wait_flag(sub_us=3445 short_us=15279 wake_us=15902)
+[PASS] runtime_alloc: slabs(80k/3+MiB)+realloc(128k)+map(4k)+arena+align(32/64)+cell_alloc(64)
+WIN_M1_EXE_ALL_PASS
+[PASS] exe.normal: 10/10 exit=0 min=87.2 ms med=92.9 ms max=96.8 ms (0 CR bytes)
+==> [EXE 3/4] Full proof suite (10/10 BLOOD_RT_SCRUB=1 BLOOD_RT_NOCACHE=1)
+win_m1_exe: target_os=2
+[PASS] env: path_ci=verified unicode=verified
+[PASS] clock_time_sleep: wall_ns=1797997712886843600 sleep5ms_min_us=5464 sleep5ms_max_us=5543 sub14=5/5
+[PASS] random: 32B+32B+300B distinct=172/256
+[PASS] concurrency: par_map(256)+mutex(8x500)+channel(4x128)+wait_flag(sub_us=7832 short_us=15246 wake_us=15687)
+[PASS] runtime_alloc: slabs(80k/3+MiB)+realloc(128k)+map(4k)+arena+align(32/64)+cell_alloc(64)
+WIN_M1_EXE_ALL_PASS
+[PASS] exe.scrub_nocache: 10/10 exit=0 min=92.2 ms med=94.2 ms max=111.1 ms (0 CR bytes)
+==> [EXE 4/4] Trap subprocess (--trigger-trap -> exit 101, SEH backtrace, < 200 ms, no WerFault)
+[PASS] exe.trap_no_werfault: exit=101 elapsed=13.6 ms frames=8
+[PASS] pe_machine (win_m1_dll.dll): 0x8664
+[PASS] pe_imports (win_m1_dll.dll): 96.5 KiB; DLLs = KERNEL32.dll, api-ms-win-core-synch-l1-2-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, VCRUNTIME140.dll, api-ms-win-crt-stdio-l1-1-0.dll
+==> [DLL 1/4] Compiling c_abi_driver.c with clang.exe -fms-runtime-lib=dll --target=x86_64-pc-windows-msvc
+[PASS] pe_machine (c_abi_driver.exe): 0x8664
+==> [DLL 2/4] Running c_abi_driver.exe (10/10 normal mode, 4 CreateThread workers)
+[PASS] scalars.bool: true/false invert + zeroext i1 clean
+[PASS] scalars.basic: i8/i16/i32/i64/f32/f64 round-trips
+[PASS] scalars.dirty_upper_bits: negative/positive i8+i16 ignore garbage upper bits
+[PASS] scalars.mixed_7args: 4-reg home + stack spill args 5..7
+[PASS] aggregates.gpr_1_2_4_8: S1/S2/S4/S8 by-value GPR round-trips
+[PASS] aggregates.indirect_sret_3_5_12_16_24: S3/S5/S12/S16/S24 indirect ptr + sret round-trips
+[PASS] aggregates.mut_and_option: S16 mut out-param + NULL/Some Option
+[PASS] callbacks.cfn_vtable: CFn round-trip + @c_fn scalar/S16/S24 callbacks
+[PASS] multithread.tls_and_heap: main thread + 4 worker threads (Vec/str/Map/Arena + ABI)
+WIN_M1_DLL_ALL_PASS
+[PASS] dll.normal: 10/10 exit=0 min=12.1 ms med=12.7 ms max=65.0 ms
+==> [DLL 3/4] Running c_abi_driver.exe (10/10 BLOOD_RT_SCRUB=1 BLOOD_RT_NOCACHE=1)
+[PASS] scalars.bool: true/false invert + zeroext i1 clean
+[PASS] scalars.basic: i8/i16/i32/i64/f32/f64 round-trips
+[PASS] scalars.dirty_upper_bits: negative/positive i8+i16 ignore garbage upper bits
+[PASS] scalars.mixed_7args: 4-reg home + stack spill args 5..7
+[PASS] aggregates.gpr_1_2_4_8: S1/S2/S4/S8 by-value GPR round-trips
+[PASS] aggregates.indirect_sret_3_5_12_16_24: S3/S5/S12/S16/S24 indirect ptr + sret round-trips
+[PASS] aggregates.mut_and_option: S16 mut out-param + NULL/Some Option
+[PASS] callbacks.cfn_vtable: CFn round-trip + @c_fn scalar/S16/S24 callbacks
+[PASS] multithread.tls_and_heap: main thread + 4 worker threads (Vec/str/Map/Arena + ABI)
+WIN_M1_DLL_ALL_PASS
+[PASS] dll.scrub_nocache: 10/10 exit=0 min=11.9 ms med=12.8 ms max=13.8 ms
+==> [DLL 4/4] FFI bounds trap and recovery on the same thread
+[PASS] ffi.trap: zero sentinel and a bounds-check record on the calling thread
+[PASS] ffi.recovery: valid index returns 22 and clears the trap
+WIN_M1_FFI_TRAP_PASS
+
+=================================================================
+NATIVE WINDOWS PROOF HARNESS (x86_64-pc-windows-msvc): ALL REQUESTED PROOFS PASSED
+=================================================================

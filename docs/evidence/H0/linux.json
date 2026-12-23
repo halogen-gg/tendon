@@ -1,0 +1,68 @@
+{
+  "phase": "H0",
+  "system": "linux",
+  "date": "2026-12-23T03:49:00+00:00",
+  "os": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "source_sha256": "ba16519577a1cfb1b568d4ff2bdf9ca9a555ec8596e9fa379e4b674cee1121d6",
+  "blood": "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)",
+  "blood_sha256": "64eca06fd298496edcc7b99600f6f7dbee20939b64cfa46b2c255155e76c573d",
+  "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "source_lines": {
+    "Blood": 116,
+    "C": 46,
+    "Python": 336,
+    "Shell": 53,
+    "PowerShell": 140
+  },
+  "results": [
+    {
+      "step": "toolchain",
+      "ok": true,
+      "seconds": 0.15,
+      "detail": "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)"
+    },
+    {
+      "step": "inventory",
+      "ok": true,
+      "seconds": 0.09,
+      "detail": "Blood 116, C 46, PowerShell 140, Python 336, Shell 53"
+    },
+    {
+      "step": "check",
+      "ok": true,
+      "seconds": 0.13,
+      "detail": ""
+    },
+    {
+      "step": "test",
+      "ok": true,
+      "seconds": 1.3,
+      "detail": "3 passed"
+    },
+    {
+      "step": "lint",
+      "ok": true,
+      "seconds": 0.04,
+      "detail": ""
+    },
+    {
+      "step": "failing test",
+      "ok": true,
+      "seconds": 0.83,
+      "detail": "noticed, exit 1"
+    },
+    {
+      "step": "executable",
+      "ok": true,
+      "seconds": 1.62,
+      "detail": "output matches"
+    },
+    {
+      "step": "C ABI",
+      "ok": true,
+      "seconds": 2.1,
+      "detail": "7 checks from C"
+    }
+  ]
+}

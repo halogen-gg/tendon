@@ -1,0 +1,12 @@
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+link blood0 from IR: 42s
+ok: built blood.drive.main -> <repo>\.toolchain\windows\bootstrap\stage1\blood.exe
+stage 1: 229s
+stage 1 sha256 dd1a728beda68c800395dad29350ed4ca93984b92a36d7bf8cf62c252b274ef9
+ok: built blood.drive.main -> <repo>\.toolchain\windows\bootstrap\stage2\blood.exe
+stage 2: 117s
+stage 2 sha256 dd1a728beda68c800395dad29350ed4ca93984b92a36d7bf8cf62c252b274ef9
+std-store: 363 source files sealed in a K2 sysroot at <repo>\.toolchain\windows\blood\std-store
+std-store: 10s
+blood 0.0.19 (#bf981923, store vintage #c0ae8ad1)
