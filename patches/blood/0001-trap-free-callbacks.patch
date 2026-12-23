@@ -1,0 +1,294 @@
+Leave the setjmp guard off callbacks that cannot trap, including ones that call the engine.
+
+Blood wraps every exported function in setjmp so that a trap can't unwind into C. It already skips
+that for bodies it can prove trap-free, but the proof refused everything an engine callback does.
+This accepts, only where nothing can trap:
+
+- std.ffi.load_unchecked and store_unchecked (new): one plain load or store, no null check
+- the current thread id and named constants
+- a call through a function pointer that takes and returns plain numbers, if the code has already
+  checked that pointer against zero
+
+A callback that fails the proof keeps its guard, so crash protection is unchanged. A wild address
+faults in hardware with or without the guard.
+
+Tendon needs this because the guard costs about 8 ns, more than the rest of a small method call.
+Measurements are in docs/benchmarks/README.md.
+
+Not offered upstream yet.
+
+diff --git a/compiler/llvm/cdylib_trap_abi_tests.blood b/compiler/llvm/cdylib_trap_abi_tests.blood
+index 73dec83..5164173 100644
+--- a/compiler/llvm/cdylib_trap_abi_tests.blood
++++ b/compiler/llvm/cdylib_trap_abi_tests.blood
+@@ -1010,6 +1010,84 @@ test "cdylib trap-free pure-leaf @export elides setjmp only when wrapper and tra
+     assert w_int.contains("setjmp")
+ }
+ 
++priv fn tf_indirect(move params: Vec<CParam>, ret: CRet) -> CSignature {
++    CSignature { symbol: "", kind: FfiKind.Indirect, params, ret, errno: false, variadic_from: Option.None, callbacks: [] }
++}
++
++priv fn tf_load(dst: u32, slot: u32) -> BirInst { ir_probe_inst(BirOp.LoadPlace { dst, place: BirPlace { root: slot, projections: [] } }) }
++
++/// `if a <op> 0 { go(called) }`: slot 0 is the parameter `a`, slot 1 another word, slot 2 a local.
++/// `flip` calls on the `else` side, `joined` gives the calling block a second way in.
++priv fn tf_checked_call(op: BirBinOp, called: u32, flip: bool, joined: bool, move sig: CSignature) -> BirFunction {
++    let f = ir_probe_fn(
++        0, [BirParam { name: "a", slot: 0, ty: 1, convention: ParamConvention.Read }, BirParam { name: "b", slot: 1, ty: 1, convention: ParamConvention.Read }],
++        [BirSlot { id: 0, name: "a", ty: 1, kind: BirSlotKind.ParamValue }, BirSlot { id: 1, name: "b", ty: 1, kind: BirSlotKind.ParamValue },
++            BirSlot { id: 2, name: "c", ty: 1, kind: BirSlotKind.Local }],
++        1, [1, 1, 2, 1, 1, 1],
++        [
++            ir_probe_const(0, BirLiteral.Scalar { scalar: BirScalar.U64, bits: 0 }), tf_load(1, 0),
++            ir_probe_inst(BirOp.Binary { dst: 2, operand_ty: 1, op, lhs: 1, rhs: 0 }),
++        ], 0,
++    )
++    f.export_name = Option.Some("tf_checked")
++    f.blocks[0].term = BirTerminator.Branch { cond: 2, then_bb: if flip { 2 } else { 1 }, else_bb: if flip { 1 } else { 2 }, weights: Option.None }
++    f.blocks.push(BirBlock { id: 1, label: "", insts: [
++        tf_load(3, called),
++        ir_probe_inst(BirOp.CCall { dst: 4, errno: Option.None, sig, args: [BirCallArg.ByValue { reg: 3, convention: ParamConvention.Read }] }),
++    ], term: BirTerminator.Return { value: 0, origin: Option.None }, loop_origin: Option.None })
++    f.blocks.push(BirBlock { id: 2, label: "", insts: [], term: if joined { BirTerminator.Jump { target: 1 } } else { BirTerminator.Return { value: 0, origin: Option.None } }, loop_origin: Option.None })
++    f
++}
++
++priv fn tf_free(m: BirModule, f: BirFunction) -> bool {
++    let memo = emit_memo(m)
++    export_is_trap_free_leaf(m, mut memo.abi, [], f, LlvmTarget.X86_64Windows, StepCount.Off)
++}
++
++test "raw loads and stores, the thread id and a call through a checked function pointer need no trap boundary" {
++    let m = unit_empty_module()
++    m.refs = [tcallee(0xD300)]
++    m.types = [BirTypeNode.Unit, BirTypeNode.Scalar { scalar: BirScalar.U64 }, BirTypeNode.Bool, BirTypeNode.Array { elem: 1, len: 4 }]
++    m.names.push(BirName { def: 0, name: "tf.f0" })
++    for op in [
++        BirOp.CellLoad { dst: 1, addr: 0 }, BirOp.CellStore { addr: 0, val: 0 }, BirOp.CurrentTid { dst: 1 },
++        BirOp.LoadConstDef { dst: 1, def_hash: 0 },
++    ] { assert export_op_is_trap_free(op) }
++
++    let word = CParam.Int { scalar: BirScalar.U64 }
++    let plain = tf_indirect([word], CRet.Void)
++    assert tf_free(m, tf_checked_call(BirBinOp.Ne, 0, false, false, plain.clone()))
++    assert tf_free(m, tf_checked_call(BirBinOp.Eq, 0, true, false, plain.clone()))
++
++    // No check, the wrong side of it, a check of another word, or a second way in: the null check may trap.
++    assert !tf_free(m, tf_checked_call(BirBinOp.Eq, 0, false, false, plain.clone()))
++    assert !tf_free(m, tf_checked_call(BirBinOp.Ne, 0, true, false, plain.clone()))
++    assert !tf_free(m, tf_checked_call(BirBinOp.Lt, 0, false, false, plain.clone()))
++    assert !tf_free(m, tf_checked_call(BirBinOp.Ne, 1, false, false, plain.clone()))
++    assert !tf_free(m, tf_checked_call(BirBinOp.Ne, 0, false, true, plain.clone()))
++    let nonzero = tf_checked_call(BirBinOp.Ne, 0, false, false, plain.clone())
++    nonzero.blocks[0].insts[0] = ir_probe_const(0, BirLiteral.Scalar { scalar: BirScalar.U64, bits: 1 })
++    assert !tf_free(m, nonzero)
++
++    // A pointer stored again after the check, or lent out, may have become null.
++    let store = ir_probe_inst(BirOp.StorePlace { place: BirPlace { root: 0, projections: [] }, src: 0 })
++    let changed = tf_checked_call(BirBinOp.Ne, 0, false, false, plain.clone())
++    changed.blocks[1].insts = [store, changed.blocks[1].insts[0].clone(), changed.blocks[1].insts[1].clone()]
++    assert !tf_free(m, changed)
++    assert !export_slot_settled(m, changed, 0) && export_slot_settled(m, changed, 1)
++
++    // Shapes whose crossing has checks or trampolines of its own.
++    for sig in [
++        CSignature { errno: true, ..plain.clone() },
++        CSignature { variadic_from: Option.Some(1), ..plain.clone() },
++        CSignature { kind: FfiKind.Plain, symbol: "labs", ..plain.clone() },
++        tf_indirect([word, CParam.CStr], CRet.Void),
++        tf_indirect([word, CParam.StructPtr { writable: false, nullable: false }], CRet.Void),
++        tf_indirect([word, CParam.TargetInt { kind: CTargetIntKind.Long, signed: true }], CRet.Void),
++        tf_indirect([word], CRet.Handle { nullable: false }),
++    ] { assert !tf_free(m, tf_checked_call(BirBinOp.Ne, 0, false, false, sig.clone())) }
++}
++
+ priv fn tf_opt_plain_module() -> BirModule {
+     let m = unit_empty_module()
+     m.refs = [tcallee(0xD210u64), tlayout(0xD211u64), tlayout(0xD212u64)]
+diff --git a/compiler/llvm/unit/export.blood b/compiler/llvm/unit/export.blood
+index 02a39ea..226d68b 100644
+--- a/compiler/llvm/unit/export.blood
++++ b/compiler/llvm/unit/export.blood
+@@ -300,11 +300,97 @@ priv fn export_atom_target_is_trap_free(target: AtomTarget) -> bool {
+     }
+ }
+ 
+-/// Whether `op` (excluding `BirOp.Call`, walked separately) is both scope-free and provably unable
++/// Whether a call through a function pointer crosses with no check on either side, apart from the
++/// null check on the pointer itself ([[export_callee_nonnull]]): plain numbers in, a plain number
++/// or nothing out, no callback trampolines. What C does meanwhile cannot trap into this frame,
++/// because every Blood entry it reaches arms its own boundary.
++priv fn export_ccall_is_trap_free(sig: CSignature) -> bool {
++    if !(sig.kind is FfiKind.Indirect) || sig.errno || sig.variadic_from is Option.Some || sig.callbacks.len() != 0 || sig.ctx_params.len() != 0 {
++        return false
++    }
++    for p in sig.params { if !(p is CParam.Int { .. } || p is CParam.Float { .. }) { return false } }
++    sig.ret is CRet.Void || sig.ret is CRet.Int { .. } || sig.ret is CRet.Float { .. }
++}
++
++/// The instruction that defines `reg`. BIR assigns each register once.
++priv fn export_reg_def(f: BirFunction, reg: u32) -> Option<BirOp> {
++    for b in f.blocks { for inst in b.insts {
++        let (d0, d1) = op_defs(inst.op)
++        if d0 == Option.Some(reg) || d1 == Option.Some(reg) { return Option.Some(inst.op.clone()) }
++    } }
++    Option.None
++}
++
++/// The slot `reg` was loaded from whole, if that is how it is defined.
++priv fn export_loaded_slot(f: BirFunction, reg: u32) -> Option<u32> {
++    if export_reg_def(f, reg) is Option.Some(BirOp.LoadPlace { place, .. }) && place.projections.len() == 0 {
++        return Option.Some(place.root)
++    }
++    Option.None
++}
++
++/// Whether `slot` is a `u64` that holds one value for the whole call: a parameter nothing stores
++/// to or a local stored once, and only ever loaded otherwise.
++priv fn export_slot_settled(m: BirModule, f: BirFunction, slot: u32) -> bool {
++    let at = slot.to_u64()
++    if at >= f.slots.len() || f.slots[at].id != slot { return false }
++    let ty = f.slots[at].ty.to_u64()
++    if ty >= m.types.len() || !(m.types[ty] is BirTypeNode.Scalar { scalar: BirScalar.U64 }) { return false }
++    let left: u64 = match f.slots[at].kind { BirSlotKind.Local => 1, BirSlotKind.ParamValue => 0, _ => return false }
++    for b in f.blocks { for inst in b.insts {
++        let op = inst.op
++        if op is BirOp.LoadPlace { .. } { continue }
++        if op is BirOp.StorePlace { place, .. } {
++            if place.root != slot { continue }
++            if left == 0 || place.projections.len() != 0 { return false }
++            left = 0
++            continue
++        }
++        if any_op_place(op, |p: BirPlace, _acc: BirPlaceAccess| -> bool { p.root == slot }) || any_op_bare_slot(op, |s: u32| -> bool { s == slot }) {
++            return false
++        }
++    } }
++    true
++}
++
++/// Whether `cond` being `held` means the value in `slot` is not zero.
++priv fn export_cond_nonzero(f: BirFunction, cond: u32, held: bool, slot: u32) -> bool {
++    let Option.Some(BirOp.Binary { op, lhs, rhs, .. }) = export_reg_def(f, cond) else { return false }
++    if !(if held { op is BirBinOp.Ne } else { op is BirBinOp.Eq }) { return false }
++    for (value, zero) in [(lhs, rhs), (rhs, lhs)] {
++        if export_loaded_slot(f, value) == Option.Some(slot)
++            && export_reg_def(f, zero) is Option.Some(BirOp.Const { value: BirLiteral.Scalar { bits: 0, .. }, .. }) { return true }
++    }
++    false
++}
++
++/// Whether the function pointer in `reg`, called in block `at`, is known not to be null: walking
++/// back over blocks with one way in, one of them was entered because that value is not zero.
++/// Otherwise the call keeps its null check, which traps.
++priv fn export_callee_nonnull(m: BirModule, f: BirFunction, at: u64, reg: u32) -> bool {
++    let Option.Some(slot) = export_loaded_slot(f, reg) else { return false }
++    if !export_slot_settled(m, f, slot) { return false }
++    let cur = at
++    for _ in 0..f.blocks.len() {
++        if cur == 0 { return false }
++        let id = f.blocks[cur].id
++        let from: u64 = 0
++        let ways: u64 = 0
++        for bi in 0..f.blocks.len() {
++            for next in successors(f.blocks[bi].term) { if next == id { from = bi; ways = ways + 1 } }
++        }
++        if ways != 1 { return false }
++        if f.blocks[from].term is BirTerminator.Branch { cond, then_bb, .. } && export_cond_nonzero(f, cond, then_bb == id, slot) { return true }
++        cur = from
++    }
++    false
++}
++
++/// Whether `op` (excluding `BirOp.Call` and `BirOp.CCall`, walked separately) is both scope-free and provably unable
+ /// to emit a runtime or hardware trap (or call an unverified helper) under checked bounds.
+ priv fn export_op_is_trap_free(op: BirOp) -> bool {
+     match op {
+-        BirOp.Const { .. }
++        BirOp.Const { .. } | BirOp.LoadConstDef { .. }
+         | BirOp.Copy { .. }
+         | BirOp.MathUnary { .. }
+         | BirOp.CarryArith { .. }
+@@ -322,8 +408,11 @@ priv fn export_op_is_trap_free(op: BirOp) -> bool {
+         | BirOp.ExtractEnumField { .. }
+         | BirOp.TakeSlot { .. }
+         | BirOp.AtomicFence { .. }
++        | BirOp.CurrentTid { .. }
+         | BirOp.ContractBegin
+         | BirOp.ContractEnd => true
++        // A bad address faults in hardware, which no jump buffer catches either.
++        BirOp.CellLoad { .. } | BirOp.CellStore { .. } => true
+         BirOp.Unary { op: inst, .. } => export_unary_is_trap_free(inst)
+         BirOp.Binary { op: inst, .. } | BirOp.LaneBinary { op: inst, .. } =>
+             !bin_op_traps(inst) && !(inst is BirBinOp.Clmul)
+@@ -427,6 +516,12 @@ priv fn export_fn_is_trap_free_rec(cx: ExportTrapCtx, mut memo: AbiMemo, f: BirF
+             if !export_ownership_is_trap_free(inst.ownership) { return false }
+             let op = inst.op
+             if export_op_is_trap_free(op) { continue }
++            if op is BirOp.CCall { errno, sig, args, .. } {
++                if errno is Option.Some || !export_ccall_is_trap_free(sig) || args.len() == 0 { return false }
++                let BirCallArg.ByValue { reg, .. } = args[0] else { return false }
++                if !export_callee_nonnull(m, f, bi, reg) { return false }
++                continue
++            }
+             let BirOp.Call { callee, args, .. } = op else { return false }
+             if !export_call_args_trap_free(args) { return false }
+             if export_def_is_runtime(m, callee, mut st.idx) { return false }
+@@ -1193,6 +1288,12 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+         }
+     }
+     let bare_hook: Option<BareRuntimeHook> = bare_runtime_export_hook(syms.c_name, ctx.rt_mode, target, f.signal_safe)
++    // A trap-free body dirties no export-frame cell, so it needs no frame even when it calls C.
++    let trap_free_body: bool = cdylib_firewall(ctx.rt_mode, target) && !f.signal_safe && bare_hook is Option.None
++        && !abi.caller_site && !is_internal_export_sym(syms.c_name)
++        && export_plan_is_trap_free(m, mut e.memo.abi, target, plan)
++        && export_is_trap_free_leaf_opt(m, mut e.memo.abi, ctx.leaves, f, target, ctx.steps)
++    let pure_leaf: bool = pure_leaf || trap_free_body
+     let lean_uncounted: bool = (ctx.need is ExportFrameNeed.Lean) && (ctx.steps is StepCount.Off)
+     let is_framed: bool = (bare_hook is Option.None) && !f.signal_safe && !pure_leaf && !lean_uncounted
+     let firewall: bool = cdylib_firewall(ctx.rt_mode, target)
+@@ -1277,11 +1378,8 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+     // `EXPORT_FRAME_ARENA_SKIP` (`inttoptr(2)`) as word 4 and emits no arena enter/exit.
+     if f.signal_safe || pure_leaf || lean_uncounted {
+         let out: str = if firewall && !f.signal_safe {
+-            let trap_free: bool = pure_leaf && !is_internal && !abi.caller_site
+-                && e.traps.trap_interns == trap_interns_before
++            let trap_free: bool = trap_free_body && e.traps.trap_interns == trap_interns_before
+                 && st.regions.len() <= 1u64
+-                && export_plan_is_trap_free(m, mut e.memo.abi, target, plan)
+-                && export_is_trap_free_leaf_opt(m, mut e.memo.abi, ctx.leaves, f, target, ctx.steps)
+             if trap_free {
+                 push_trap_guard_reset_decl(mut e.traps, ctx.rt_mode)
+                 export_trap_free_leaf(GuardedLeafSpec { header: header, allocas: t.allocas, body: st.body, ret_inst: ret_inst })
+diff --git a/std/ffi/ptr.blood b/std/ffi/ptr.blood
+index 83041a2..9405ec8 100644
+--- a/std/ffi/ptr.blood
++++ b/std/ffi/ptr.blood
+@@ -61,6 +61,12 @@ pub fn MutPtr.write<T: std.Copy>(p: MutPtr<T>, move value: T) needs { std.Unsafe
+     std.rt.cell_store_at<T>(p.addr, move value)
+ }
+ 
++/// The `T` at `addr`, and storing one there, as one plain machine access: no `NULL` check and no
++/// call. A bad address, `NULL` included, is C's undefined behaviour. They cannot trap, so an
++/// `@export` built only from these and other trap-free operations needs no trap boundary.
++pub fn load_unchecked<T: std.Copy>(addr: u64) -> T needs { std.Unsafe } = @intrinsic("cell_load_at");
++pub fn store_unchecked<T: std.Copy>(addr: u64, move val: T) needs { std.Unsafe } = @intrinsic("cell_store_at");
++
+ /// The pointer `n` elements on, as C's `p + n`: the step is `size_of<T>()` bytes, so a C
+ /// array is walked in its own stride. Stepping a null pointer traps.
+ pub fn Ptr.add<T>(p: Ptr<T>, n: u64) -> Ptr<T> needs { std.Unsafe } { Ptr { addr: ffi_ptr_step(p.addr, n, std.mem.size_of<T>()) } }
+diff --git a/std/ffi/ptr_tests.blood b/std/ffi/ptr_tests.blood
+index e761df2..ace0e6b 100644
+--- a/std/ffi/ptr_tests.blood
++++ b/std/ffi/ptr_tests.blood
+@@ -71,6 +71,9 @@ test "with std.Unsafe a MutPtr<u64> writes C memory in its own stride and a Ptr<
+             assert std.ffi.Ptr.as_const(words).add(2u64).read() == std.u64.MAX
+             let bytes = std.ffi.Ptr.from_raw<u8>(at.raw())
+             for i in 0..8u64 { assert bytes.read_at(i) == (i + 1u64).to_u8() }
++            std.ffi.store_unchecked<u16>(at.raw() + 24u64, 0xBEEFu16)
++            assert std.ffi.load_unchecked<u16>(at.raw() + 24u64) == 0xBEEFu16 && bytes.read_at(25u64) == 0xBEu8 && bytes.read_at(26u64) == 0u8
++            assert std.ffi.load_unchecked<u64>(at.raw() + 8u64) == 42u64
+             assert bytes.add(8u64).read() == 42u8 && bytes.read_at(16u64) == 0xFFu8 && bytes.read_at(31u64) == 0u8
+         }
+         HeapProbe.release(at)

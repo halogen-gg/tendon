@@ -6,14 +6,19 @@ commit = "2d107f137191b2c89b36998034017627a48fbf34"
 url = "https://github.com/anomalyco/blood"
 license = "MIT"
 
+[blood.patches]
+# Applied to the source above, in this order, before building. The files are in patches/blood.
+"0001-trap-free-callbacks.patch" = "f30363947bbf985b2b61f6fc92cf9497e62e3b1e70b24e20a43c73a3f6a45da3"
+
 [blood.linux]
+# The archive is upstream's own build. It only compiles the patched one, which binary_sha256 is for.
 archive = "blood-0.0.19-linux-x86_64.tar.gz"
 sha256 = "1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8"
-binary_sha256 = "64eca06fd298496edcc7b99600f6f7dbee20939b64cfa46b2c255155e76c573d"
+binary_sha256 = "300b4fec9329db21ca481eee930a9443c812d352074f2579ea9c3b743c70d3fe"
 
 [blood.windows]
 # No upstream download. Built by tools/setup-windows.ps1; two self-builds gave this same file.
-binary_sha256 = "dd1a728beda68c800395dad29350ed4ca93984b92a36d7bf8cf62c252b274ef9"
+binary_sha256 = "40481e1fcc1be03a032f561ad19d81b45cbff516847bac3ff06fa438ae3bbb3e"
 
 [llvm]
 # Windows only. Same version as upstream Blood's Windows CI. Blood itself accepts Clang 16+.

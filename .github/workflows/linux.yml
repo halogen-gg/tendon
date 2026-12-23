@@ -13,13 +13,20 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-18 lld-18
+      # Building the compiler takes most of the job, so keep it until a patch or a pinned version changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .toolchain/linux/blood
+          key: blood-${{ hashFiles('toolchains.lock', 'patches/blood/*', 'tools/setup-linux.sh') }}
       - run: tools/setup-linux.sh
+        env:
+          BLOOD_CC: /usr/bin/clang-18
       - run: python3 tools/setup_godot.py
       - run: python3 tools/gate.py --quick
         env:

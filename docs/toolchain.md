@@ -5,12 +5,22 @@ into `.toolchain/`; set `TENDON_TOOLCHAIN` to use another directory.
 
 ## Linux
 
-You need Ubuntu 24.04, Python 3.12 or newer, curl, and Clang 16 or newer (`sudo apt install clang lld`).
+You need Ubuntu 24.04, Python 3.12 or newer, Git, curl, and Clang 16 or newer (`sudo apt install clang lld`).
 
 ```sh
 tools/setup-linux.sh
 python3 tools/gate.py --quick
 ```
+
+This downloads the official Blood, then uses it to build a copy with [our patches](../patches/blood).
+That needs more than 8 GB of memory. With less, let Windows do the heavy part and link the result:
+
+```sh
+pwsh tools/setup-windows.ps1 -EmitLinuxIr                    # on Windows
+tools/setup-linux.sh --ir .toolchain/linux-ir/blood          # on Linux
+```
+
+The compiler has to come out with the hash in `toolchains.lock`, so it must be built with Clang 18.1.3.
 
 In WSL, keep the toolchain on the Linux disk, because `/mnt/c` is slow:
 
@@ -44,6 +54,13 @@ C++ workload and a Windows SDK. The script downloads LLVM for you (about 900 MB)
 
 The script rebuilds the compiler with itself until two builds are byte-identical, so a wrong seed
 can't slip through unnoticed.
+
+## Patches
+
+`patches/blood` holds our changes to Blood. The setup scripts check them against `toolchains.lock` and
+apply them to a copy of the source. After changing one, update its hash and both compiler hashes, and
+run Blood's tests for that area as well as the gate. [Decision 3](decisions/0003-performance.md) has the
+rules.
 
 ## Godot
 

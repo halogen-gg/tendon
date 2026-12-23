@@ -8,10 +8,14 @@
     byte for byte, then builds the standard library store.
 .PARAMETER IrDir
     Directory holding the emitted IR (MANIFEST.txt and *.ll).
+.PARAMETER EmitLinuxIr
+    Also cross-emit the Linux compiler into .toolchain\linux-ir, for machines or WSL setups with too
+    little memory to do it themselves.
 #>
 param(
     [string]$IrDir = "",
-    [string]$Toolchain = $env:TENDON_TOOLCHAIN
+    [string]$Toolchain = $env:TENDON_TOOLCHAIN,
+    [switch]$EmitLinuxIr
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -70,6 +74,8 @@ foreach ($line in Get-Content "$src\tools\bootstrap-members.txt") {
     if ($line -and -not $line.StartsWith('#')) { Copy-Item -Recurse "$src\$line" "$ws\$line" }
 }
 [IO.File]::WriteAllText("$ws\workspace.blood", "Workspace { members: [`"std`", `"compiler`", `"pkg/*`"] }`n")
+python (Join-Path $PSScriptRoot 'patch_blood.py') $ws
+Assert-Exit 'patching Blood'
 
 function Invoke-Step([string]$Name, [scriptblock]$Body) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -134,6 +140,14 @@ try {
     Copy-Item $compiler "$out\blood.exe" -Force
     if (Test-Path "$out\std-store") { Remove-Item -Recurse -Force "$out\std-store" }
     Invoke-Step 'std-store' { & "$out\blood.exe" build --std-store "$out\std-store" }
+    if ($EmitLinuxIr) {
+        $ir = Join-Path $Toolchain 'linux-ir'
+        if (Test-Path $ir) { Remove-Item -Recurse -Force $ir }
+        New-Item -ItemType Directory $ir | Out-Null
+        Invoke-Step 'Linux IR' { & "$out\blood.exe" --db "$work\store-linux" build --emit ir --target x86_64-unknown-linux-gnu blood.drive.main -o "$ir\blood" }
+        $sums = Get-ChildItem "$ir\blood" -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" }
+        [IO.File]::WriteAllText("$ir\blood\SHA256SUMS", ($sums -join "`n") + "`n")
+    }
 } finally { Pop-Location }
 Remove-Item Env:BLOOD_STD_STORE
 & "$out\blood.exe" --version
