@@ -39,7 +39,7 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 |---|---|---|
 | **H0** | Pinned compiler on Windows and Linux, tests that can fail | Done |
 | **P0** | Godot loads a Blood library and calls a method on a Blood node | Done |
-| **P1** | Typed bindings, properties, signals, and a small 2D game | Next |
+| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | Next |
 | **P2** | 3D, resources, docs, benchmarks, v1.0 | |
 
 ## How it will work
@@ -49,6 +49,9 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 - **A checked C ABI.** Struct layouts are compared against a C compiler, not assumed.
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
+- **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
+  protection. We aren't there yet: a typed call costs 2.2 to 2.6 times as much as in C
+  today. [The numbers](docs/benchmarks/README.md) are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run
 the checks.

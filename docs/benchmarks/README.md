@@ -24,6 +24,11 @@ every result. Median time per operation, including the GDScript loop:
 |  | Linux | 5 ns | 5 ns | 1.00× |  |
 
 "Net" takes off the empty loop, which is the same for both. **A typed call into Blood currently costs
-well over twice what it costs into C.** P2 aims for at most twice.
+well over twice what it costs into C.** The target is
+at most twice, and the larger goal is to beat C on a realistic workload:
+[decision 3](../decisions/0003-performance.md).
+
+The C version here was built for any x86-64 CPU, while Blood targets AVX2. The next baseline builds both
+for the same level.
 
 The two systems ran on the same machine, Linux under WSL2. Don't compare them with each other.
