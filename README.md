@@ -32,14 +32,14 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 ## Where things stand
 
 > [!WARNING]
-> **You can't make a game with this yet.** Tendon is being built from the toolchain up, and nothing
-> here talks to Godot so far. Blood is pre-alpha too, so expect both to break.
+> Tendon is experimental. A Blood class can run inside Godot, but there are no typed bindings yet, so
+> you can't build a game with it. Blood is pre-alpha too, so expect both to break.
 
 | | Milestone | |
 |---|---|---|
 | **H0** | Pinned compiler on Windows and Linux, tests that can fail | Done |
 | **P0** | Godot loads a Blood library and calls a method on a Blood node | Done |
-| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | Next |
+| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | In progress |
 | **P2** | 3D, resources, docs, benchmarks, v1.0 | |
 
 ## How it will work
@@ -50,15 +50,16 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
 - **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
-  protection. We aren't there yet: a typed call costs 2.2 to 2.6 times as much as in C
-  today. [The numbers](docs/benchmarks/README.md) are public either way.
+  protection. We aren't there yet. Small typed methods now cost about the same as in C, but on
+  Linux a scene full of moving nodes is still up to 18% slower. [The numbers](docs/benchmarks/README.md)
+  are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run
 the checks.
 
 ## Building
 
-You need Python 3.12 or newer and Clang 16 or newer. Setup downloads the pinned compiler and
+You need Python 3.12 or newer and Clang 16 or newer. Setup builds the pinned compiler and downloads
 Godot into `.toolchain/` and leaves the rest of your system alone.
 
 **Linux**

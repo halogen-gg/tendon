@@ -14,7 +14,41 @@ Date: 2026-12-22
 - **It's a goal, not a gate.** Phases can pass without it. If we miss it, we publish the gap and the
   reason, and keep working on it.
 
-## Where we start
+## Result of the first round
+
+Date: 2026-12-23. Numbers are in [the benchmarks](../benchmarks/README.md).
+
+The guard around each callback costs about 8 ns, on a call that takes 12 ns in C. We tried the three
+ideas below on both systems, measuring each on its own:
+
+| Idea | Gain on a typed call | Kept |
+|---|---|---|
+| Look up thread-local values less often | none | no |
+| Save fewer registers than `setjmp` | none on Windows, 0.5 ns on Linux | no |
+| LLVM's built-in version of `setjmp` | none on Windows, up to 1 ns on Linux | no |
+| No guard where Blood proves nothing can trap | 8 to 10 ns | yes |
+
+Saving registers is cheap. The cost comes from how a function that may return twice has to be compiled.
+
+`patches/blood/0001-trap-free-callbacks.patch` teaches the proof about plain loads and stores, the
+thread id, named constants, and calls through a function pointer that was checked against zero. The
+last part matters: Blood traps when such a pointer is null, so an unchecked one keeps the guard.
+
+**How to use it.** Blood's proof can't see into other functions, so a guard-free callback has to be
+written as one flat body. It handles only the normal case, and passes anything else, such as a stale
+handle, on to a guarded callback that reports it. `ptrcall_simple` in `probes/node` is the pattern the
+generator will follow. The gate fails if its guard comes back.
+
+**What's left.** Ordinary methods call helpers, so they stay guarded. Letting the proof see those
+helpers is the next thing to try, but it changes how Blood splits a library into units. In an
+early test, before the patch checked for null function pointers, writing our benchmark's `_process` as
+one flat body brought it to about 5% behind C on Linux. We left that out of the results, because nobody
+would write a game that way.
+
+On Windows we also turned on `--lto thin`, which Blood already uses by default on Linux. It saves about
+3 ns per call.
+
+## Where we started
 
 A typed call costs 2.2 to 2.6 times the C version, without the loop around it
 ([baseline](../benchmarks/README.md)). In a quick experiment on Windows, removing all of our own checks
@@ -42,8 +76,8 @@ None of these is known to work yet.
 
 ## What patching costs
 
-- Both systems need a compiler we build ourselves. Linux and CI use the official download today.
-- Emitting the Windows compiler needed WSL's memory limit raised to 14 GB. A patched build may too.
+- Both systems need a compiler we build ourselves. On Linux, the official one builds it.
+- Building it in WSL needs more than 8 GB of memory. With less, Windows can do the heavy half.
 - Each patch needs a reason, a before and after measurement, Blood's own tests for that area, and a
   passing Tendon gate on both systems. The lock file records the patch and compiler hashes.
 - A patch that doesn't measurably help is dropped.

@@ -3,6 +3,37 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## P1.09: cheaper crash protection
+
+After patching Blood to leave its guard off callbacks it can prove safe, in `P1.09`. Same machine,
+same work, same C as the P1 baseline below.
+
+| | System | Before | Now | C | Now / C | Net |
+|---|---|---|---|---|---|---|
+| Typed call | Windows | 24.9 ns | 12.3 ns | 12.6 ns | 0.98× | 0.96× |
+|  | Linux | 22.4 ns | 14.3 ns | 13.2 ns | 1.09× | 1.16× |
+| Typed call with an argument | Windows | 23.9 ns | 11.8 ns | 11.7 ns | 1.01× | 1.01× |
+|  | Linux | 21.8 ns | 13.7 ns | 12.4 ns | 1.10× | 1.20× |
+| Dynamic call, still guarded | Windows | 32.1 ns | 30.8 ns | 23.3 ns | 1.33× | 1.42× |
+|  | Linux | 31.2 ns | 33.2 ns | 25.1 ns | 1.32× | 1.42× |
+
+**This applies to small methods such as getters and setters.** A method that could fail, or that calls
+other Blood functions, keeps its guard and costs about 8 ns more.
+
+The moving nodes use an ordinary `_process` that calls helper functions, so they are still guarded:
+
+| | System | Blood | C | Blood / C |
+|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 108 ns | 114 ns | 0.95× (0.67 to 1.03) |
+|  | Linux | 34 ns | 29 ns | 1.18× |
+| One call per frame moves every node | Windows | 91 ns | 92 ns | 0.99× (0.85 to 1.09) |
+|  | Linux | 25 ns | 23 ns | 1.08× |
+| Only the arithmetic, one call per frame | Windows | 4.5 ns | 3.0 ns | 1.51× |
+|  | Linux | 4.8 ns | 3.0 ns | 1.58× |
+
+**We have not beaten C yet.** The first two Windows rows are a tie: they vary more between rounds than
+the two differ. Linux is still behind.
+
 ## P1 baseline
 
 Before any tuning, in `P1-baseline`. 10,000 `Node2D` nodes are pulled towards the middle of the screen
