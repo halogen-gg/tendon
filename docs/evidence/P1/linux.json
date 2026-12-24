@@ -1,162 +1,162 @@
 {
   "phase": "P1",
   "system": "linux",
-  "date": "2026-12-24T04:54:17+00:00",
+  "date": "2026-12-24T05:24:30+00:00",
   "os": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
   "python": "3.12.3",
-  "source_sha256": "e24c221ef9fdcdede22818e55ba8e3698be706b5e4909b88b4d01415247868e3",
+  "source_sha256": "d26471c5225bc218c4c3e2e294b81c0a3a52a380d4ae376f168a3d7431c3c797",
   "blood": "blood 0.0.19 (#e971b82a, store vintage #c0ae8ad1)",
   "blood_sha256": "300b4fec9329db21ca481eee930a9443c812d352074f2579ea9c3b743c70d3fe",
   "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
   "source_lines": {
-    "Blood": 157066,
+    "Blood": 159221,
     "C": 1069,
-    "GDScript": 1556,
-    "Python": 1494,
+    "GDScript": 1696,
+    "Python": 1775,
     "Shell": 108,
     "PowerShell": 154
   },
   "godot_sha256": "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a",
   "godot": "4.8.stable.official.6b1d9928d",
-  "hello_library_sha256": "8ac6ca1af838e53a95b93b3a5c0530e60cc4af2d5277f30c0291408566ca184e",
+  "hello_library_sha256": "9f7451b36b1f98d0ea77a36895f6762bd8587090aa745cf19bad1cc4b8cf8223",
   "results": [
     {
       "step": "toolchain",
       "ok": true,
-      "seconds": 0.21,
+      "seconds": 0.2,
       "detail": "blood 0.0.19 (#e971b82a, store vintage #c0ae8ad1)"
     },
     {
       "step": "inventory",
       "ok": true,
       "seconds": 0.04,
-      "detail": "Blood 157066, C 1069, GDScript 1556, PowerShell 154, Python 1494, Shell 108"
+      "detail": "Blood 159221, C 1069, GDScript 1696, PowerShell 154, Python 1775, Shell 108"
     },
     {
       "step": "Godot",
       "ok": true,
-      "seconds": 0.13,
+      "seconds": 0.12,
       "detail": "4.8.stable.official.6b1d9928d"
     },
     {
       "step": "API dumps",
       "ok": true,
-      "seconds": 0.57,
+      "seconds": 0.47,
       "detail": "3 files match"
     },
     {
       "step": "failing test",
       "ok": true,
-      "seconds": 0.93,
+      "seconds": 0.97,
       "detail": "noticed, exit 1"
     },
     {
       "step": "executable",
       "ok": true,
-      "seconds": 5.76,
+      "seconds": 5.25,
       "detail": "output matches"
     },
     {
       "step": "C harness",
       "ok": true,
-      "seconds": 7.07,
+      "seconds": 6.32,
       "detail": "37 checks without Godot"
     },
     {
       "step": "check",
       "ok": true,
-      "seconds": 11.46,
+      "seconds": 10.06,
       "detail": ""
     },
     {
       "step": "C ABI",
       "ok": true,
-      "seconds": 5.98,
+      "seconds": 6.16,
       "detail": "7 checks from C"
     },
     {
       "step": "test",
       "ok": true,
-      "seconds": 2.46,
+      "seconds": 2.85,
       "detail": "25 passed"
     },
     {
       "step": "generator",
       "ok": true,
-      "seconds": 2.69,
+      "seconds": 2.64,
       "detail": "7 files, same as committed; 15740 methods bound, 37 overridable, 1428 listed as unsupported"
     },
     {
       "step": "lint",
       "ok": true,
-      "seconds": 2.74,
+      "seconds": 2.38,
       "detail": ""
     },
     {
       "step": "editor",
       "ok": true,
-      "seconds": 10.8,
+      "seconds": 9.82,
       "detail": "found, then loads and unloads twice"
     },
     {
       "step": "scene",
       "ok": true,
-      "seconds": 0.28,
+      "seconds": 0.27,
       "detail": "9 checks from GDScript"
     },
     {
       "step": "misuse",
       "ok": true,
-      "seconds": 0.29,
-      "detail": "13 checks, 1000 cycles"
+      "seconds": 2.4,
+      "detail": "13 checks with 10000 cycles, in Godot and exported"
     },
     {
       "step": "launches",
       "ok": true,
-      "seconds": 1.71,
-      "detail": "10 clean runs"
+      "seconds": 2.94,
+      "detail": "20 clean runs"
     },
     {
       "step": "struct layout",
       "ok": true,
-      "seconds": 7.31,
+      "seconds": 7.64,
       "detail": "12 structs match Godot's header"
     },
     {
       "step": "C comparator",
       "ok": true,
-      "seconds": 4.71,
+      "seconds": 4.12,
       "detail": "same 9 checks pass in C"
     },
     {
       "step": "swarm",
       "ok": true,
-      "seconds": 19.43,
+      "seconds": 18.74,
       "detail": "5 versions agree to the last bit"
     },
     {
       "step": "nodes",
       "ok": true,
-      "seconds": 16.87,
-      "detail": "175 checks from GDScript and Blood"
+      "seconds": 23.16,
+      "detail": "177 checks in Godot and exported, 120000 random calls"
     },
     {
       "step": "package",
       "ok": true,
-      "seconds": 14.85,
-      "detail": "doctor, two identical builds, hello runs"
-    },
-    {
-      "step": "shutdown",
-      "ok": true,
-      "seconds": 22.71,
-      "detail": "13 checks, 10 clean runs, changed method refused"
+      "seconds": 24.29,
+      "detail": "doctor, two identical builds, hello runs and can be removed, other tool versions refused"
     },
     {
       "step": "puzzle game",
       "ok": true,
-      "seconds": 25.37,
+      "seconds": 28.78,
       "detail": "20 checks, in Godot and exported"
+    },
+    {
+      "step": "game",
+      "ok": true,
+      "seconds": 24.3,
+      "detail": "15 checks, in Godot and exported"
     },
     {
       "step": "docs",
@@ -165,22 +165,28 @@
       "detail": "5 snippets are tested code, 29 links lead somewhere"
     },
     {
-      "step": "game",
+      "step": "shutdown",
       "ok": true,
-      "seconds": 22.91,
-      "detail": "15 checks, in Godot and exported"
-    },
-    {
-      "step": "changed API",
-      "ok": true,
-      "seconds": 17.03,
-      "detail": "a newer API is followed, 7 broken ones refused, 4.8 refuses an extension for 4.9"
+      "seconds": 38.37,
+      "detail": "13 checks, 20 clean runs, changed method refused"
     },
     {
       "step": "3D game",
       "ok": true,
-      "seconds": 26.89,
+      "seconds": 29.02,
       "detail": "19 checks, in Godot and exported"
+    },
+    {
+      "step": "changed API",
+      "ok": true,
+      "seconds": 17.15,
+      "detail": "a newer API is followed, 7 broken ones refused, 4.8 refuses an extension for 4.9"
+    },
+    {
+      "step": "fuzz",
+      "ok": true,
+      "seconds": 6.14,
+      "detail": "seeds 0 to 999: 111 accepted and valid, 889 refused with a reason"
     }
   ]
 }
