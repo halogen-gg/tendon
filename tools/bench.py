@@ -74,7 +74,11 @@ def run_session(cmd, env):
         pin = ctypes.WinDLL("kernel32").SetProcessAffinityMask
         pin.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
         g.require(pin(int(process._handle), fast_cores()), "could not choose the processor cores")
-        out = process.communicate(timeout=120)[0]
+        try:
+            out = process.communicate(timeout=120)[0]
+        except subprocess.TimeoutExpired:
+            process.kill()  # Godot may be waiting behind an error window.
+            raise
         seconds = time.perf_counter() - start
         counters = Counters(cb=ctypes.sizeof(Counters))
         query = ctypes.WinDLL("psapi").GetProcessMemoryInfo

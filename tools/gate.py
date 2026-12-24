@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzz
 import inventory
 import lock
+import release
 import tendon
 
 REPO = Path(__file__).resolve().parent.parent
@@ -52,6 +53,7 @@ RESOURCE_CHECKS = 36
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
+BENCHMARK = "1.0"
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
 # A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
@@ -242,8 +244,10 @@ class Gate:
         the whole load and unload sequence has to be in the output too."""
         project = project or self.project
         tendon.list_extensions(project)
-        code, out, err = self.run(log, self.godot, "--headless", "--path", project, *args, timeout=timeout)
+        with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
+            code, out, err = self.run(log, self.godot, "--headless", "--path", project, *args, timeout=timeout, env=tendon.own_temp(tmp))
         text = out + err
+        require("tmpproject.binary" not in text, f"another export got in the way (see {log}.log)")
         require(code == 0, f"Godot exited with {code} (see {log}.log)")
         require("dynamic library not found" not in text and "Error loading extension" not in text, "extension not loaded")
         return text
@@ -694,6 +698,41 @@ class Gate:
         self.checks(self.app(name, exported(f"{name}-played")), checks)
         return f"{checks} checks, in Godot and exported"
 
+    def release(self):
+        """What tools/release.py uploads: the same archives twice, and every game in them starts."""
+        def pack(number):
+            """From its own copy of the sources, so both can run at once and the folder can't matter."""
+            root = self.work / f"release-{number}"
+            copy_sources(root)
+            (root / "out").mkdir()
+            return release.pack_games(root, "gate", root / "out")
+        first = self.work / "release-1" / "out"
+        try:
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                made = list(pool.map(pack, (1, 2)))
+        except tendon.Failed as e:
+            raise Failed(f"packing failed: {str(e).splitlines()[-1]}")
+        different = [f"{game}: {name}" for game in made[0] for name, digest in made[0][game]["files"].items() if made[1][game]["files"].get(name) != digest]
+        require(not different, f"packing twice gives different files: {different}")
+        require(all(made[0][game]["sha256"] == made[1][game]["sha256"] for game in made[0]), "packing twice gives different archives")
+        for game, what in made[0].items():
+            shutil.unpack_archive(first / what["archive"], first, **({} if WINDOWS else {"filter": "data"}))
+            folder = first / re.sub(r"\.(zip|tar\.gz)$", "", what["archive"])
+            require({p.name for p in (folder / "licenses").iterdir()} == {"Tendon.txt", "Blood.txt", "Godot.txt"}, f"{game} lacks license texts")
+            self.app("release", folder / what["program"], "--quit-after", "120")
+        return f"{len(made[0])} games, packed twice with the same result, unpacked and started"
+
+    def benchmarks(self):
+        """The numbers in the docs have to come from the compiler and the Godot that are released."""
+        for system in SYSTEMS:
+            for suite in ("calls", "swarm"):
+                path = REPO / "docs" / "benchmarks" / BENCHMARK / f"{system}-{suite}.json"
+                require(path.is_file(), f"no {path.relative_to(REPO)}; run tools/bench.py --record {BENCHMARK}")
+                record = json.loads(path.read_text(encoding="utf-8"))
+                require(record["blood"].startswith(f"blood {LOCK['blood']['version']} "), f"{path.name} used {record['blood']}")
+                require(record["godot_sha256"] == LOCK["godot"][system]["binary_sha256"], f"{path.name} used another Godot")
+        return f"{BENCHMARK}, both systems, with the pinned compiler and Godot"
+
     def inventory(self):
         report = inventory.scan(REPO)
         self.facts["source_lines"] = report["lines"]
@@ -723,12 +762,15 @@ class Gate:
             [("check", "check"), ("test", "test"), ("lint", "lint")],
             [("failing test", "failing_test"), ("executable", "executable"), ("C ABI", "c_abi")],
         ]
-        if phase in ("P0", "P1"):
+        if phase in ("P0", "P1", "P2"):
             first += [("Godot", "godot_editor"), ("API dumps", "api_dumps")]
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
-        if phase == "P1":
+        if phase in ("P1", "P2"):
             groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
+        if phase == "P2":
+            first.append(("benchmarks", "benchmarks"))
+            groups.append([("release", "release")])
         return first, groups
 
     def run_steps(self, phase):
@@ -813,14 +855,11 @@ def build_swarm(gate, variant):
 
 def main():
     parser = argparse.ArgumentParser(description="Tendon verification gate")
-    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P1")
+    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P2")
     parser.add_argument("--quick", action="store_true", help="skip the evidence check for the other system")
     parser.add_argument("--record", action="store_true", help="save this machine's result under docs/evidence")
     args = parser.parse_args()
 
-    if args.phase not in ("H0", "P0", "P1"):
-        print(f"FAIL  the {args.phase} gate has not been written yet")
-        return 1
     if platform.machine().lower() not in ("amd64", "x86_64"):
         print(f"FAIL  unsupported machine: {platform.machine()}")
         return 1

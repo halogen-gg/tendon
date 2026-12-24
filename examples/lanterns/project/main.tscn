@@ -131,265 +131,265 @@ corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
 
-[node name="Round" type="LanternRound"]
+[node name="Round" type="LanternRound" unique_id=890433137]
 seconds = 60
 
-[node name="World" type="WorldEnvironment" parent="."]
+[node name="World" type="WorldEnvironment" parent="." unique_id=1597942765]
 environment = SubResource("world")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1292733818]
 transform = Transform3D(0.819, 0.329, -0.47, 0, 0.819, 0.574, 0.574, -0.47, 0.671, 0, 10, 0)
 light_color = Color(1, 0.8, 0.72, 1)
 light_energy = 0.75
 shadow_enabled = true
 
-[node name="Home" type="StaticBody3D" parent="."]
+[node name="Home" type="StaticBody3D" parent="." unique_id=560113866]
 position = Vector3(0, -0.5, 0)
 
-[node name="Shape" type="CollisionShape3D" parent="Home"]
+[node name="Shape" type="CollisionShape3D" parent="Home" unique_id=343750815]
 shape = SubResource("home")
 
-[node name="Grass" type="MeshInstance3D" parent="Home"]
+[node name="Grass" type="MeshInstance3D" parent="Home" unique_id=1588286956]
 position = Vector3(0, 0.3, 0)
 mesh = SubResource("home_top")
 
-[node name="Rock" type="MeshInstance3D" parent="Home"]
+[node name="Rock" type="MeshInstance3D" parent="Home" unique_id=946917121]
 position = Vector3(0, -1.4, 0)
 mesh = SubResource("home_rock")
 
-[node name="East" type="StaticBody3D" parent="."]
+[node name="East" type="StaticBody3D" parent="." unique_id=1650185582]
 position = Vector3(7, 0, -2)
 
-[node name="Shape" type="CollisionShape3D" parent="East"]
+[node name="Shape" type="CollisionShape3D" parent="East" unique_id=988904651]
 shape = SubResource("isle")
 
-[node name="Grass" type="MeshInstance3D" parent="East"]
+[node name="Grass" type="MeshInstance3D" parent="East" unique_id=1881608632]
 position = Vector3(0, 0.3, 0)
 mesh = SubResource("isle_top")
 
-[node name="Rock" type="MeshInstance3D" parent="East"]
+[node name="Rock" type="MeshInstance3D" parent="East" unique_id=385649493]
 position = Vector3(0, -0.925, 0)
 mesh = SubResource("isle_rock")
 
-[node name="Hill" type="StaticBody3D" parent="."]
+[node name="Hill" type="StaticBody3D" parent="." unique_id=2094896697]
 position = Vector3(7, 0.5, -8.5)
 
-[node name="Shape" type="CollisionShape3D" parent="Hill"]
+[node name="Shape" type="CollisionShape3D" parent="Hill" unique_id=743477717]
 shape = SubResource("isle")
 
-[node name="Grass" type="MeshInstance3D" parent="Hill"]
+[node name="Grass" type="MeshInstance3D" parent="Hill" unique_id=1720122534]
 position = Vector3(0, 0.3, 0)
 mesh = SubResource("isle_top")
 
-[node name="Rock" type="MeshInstance3D" parent="Hill"]
+[node name="Rock" type="MeshInstance3D" parent="Hill" unique_id=6121035]
 position = Vector3(0, -0.925, 0)
 mesh = SubResource("isle_rock")
 
-[node name="Far" type="StaticBody3D" parent="."]
+[node name="Far" type="StaticBody3D" parent="." unique_id=1932186684]
 position = Vector3(-8, 0.5, -8.5)
 
-[node name="Shape" type="CollisionShape3D" parent="Far"]
+[node name="Shape" type="CollisionShape3D" parent="Far" unique_id=561968002]
 shape = SubResource("isle")
 
-[node name="Grass" type="MeshInstance3D" parent="Far"]
+[node name="Grass" type="MeshInstance3D" parent="Far" unique_id=1305545331]
 position = Vector3(0, 0.3, 0)
 mesh = SubResource("isle_top")
 
-[node name="Rock" type="MeshInstance3D" parent="Far"]
+[node name="Rock" type="MeshInstance3D" parent="Far" unique_id=1964500540]
 position = Vector3(0, -0.925, 0)
 mesh = SubResource("isle_rock")
 
-[node name="West" type="StaticBody3D" parent="."]
+[node name="West" type="StaticBody3D" parent="." unique_id=1655109947]
 position = Vector3(-7.5, 0, -2)
 
-[node name="Shape" type="CollisionShape3D" parent="West"]
+[node name="Shape" type="CollisionShape3D" parent="West" unique_id=24082843]
 shape = SubResource("isle")
 
-[node name="Grass" type="MeshInstance3D" parent="West"]
+[node name="Grass" type="MeshInstance3D" parent="West" unique_id=1270420712]
 position = Vector3(0, 0.3, 0)
 mesh = SubResource("isle_top")
 
-[node name="Rock" type="MeshInstance3D" parent="West"]
+[node name="Rock" type="MeshInstance3D" parent="West" unique_id=761433605]
 position = Vector3(0, -0.925, 0)
 mesh = SubResource("isle_rock")
 
-[node name="Lift" type="Lift" parent="."]
+[node name="Lift" type="Lift" parent="." unique_id=1467340660]
 position = Vector3(3, 0.8, -8.5)
 travel = Vector3(-7, 0, 0)
 seconds = 8.0
 
-[node name="Shape" type="CollisionShape3D" parent="Lift"]
+[node name="Shape" type="CollisionShape3D" parent="Lift" unique_id=1246347631]
 shape = SubResource("lift")
 
-[node name="Look" type="MeshInstance3D" parent="Lift"]
+[node name="Look" type="MeshInstance3D" parent="Lift" unique_id=644661230]
 mesh = SubResource("lift_look")
 
-[node name="Lanterns" type="Node3D" parent="."]
+[node name="Lanterns" type="Node3D" parent="." unique_id=1036369246]
 
-[node name="Home" type="Lantern" parent="Lanterns"]
+[node name="Home" type="Lantern" parent="Lanterns" unique_id=713232563]
 position = Vector3(-1.6, 0.0, -1.6)
 glow = Color(1, 0.72, 0.3, 1)
 
-[node name="Shape" type="CollisionShape3D" parent="Lanterns/Home"]
+[node name="Shape" type="CollisionShape3D" parent="Lanterns/Home" unique_id=1177173353]
 position = Vector3(0, 1, 0)
 shape = SubResource("reach")
 
-[node name="Pole" type="MeshInstance3D" parent="Lanterns/Home"]
+[node name="Pole" type="MeshInstance3D" parent="Lanterns/Home" unique_id=1873894128]
 position = Vector3(0, 0.75, 0)
 mesh = SubResource("pole")
 
-[node name="Glass" type="MeshInstance3D" parent="Lanterns/Home"]
+[node name="Glass" type="MeshInstance3D" parent="Lanterns/Home" unique_id=522837297]
 position = Vector3(0, 1.72, 0)
 mesh = SubResource("glass")
 
-[node name="Cap" type="MeshInstance3D" parent="Lanterns/Home"]
+[node name="Cap" type="MeshInstance3D" parent="Lanterns/Home" unique_id=930557198]
 position = Vector3(0, 2.09, 0)
 rotation = Vector3(0, 0.785398, 0)
 mesh = SubResource("cap")
 
-[node name="Light" type="OmniLight3D" parent="Lanterns/Home"]
+[node name="Light" type="OmniLight3D" parent="Lanterns/Home" unique_id=903235702]
 position = Vector3(0, 1.72, 0)
 visible = false
 light_energy = 1.3
 omni_range = 6.0
 
-[node name="East" type="Lantern" parent="Lanterns"]
+[node name="East" type="Lantern" parent="Lanterns" unique_id=1314695142]
 position = Vector3(8, 0.5, -2.4)
 glow = Color(1, 0.58, 0.32, 1)
 
-[node name="Shape" type="CollisionShape3D" parent="Lanterns/East"]
+[node name="Shape" type="CollisionShape3D" parent="Lanterns/East" unique_id=1755740477]
 position = Vector3(0, 1, 0)
 shape = SubResource("reach")
 
-[node name="Pole" type="MeshInstance3D" parent="Lanterns/East"]
+[node name="Pole" type="MeshInstance3D" parent="Lanterns/East" unique_id=1094524580]
 position = Vector3(0, 0.75, 0)
 mesh = SubResource("pole")
 
-[node name="Glass" type="MeshInstance3D" parent="Lanterns/East"]
+[node name="Glass" type="MeshInstance3D" parent="Lanterns/East" unique_id=832936293]
 position = Vector3(0, 1.72, 0)
 mesh = SubResource("glass")
 
-[node name="Cap" type="MeshInstance3D" parent="Lanterns/East"]
+[node name="Cap" type="MeshInstance3D" parent="Lanterns/East" unique_id=435906906]
 position = Vector3(0, 2.09, 0)
 rotation = Vector3(0, 0.785398, 0)
 mesh = SubResource("cap")
 
-[node name="Light" type="OmniLight3D" parent="Lanterns/East"]
+[node name="Light" type="OmniLight3D" parent="Lanterns/East" unique_id=458886178]
 position = Vector3(0, 1.72, 0)
 visible = false
 light_energy = 1.3
 omni_range = 6.0
 
-[node name="Hill" type="Lantern" parent="Lanterns"]
+[node name="Hill" type="Lantern" parent="Lanterns" unique_id=1416848089]
 position = Vector3(7.6, 1.0, -9.5)
 glow = Color(0.98, 0.82, 0.42, 1)
 
-[node name="Shape" type="CollisionShape3D" parent="Lanterns/Hill"]
+[node name="Shape" type="CollisionShape3D" parent="Lanterns/Hill" unique_id=2114425891]
 position = Vector3(0, 1, 0)
 shape = SubResource("reach")
 
-[node name="Pole" type="MeshInstance3D" parent="Lanterns/Hill"]
+[node name="Pole" type="MeshInstance3D" parent="Lanterns/Hill" unique_id=1469903802]
 position = Vector3(0, 0.75, 0)
 mesh = SubResource("pole")
 
-[node name="Glass" type="MeshInstance3D" parent="Lanterns/Hill"]
+[node name="Glass" type="MeshInstance3D" parent="Lanterns/Hill" unique_id=654603387]
 position = Vector3(0, 1.72, 0)
 mesh = SubResource("glass")
 
-[node name="Cap" type="MeshInstance3D" parent="Lanterns/Hill"]
+[node name="Cap" type="MeshInstance3D" parent="Lanterns/Hill" unique_id=257590340]
 position = Vector3(0, 2.09, 0)
 rotation = Vector3(0, 0.785398, 0)
 mesh = SubResource("cap")
 
-[node name="Light" type="OmniLight3D" parent="Lanterns/Hill"]
+[node name="Light" type="OmniLight3D" parent="Lanterns/Hill" unique_id=234611004]
 position = Vector3(0, 1.72, 0)
 visible = false
 light_energy = 1.3
 omni_range = 6.0
 
-[node name="Far" type="Lantern" parent="Lanterns"]
+[node name="Far" type="Lantern" parent="Lanterns" unique_id=836123095]
 position = Vector3(-8.8, 1.0, -9.3)
 glow = Color(1, 0.5, 0.4, 1)
 
-[node name="Shape" type="CollisionShape3D" parent="Lanterns/Far"]
+[node name="Shape" type="CollisionShape3D" parent="Lanterns/Far" unique_id=513356593]
 position = Vector3(0, 1, 0)
 shape = SubResource("reach")
 
-[node name="Pole" type="MeshInstance3D" parent="Lanterns/Far"]
+[node name="Pole" type="MeshInstance3D" parent="Lanterns/Far" unique_id=961608157]
 position = Vector3(0, 0.75, 0)
 mesh = SubResource("pole")
 
-[node name="Glass" type="MeshInstance3D" parent="Lanterns/Far"]
+[node name="Glass" type="MeshInstance3D" parent="Lanterns/Far" unique_id=1260632024]
 position = Vector3(0, 1.72, 0)
 mesh = SubResource("glass")
 
-[node name="Cap" type="MeshInstance3D" parent="Lanterns/Far"]
+[node name="Cap" type="MeshInstance3D" parent="Lanterns/Far" unique_id=392894176]
 position = Vector3(0, 2.09, 0)
 rotation = Vector3(0, 0.785398, 0)
 mesh = SubResource("cap")
 
-[node name="Light" type="OmniLight3D" parent="Lanterns/Far"]
+[node name="Light" type="OmniLight3D" parent="Lanterns/Far" unique_id=1056616374]
 position = Vector3(0, 1.72, 0)
 visible = false
 light_energy = 1.3
 omni_range = 6.0
 
-[node name="West" type="Lantern" parent="Lanterns"]
+[node name="West" type="Lantern" parent="Lanterns" unique_id=994632425]
 position = Vector3(-8.3, 0.5, -1.4)
 glow = Color(1, 0.76, 0.36, 1)
 
-[node name="Shape" type="CollisionShape3D" parent="Lanterns/West"]
+[node name="Shape" type="CollisionShape3D" parent="Lanterns/West" unique_id=1396210797]
 position = Vector3(0, 1, 0)
 shape = SubResource("reach")
 
-[node name="Pole" type="MeshInstance3D" parent="Lanterns/West"]
+[node name="Pole" type="MeshInstance3D" parent="Lanterns/West" unique_id=2057509876]
 position = Vector3(0, 0.75, 0)
 mesh = SubResource("pole")
 
-[node name="Glass" type="MeshInstance3D" parent="Lanterns/West"]
+[node name="Glass" type="MeshInstance3D" parent="Lanterns/West" unique_id=171678773]
 position = Vector3(0, 1.72, 0)
 mesh = SubResource("glass")
 
-[node name="Cap" type="MeshInstance3D" parent="Lanterns/West"]
+[node name="Cap" type="MeshInstance3D" parent="Lanterns/West" unique_id=577072138]
 position = Vector3(0, 2.09, 0)
 rotation = Vector3(0, 0.785398, 0)
 mesh = SubResource("cap")
 
-[node name="Light" type="OmniLight3D" parent="Lanterns/West"]
+[node name="Light" type="OmniLight3D" parent="Lanterns/West" unique_id=549718386]
 position = Vector3(0, 1.72, 0)
 visible = false
 light_energy = 1.3
 omni_range = 6.0
 
-[node name="Walker" type="Walker" parent="."]
+[node name="Walker" type="Walker" parent="." unique_id=1023681179]
 position = Vector3(0, 0.7, 1.5)
 
-[node name="Shape" type="CollisionShape3D" parent="Walker"]
+[node name="Shape" type="CollisionShape3D" parent="Walker" unique_id=426809319]
 shape = SubResource("walker")
 
-[node name="Look" type="Node3D" parent="Walker"]
+[node name="Look" type="Node3D" parent="Walker" unique_id=919647977]
 
-[node name="Body" type="MeshInstance3D" parent="Walker/Look"]
+[node name="Body" type="MeshInstance3D" parent="Walker/Look" unique_id=970463665]
 mesh = SubResource("body")
 
-[node name="Left" type="MeshInstance3D" parent="Walker/Look"]
+[node name="Left" type="MeshInstance3D" parent="Walker/Look" unique_id=22156816]
 position = Vector3(-0.13, 0.3, -0.3)
 mesh = SubResource("eye")
 
-[node name="Right" type="MeshInstance3D" parent="Walker/Look"]
+[node name="Right" type="MeshInstance3D" parent="Walker/Look" unique_id=866814758]
 position = Vector3(0.13, 0.3, -0.3)
 mesh = SubResource("eye")
 
-[node name="Camera" type="FollowCamera" parent="." node_paths=PackedStringArray("target")]
+[node name="Camera" type="FollowCamera" parent="." node_paths=PackedStringArray("target") unique_id=1841581307]
 transform = Transform3D(1, 0, 0, 0, 0.819, 0.574, 0, -0.574, 0.819, 0, 9.7, 14.5)
 current = true
 fov = 42.0
 target = NodePath("../Walker")
 offset = Vector3(0, 9, 13)
 
-[node name="Screen" type="CanvasLayer" parent="."]
+[node name="Screen" type="CanvasLayer" parent="." unique_id=1075641346]
 
-[node name="LitName" type="Label" parent="Screen"]
+[node name="LitName" type="Label" parent="Screen" unique_id=1501916156]
 offset_left = 24
 offset_top = 12
 offset_right = 240
@@ -401,7 +401,7 @@ theme_override_font_sizes/font_size = 14
 horizontal_alignment = 0
 text = "Lanterns lit"
 
-[node name="Lit" type="Label" parent="Screen"]
+[node name="Lit" type="Label" parent="Screen" unique_id=208619113]
 offset_left = 24
 offset_top = 28
 offset_right = 240
@@ -412,7 +412,7 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 0
 
-[node name="TimeName" type="Label" parent="Screen"]
+[node name="TimeName" type="Label" parent="Screen" unique_id=1885327295]
 offset_left = 760
 offset_top = 12
 offset_right = 936
@@ -424,7 +424,7 @@ theme_override_font_sizes/font_size = 14
 horizontal_alignment = 2
 text = "Seconds left"
 
-[node name="Time" type="Label" parent="Screen"]
+[node name="Time" type="Label" parent="Screen" unique_id=953134399]
 offset_left = 760
 offset_top = 28
 offset_right = 936
@@ -435,7 +435,7 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 2
 
-[node name="Help" type="Label" parent="Screen"]
+[node name="Help" type="Label" parent="Screen" unique_id=1937453408]
 offset_left = 240
 offset_top = 500
 offset_right = 720
@@ -447,7 +447,7 @@ theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 text = "Arrow keys to walk, Space to jump"
 
-[node name="Message" type="Label" parent="Screen"]
+[node name="Message" type="Label" parent="Screen" unique_id=1711785787]
 visible = false
 offset_left = 250
 offset_top = 185

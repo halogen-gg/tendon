@@ -79,9 +79,15 @@ def environment():
     return env
 
 
-def run(*cmd, cwd=None):
+def own_temp(folder):
+    """Variables that make Godot put its temporary files here. While exporting, it writes the project's
+    settings to a file that has the same name for every project, so two exports at once can mix them up."""
+    return dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(folder))
+
+
+def run(*cmd, cwd=None, env={}):
     """Runs a command. A failure ends the program with the command's own words."""
-    done = subprocess.run([str(c) for c in cmd], cwd=cwd, env=environment(), stdin=subprocess.DEVNULL,
+    done = subprocess.run([str(c) for c in cmd], cwd=cwd, env={**environment(), **env}, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = done.stdout.decode("utf-8", "replace")
     if done.returncode != 0:
@@ -249,7 +255,8 @@ application/modify_resources=false
 
 def godot(project, *args):
     """Godot can exit with 0 after an error, so its words count too."""
-    text = run(GODOT, "--headless", "--path", project, *args)
+    with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
+        text = run(GODOT, "--headless", "--path", project, *args, env=own_temp(tmp))
     if re.search(r"^(SCRIPT )?ERROR:", text, re.M):
         raise Failed(f"{text.strip()}\nGodot reported an error")
     return text
