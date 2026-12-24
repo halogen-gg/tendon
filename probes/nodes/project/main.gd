@@ -241,6 +241,37 @@ func _ready() -> void:
 	thread.start(func() -> int: return subject.mix(5, 5.0, true))
 	check(thread.wait_to_finish() == 0, "another thread is refused")
 
+	# Properties have a way in of their own, one for typed calls and one by name
+	subject.set_health(8)
+	untyped.speed = 4
+	untyped.active = true
+	untyped.tint = Color.BLUE
+	check(subject.get_health() == 8 and untyped.health == 8 and is_same(untyped.speed, 4.0), "a whole number fits a float property")
+	check(subject.get_active() and is_same(untyped.active, true) and subject.get_tint() == Color.BLUE, "every kind of value, typed and by name")
+	untyped.set("health", "nine")
+	untyped.callv("set_health", [])
+	untyped.callv("get_health", [1])
+	check(subject.health == 8, "a value of another type is refused")
+	subject.change_then_trap()
+	subject.set_health(9)
+	check(subject.get_health() == 9 and untyped.health == 9, "properties work after a trap")
+	var during := []
+	var busy := func(_left: int) -> void:
+		subject.set_health(50)
+		untyped.set("health", 60)
+		during.append(subject.get_health())
+		other.set_health(70)
+	subject.was_hurt.connect(busy)
+	subject.hurt(1)
+	subject.was_hurt.disconnect(busy)
+	check(subject.health == 8 and during == [0] and other.health == 70, "a running node's properties can't be reached, another node's can")
+	thread = Thread.new()
+	thread.start(func() -> int:
+		subject.set_health(80)
+		untyped.set("health", 90)
+		return subject.get_health())
+	check(thread.wait_to_finish() == 0 and subject.health == 8, "nor from another thread")
+
 	var nodes := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	for i in 1000:
 		var made := TendonSubject.new()

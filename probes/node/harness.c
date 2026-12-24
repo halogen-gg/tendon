@@ -28,7 +28,7 @@
 typedef struct { int64_t type, value, unused; } Variant;
 _Static_assert(sizeof(Variant) == 24, "same size as Godot's");
 
-static int checks, failures, blocks, names, errors, objects;
+static int checks, failures, blocks, allocations, names, errors, objects;
 static const char *missing = "";
 static uint32_t minor = 8;
 static GDExtensionClassCreationInfo6 class_info;
@@ -63,10 +63,10 @@ static void *mem_alloc2(size_t n, GDExtensionBool pad) {
         nested = NULL;
         nested_ok = typed("answer", on, 0) == 42 && typed("trap", on, 0) == 0 && typed("answer", NULL, 0) == 0 && typed("add", on, 6) == 7;
     }
-    blocks++;
+    blocks++, allocations++;
     return memset(malloc(n), 0xAA, n);
 }
-static void *mem_realloc2(void *p, size_t n, GDExtensionBool pad) { (void)pad; return realloc(p, n); }
+static void *mem_realloc2(void *p, size_t n, GDExtensionBool pad) { (void)pad; allocations++; return realloc(p, n); }
 static void mem_free2(void *p, GDExtensionBool pad) { (void)pad; blocks--; free(p); }
 static void get_version(GDExtensionGodotVersion2 *v) { memset(v, 0, sizeof *v); v->major = 4; v->minor = minor; }
 static void print_error(const char *d, const char *f, const char *file, int32_t line, GDExtensionBool n) {

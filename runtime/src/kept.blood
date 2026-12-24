@@ -22,8 +22,8 @@ pub fn Runtime.keep_value(rt: Runtime, id: u64, class: u64, text: std.ffi.CStr) 
     let getter = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
     let setter = getter.add(1)
     owner.write(ClassRecord { kept: c.kept + 1, first_kept: if c.kept == 0 { id } else { c.first_kept }, ..c })
-    getter.write(MethodRecord { slot: c.kept + 1, text: text.as_ptr(), ..getter.read() })
-    setter.write(MethodRecord { slot: c.kept + 1, ..setter.read() })
+    getter.write(MethodRecord { open: 0, slot: c.kept + 1, text: text.as_ptr(), ..getter.read() })
+    setter.write(MethodRecord { open: 0, slot: c.kept + 1, ..setter.read() })
 }
 
 priv fn drop_cell(base: u64, at: u64, kind: i32) needs { std.Unsafe, godot.raw.Calls } {

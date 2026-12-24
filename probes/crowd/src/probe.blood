@@ -1,0 +1,14 @@
+/// The node of `probes/node`, for timing single calls through the typed SDK.
+namespace crowd
+
+@derive(Copy)
+pub struct Probe {
+    value: i64 = 0
+    readied: i64 = 0
+}
+
+pub fn Probe.new() -> Probe { Probe { } }
+pub fn Probe.ready(mut p: Probe, me: godot.Node) { p.readied += 1 }
+pub fn Probe.answer(mut p: Probe, me: godot.Node) -> i64 { 42 }
+pub fn Probe.add(mut p: Probe, me: godot.Node, amount: i64) -> i64 { amount + 1 }
+pub fn Probe.ready_count(mut p: Probe, me: godot.Node) -> i64 { p.readied }

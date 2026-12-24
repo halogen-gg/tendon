@@ -1,5 +1,6 @@
 /* The same extension as node_probe.blood, in plain C on Godot's own header. It is the baseline for
  * timing, and the control when something goes wrong: if this fails too, Blood is not the cause. */
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -31,6 +32,7 @@ __declspec(dllimport) unsigned long GetCurrentThreadId(void);
     X(ClassdbGetMethodBind, classdb_get_method_bind)                                          \
     X(ClassdbRegisterExtensionClass6, classdb_register_extension_class6)                      \
     X(ClassdbRegisterExtensionClassMethod, classdb_register_extension_class_method)           \
+    X(ClassdbRegisterExtensionClassProperty, classdb_register_extension_class_property)       \
     X(ClassdbUnregisterExtensionClass, classdb_unregister_extension_class)
 
 #define DECLARE(type, name) static GDExtensionInterface##type name;
@@ -43,12 +45,13 @@ typedef struct {
     int64_t value;
 } Slot;
 
-enum { ANSWER, READY_COUNT, ADD, LIVE_COUNT = 4, METHODS = 6 };
-static const char *const METHOD_NAMES[METHODS] = {"answer", "ready_count", "add", "", "live_count", ""};
+enum { ANSWER, READY_COUNT, ADD, LIVE_COUNT = 4, GET_VALUE = 6, SET_VALUE, METHODS };
+#define TAKES_INT(id) ((id) == ADD || (id) == SET_VALUE)
+static const char *const METHOD_NAMES[METHODS] = {"answer", "ready_count", "add", "", "live_count", "", "get_value", "set_value"};
 #define IN_USE UINT32_MAX
 
 static GDExtensionClassLibraryPtr library;
-static StringName class_name, parent_name, ready_name, empty_name, amount_name, object_name, notification_name;
+static StringName class_name, parent_name, ready_name, empty_name, amount_name, object_name, notification_name, value_name;
 static StringName method_names[METHODS];
 static GDExtensionMethodBindPtr notification_bind;
 static GDExtensionVariantFromTypeConstructorFunc int_to_variant;
@@ -113,18 +116,20 @@ static void call_virtual(GDExtensionClassInstancePtr instance, GDExtensionConstS
     if (s && main_thread == THREAD_ID()) s->value++;
 }
 
-static int64_t invoke(int64_t id, const Slot *s, int64_t amount) {
+static int64_t invoke(int64_t id, Slot *s, int64_t amount) {
     switch (id) {
     case ANSWER: return 42;
     case READY_COUNT: return s->value;
     case ADD: return amount + 1;
+    case GET_VALUE: return s->value;
+    case SET_VALUE: return s->value = amount;
     default: return live;
     }
 }
 
 static void call(void *userdata, GDExtensionClassInstancePtr instance, const GDExtensionConstVariantPtr *args,
                  GDExtensionInt count, GDExtensionVariantPtr ret, GDExtensionCallError *error) {
-    int64_t id = (int64_t)userdata, amount = 0, want = id == ADD;
+    int64_t id = (int64_t)userdata, amount = 0, want = TAKES_INT(id);
     Slot *s = find(instance);
     error->error = GDEXTENSION_CALL_ERROR_INVALID_METHOD;
     if (!s || main_thread != THREAD_ID()) return;
@@ -141,7 +146,7 @@ static void call(void *userdata, GDExtensionClassInstancePtr instance, const GDE
         variant_to_int(&amount, (GDExtensionVariantPtr)args[0]);
     }
     int64_t result = invoke(id, s, amount);
-    int_to_variant(ret, &result);
+    if (id != SET_VALUE) int_to_variant(ret, &result);
     error->error = GDEXTENSION_CALL_OK;
 }
 
@@ -149,9 +154,9 @@ static void ptrcall(void *userdata, GDExtensionClassInstancePtr instance, const 
                     GDExtensionTypePtr ret) {
     int64_t id = (int64_t)userdata;
     Slot *s = find(instance);
-    *(int64_t *)ret = 0;
-    if (!s || main_thread != THREAD_ID()) return;
-    *(int64_t *)ret = invoke(id, s, id == ADD ? *(const int64_t *)args[0] : 0);
+    bool ok = s && main_thread == THREAD_ID();
+    int64_t result = ok ? invoke(id, s, TAKES_INT(id) ? *(const int64_t *)args[0] : 0) : 0;
+    if (id != SET_VALUE) *(int64_t *)ret = result;
 }
 
 static void name(StringName *out, const char *text) { string_name_new_with_latin1_chars(out, text, 0); }
@@ -166,6 +171,7 @@ static void initialize(void *userdata, GDExtensionInitializationLevel level) {
     name(&amount_name, "amount");
     name(&object_name, "Object");
     name(&notification_name, "notification");
+    name(&value_name, "value");
     notification_bind = classdb_get_method_bind(&object_name, &notification_name, 4023243586);
 
     GDExtensionClassCreationInfo6 info = {0};
@@ -191,14 +197,17 @@ static void initialize(void *userdata, GDExtensionInitializationLevel level) {
         m.call_func = call;
         m.ptrcall_func = ptrcall;
         m.method_flags = GDEXTENSION_METHOD_FLAGS_DEFAULT;
-        m.has_return_value = 1;
+        m.has_return_value = id != SET_VALUE;
         m.return_value_info = &result;
         m.return_value_metadata = meta;
-        m.argument_count = id == ADD;
+        m.argument_count = TAKES_INT(id);
         m.arguments_info = &argument;
         m.arguments_metadata = &meta;
         classdb_register_extension_class_method(library, &class_name, &m);
     }
+    GDExtensionPropertyInfo value = result;
+    value.name = &value_name;
+    classdb_register_extension_class_property(library, &class_name, &value, &method_names[SET_VALUE], &method_names[GET_VALUE]);
     variant_get_ptr_destructor(GDEXTENSION_VARIANT_TYPE_STRING)(&hint);
 }
 
@@ -207,7 +216,7 @@ static void deinitialize(void *userdata, GDExtensionInitializationLevel level) {
     if (level != GDEXTENSION_INITIALIZATION_SCENE) return;
     classdb_unregister_extension_class(library, &class_name);
     GDExtensionPtrDestructor destroy = variant_get_ptr_destructor(GDEXTENSION_VARIANT_TYPE_STRING_NAME);
-    StringName *all[] = {&class_name, &parent_name, &ready_name, &empty_name, &amount_name, &object_name, &notification_name};
+    StringName *all[] = {&class_name, &parent_name, &ready_name, &empty_name, &amount_name, &object_name, &notification_name, &value_name};
     for (size_t i = 0; i < sizeof(all) / sizeof(*all); i++) destroy(all[i]);
     for (int i = 0; i < METHODS; i++)
         if (method_names[i]) destroy(&method_names[i]);

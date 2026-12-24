@@ -1,7 +1,8 @@
 /// Node classes written in Blood: registration, instances and the way into their callbacks.
 ///
-/// `tendon nodes` writes the callbacks Godot calls. They go through `enter` and `leave` here, which
-/// hold the rules every callback follows:
+/// `tendon nodes` writes the callbacks Godot calls. They go through `begin` and `leave` here, which
+/// hold the rules every callback follows. When nothing is unusual, the written code has already checked
+/// the first and the last one, because that is faster outside the guard.
 ///
 /// - Only the main thread gets in, and only through a live handle.
 /// - A callback works on a copy of its node's state and stores it at the end. If it traps, the node
@@ -12,7 +13,7 @@ namespace godot_runtime
 
 const STACK_BYTES: u64 = 65536
 /// How deep callbacks may nest: Godot calls Blood, which calls Godot, and so on.
-const MAX_DEPTH: u64 = 64
+pub const MAX_DEPTH: u64 = 64
 pub const MAX_ARGUMENTS: u64 = 8
 /// Room for one argument or result of any type.
 const CELL: u64 = 64
@@ -20,6 +21,8 @@ const CELL: u64 = 64
 /// Name number of the empty name.
 const EMPTY: u64 = 0
 
+/// Where `Context.top` is, counted from the start of the `Extension`.
+pub const TOP_AT: u64 = 16
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 64
 const USAGE_DEFAULT: u32 = 6
@@ -30,7 +33,7 @@ pub const ANY: i32 = -1
 /// The runtime's `user` block. The context comes first, so both have the same address.
 @repr(C)
 @derive(Copy)
-priv struct Extension {
+pub struct Extension {
     context: godot.Context
     stack: u64
     classes: u64
@@ -45,10 +48,11 @@ priv struct Extension {
 }
 
 /// Follows the `Extension`. Numbers the callbacks; `active[depth]` is the one running at that depth.
-priv const RUNNING_WORDS: u64 = 1 + MAX_DEPTH
+const RUNNING_WORDS: u64 = 1 + MAX_DEPTH
 
-/// At the start of each record. The functions Godot calls do only this: call the real one, then look
-/// whether it trapped, and report that. They can't trap, so Blood leaves their own guard out.
+/// At the start of each record. The functions Godot calls do only this: call the real one, and report it
+/// if that trapped. They can't trap, so Blood leaves their own guard out. The real ones that run for every
+/// call return 1 at their end; a trap makes that 0, which is cheaper to see than asking Blood each time.
 @repr(C)
 @derive(Copy)
 pub struct Guarded {
@@ -70,6 +74,18 @@ pub extern service Traps {
     @indirect fn message(fp: u64) -> u64;
     @c_symbol("blood_cdylib_last_trap") fn trapped_ptr() -> std.ffi.CFn<fn() -> i32>;
     @c_symbol("blood_last_trap_msg") fn message_ptr() -> std.ffi.CFn<fn() -> u64>;
+}
+
+/// How a `VirtualRecord` and a `MethodRecord` start.
+@repr(C)
+@derive(Copy)
+pub struct Lane {
+    calls: Guarded
+    runtime: u64
+    class: u64
+    id: u64
+    /// 0 for the getter and setter of a property Godot keeps, which don't enter the node.
+    open: u64
 }
 
 @repr(C)
@@ -100,6 +116,7 @@ pub struct VirtualRecord {
     runtime: u64
     class: u64
     id: u64
+    open: u64
     /// A `StringName`, held here until the extension stops.
     name: u64
     /// Says which signature Godot uses.
@@ -114,7 +131,17 @@ pub struct MethodRecord {
     runtime: u64
     class: u64
     id: u64
+    open: u64
     count: u64
+    /// Addresses of `tendon_ptrcall` and `tendon_call`, for what the plain ones leave to them.
+    ordinary: u64
+    ordinary_call: u64
+    /// Godot's function that turns the result into a Variant. For a setter, the one that reads its value.
+    convert: u64
+    /// Godot's `variant_get_type`.
+    kind_of: u64
+    /// Address of `room`, where a value waits while it is converted.
+    cell: u64
     /// `VARIANT_TYPE_*` or `ANY`; `VARIANT_TYPE_NIL` for a method without a result.
     returns: i32
     /// `VARIANT_TYPE_NIL` for an argument of any type.
@@ -125,6 +152,7 @@ pub struct MethodRecord {
     slot: u64
     /// What the property starts with, if it is text. In C.
     text: u64
+    room: [u64; 8]
 }
 
 @repr(C)
@@ -141,7 +169,7 @@ priv struct Argument {
 /// In front of every node's state.
 @repr(C)
 @derive(Copy)
-priv struct Header {
+pub struct Header {
     /// The callback that is using the state, and its depth. Stale if it trapped.
     serial: u64
     depth: u64
@@ -165,6 +193,9 @@ pub struct Callbacks {
     call_virtual: std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>
     call: std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>
     ptrcall: std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>
+    /// Addresses of `tendon_ptrcall` and `tendon_call`.
+    ordinary: u64
+    ordinary_call: u64
 }
 
 /// A callback that was let in.
@@ -178,8 +209,6 @@ pub struct Entered {
     object_id: u64
     priv runtime: u64
     priv handle: u64
-    priv serial: u64
-    priv depth: u64
 }
 
 @derive(Copy)
@@ -263,7 +292,7 @@ pub fn Runtime.add_callback(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr
     let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(id)
     at.write(VirtualRecord {
         calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), class, id, name: 0, hash })
+        runtime: rt.userdata(), class, id, open: 1, name: 0, hash })
     // The name comes before the hash, at the end of the record.
     t.string_name_new_with_latin1_chars(at.raw() + std.mem.size_of<VirtualRecord>() - 16, name.as_ptr(), 0)
     let owner = class_at(e, class)
@@ -349,9 +378,15 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
         wanted[i] = a.wanted
     }
     let at = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
+    let t = rt.table()
+    let convert: u64 = 0
+    if returns != godot.raw.VARIANT_TYPE_NIL && returns != ANY { convert = t.get_variant_from_type_constructor(returns) }
+    if returns == godot.raw.VARIANT_TYPE_NIL && e.argument_count == 1 && types[0] != godot.raw.VARIANT_TYPE_NIL { convert = t.get_variant_to_type_constructor(types[0]) }
     at.write(MethodRecord {
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), class, id, count: e.argument_count, returns, types, wanted, slot: 0, text: 0 })
+        runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
+        ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
+        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, room: [0; 8] })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
@@ -498,8 +533,17 @@ pub fn find_virtual(record: u64, name: u64, hash: u32) -> u64 needs { std.Unsafe
     0
 }
 
+/// Lets a callback in. `node` is where the node is, if the code before the guard found nothing unusual and
+/// has marked it as running, otherwise 0.
+@inline(always)
+pub fn begin(runtime: u64, class: u64, handle: u64, node: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
+    if node == 0 { return enter(runtime, class, handle) }
+    let head = std.ffi.Ptr.from_raw<Header>(node)
+    .Some(Entered { context: Runtime.from_userdata(runtime).user(), state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle })
+}
+
 /// Lets a callback in, or says why not and returns nothing.
-pub fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
+priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
     let rt = Runtime.from_userdata(runtime)
     if !rt.on_main_thread() {
         rt.reject(c"Blood nodes can only be used on the main thread", c"enter")
@@ -534,17 +578,18 @@ pub fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { s
     running.write_at(1 + depth, serial)
     head.write(Header { serial, depth, ..now })
     .Some(Entered {
-        context: base, state: head.add(1).raw(), object_id: now.object_id, runtime, handle, serial, depth,
+        context: base, state: head.add(1).raw(), object_id: now.object_id, runtime, handle,
     })
 }
 
-/// Whether the node still exists, so its state can be stored.
-pub fn Entered.is_alive(e: Entered) -> bool needs { std.Unsafe } { Runtime.from_userdata(e.runtime).instance(e.handle).is_some() }
-
-pub fn Entered.leave(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
-    if e.is_alive() { std.ffi.MutPtr.from_raw<u64>(e.state - std.mem.size_of<Header>()).write(0) }
-    godot.Context.leave(e.context)
+/// Call when the game's code is done. Whether the node still exists, so its state can be stored.
+pub fn Entered.finish(e: Entered) -> bool needs { std.Unsafe } {
+    if !Runtime.from_userdata(e.runtime).holds(e.handle) { return false }
+    std.ffi.MutPtr.from_raw<u64>(e.state - std.mem.size_of<Header>()).write(0)
+    true
 }
+
+pub fn Entered.leave(e: Entered) needs { std.Unsafe, godot.raw.Calls } { godot.Context.leave(e.context) }
 
 // Calls from GDScript that go through Variants become typed calls, so each method is written once.
 
@@ -625,7 +670,7 @@ pub fn pack(e: Entered, m: MethodRecord, u: Unpacked, ret: u64, error: std.ffi.M
         t.variant_new_copy(ret, u.ret)
         t.variant_destroy(u.ret)
     } else if m.returns != godot.raw.VARIANT_TYPE_NIL {
-        godot.raw.Calls.call_variant_from_type_constructor_func(t.get_variant_from_type_constructor(m.returns), ret, u.ret)
+        godot.raw.Calls.call_variant_from_type_constructor_func(m.convert, ret, u.ret)
         drop_cell(e.context, u.ret, m.returns)
         // The script's Variant counts a reference of its own.
         if m.returns == godot.raw.VARIANT_TYPE_OBJECT && holds_counted(t, u.ret) { t.ref_set_object(u.ret, 0) }

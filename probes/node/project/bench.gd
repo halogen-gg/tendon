@@ -36,13 +36,14 @@ func dynamic_call(node: Object) -> bool:
 	return sum == 42 * CALLS
 
 
-func create_free(node: TendonProbe) -> bool:
+func create_free(_node: TendonProbe) -> bool:
+	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for i in NODES:
 		TendonProbe.new().free()
-	return node.live_count() == 1
+	return before > 0 and Performance.get_monitor(Performance.OBJECT_COUNT) == before
 
 
-func ready_callback(node: TendonProbe) -> bool:
+func ready_callback(_node: TendonProbe) -> bool:
 	var child := TendonProbe.new()
 	for i in NODES:
 		child.request_ready()
@@ -50,7 +51,7 @@ func ready_callback(node: TendonProbe) -> bool:
 		remove_child(child)
 	var ok := child.ready_count() == NODES
 	child.free()
-	return ok and node.live_count() == 1
+	return ok
 
 
 func _process(_delta: float) -> void:
@@ -60,6 +61,10 @@ func _process(_delta: float) -> void:
 		"typed_argument": [typed_argument, CALLS], "dynamic_call": [dynamic_call, CALLS],
 		"create_free": [create_free, NODES], "ready_callback": [ready_callback, NODES],
 	}
+	if ClassDB.class_has_method(&"TendonProbe", &"set_value"):
+		var properties: Script = load("res://bench_property.gd")
+		work["property_update"] = [properties.property_update.bind(CALLS), CALLS]
+		work["property_read"] = [properties.property_read.bind(CALLS), CALLS]
 	var ok := true
 	var result := {}
 	for key: String in work:

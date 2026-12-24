@@ -42,7 +42,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 107
+NODE_CHECKS = 113
 CALLBACK_CHECKS = 26
 RESOURCE_CHECKS = 36
 MIN_TESTS = 25
@@ -50,8 +50,9 @@ LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
-# Smaller than any jump buffer, larger than what a simple callback keeps on its stack.
-GUARD_FRAME = 0x80
+# A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
+# so there the limit is only known to be smaller than that and larger than what a simple callback needs.
+GUARD_FRAME = 0x80 if WINDOWS else 200
 # What Blood compiles with. Any C we compare against gets the same.
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("sdk", "blood", "c", "unchecked", "gdscript")
@@ -235,7 +236,9 @@ class Gate:
     def play(self, log, *args, project=None, timeout=90):
         """Runs the project without a window. Godot can exit 0 after failing to load an extension, so
         the whole load and unload sequence has to be in the output too."""
-        code, out, err = self.run(log, self.godot, "--headless", "--path", project or self.project, *args, timeout=timeout)
+        project = project or self.project
+        tendon.list_extensions(project)
+        code, out, err = self.run(log, self.godot, "--headless", "--path", project, *args, timeout=timeout)
         text = out + err
         require(code == 0, f"Godot exited with {code} (see {log}.log)")
         require("dynamic library not found" not in text and "Error loading extension" not in text, "extension not loaded")
@@ -344,13 +347,21 @@ class Gate:
         return "37 checks without Godot"
 
     def editor(self):
-        # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits
-        # that soon after first loading any extension class, see docs/decisions/0002-gdextension.md.
+        # First the way someone opens a project: Godot has to find the extension by itself. It may abort
+        # when it quits after that, whatever language the extension is in, so its exit code says nothing
+        # about us. See docs/decisions/0002-gdextension.md. Every other run lists the extension first.
+        found = self.work / "found"
+        shutil.copytree(self.project, found, ignore=shutil.ignore_patterns(".godot"))
+        _, out, err = self.run("editor", self.godot, "--headless", "--path", found, *tendon.FIRST_SCAN)
+        require("tendon: initialize editor" in out + err and "ERROR" not in out + err, "Godot didn't find the extension, or reported an error")
+        tendon.list_extensions(self.project)
+        ours, godots = ((p / ".godot" / "extension_list.cfg").read_text(encoding="utf-8").split() for p in (self.project, found))
+        require(ours == godots, f"Godot lists the extensions as {godots}, not {ours}")
         text = self.play("editor", *tendon.FIRST_SCAN)
         self.lifecycle(text)
         text = self.play("editor", "--editor", "--quit")
         self.lifecycle(text)
-        return "loads and unloads twice"
+        return "found, then loads and unloads twice"
 
     def scene(self):
         text = self.play("scene", "--quit-after", "2000")
@@ -400,8 +411,12 @@ class Gate:
         for name in ("create", "free", "call_virtual", "call", "ptrcall"):
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
             require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
+        for name in ("ptrcall_plain", "call_plain"):
+            require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so properties are slow")
         text = self.play("nodes", *tendon.FIRST_SCAN, project=project)
         # The editor makes one of each class to read its defaults. TendonBroken can't be made.
+        # That is before the editor's own log is ready, so Godot adds an error about an icon.
+        text = re.sub(r"While attempting to print an error, another error was printed:\s+ERROR: Condition \"p_image.is_null\(\)\" is true.", "", text)
         errors = [line for line in text.splitlines() if "ERROR" in line]
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         text = self.play("nodes", "--quit-after", "2000", project=project)
@@ -430,7 +445,7 @@ class Gate:
         exe = self.work / f"nodes_harness{tendon.EXE}"
         self.cc("shutdown", "-Wno-cast-function-type", self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
         out, _ = self.ok("shutdown", exe, lib)
-        self.checks(out, 11)
+        self.checks(out, 13)
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
         for _ in range(LAUNCHES):
             text = self.play("shutdown", "--quit-after", "2000", project=project)
@@ -444,7 +459,7 @@ class Gate:
         self.blood_library("nodes", project / "bin", header=False)
         _, out, err = self.run("shutdown", self.godot, "--headless", "--path", project, "--quit-after", "2000")
         require("This engine lacks a method the bindings need" in out + err and "set_text" in out + err, "a changed method went unnoticed")
-        return f"11 checks, {LAUNCHES} clean runs, changed method refused"
+        return f"13 checks, {LAUNCHES} clean runs, changed method refused"
 
     def tendon(self, log, *args, **kw):
         return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)
@@ -546,6 +561,7 @@ class Gate:
         require(code != 0 and "get_position" in out + err, "a game that uses a method that is gone was built")
         project = self.work / "examples" / "hello" / "project"
         self.blood_library("hello", project / "bin", header=False)
+        tendon.list_extensions(project)
         self.run("changed", self.godot, *map(str, tendon.FIRST_SCAN), "--headless", "--path", project)
         _, out, err = self.run("changed", self.godot, "--headless", "--path", project, "--quit-after", "30")
         require("Tendon: this is Godot 4.8, but the extension was built for 4.9" in out + err, "an extension for another Godot was not refused with the reason")

@@ -6,7 +6,7 @@
 
 static int classes, properties, signals;
 static GDExtensionClassCreationInfo6 subject;
-static GDExtensionClassMethodInfo label_index;
+static GDExtensionClassMethodInfo label_index, set_health;
 static void add_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr n, GDExtensionConstStringNamePtr p,
                       const GDExtensionClassCreationInfo6 *info) {
     (void)l, (void)p;
@@ -17,6 +17,7 @@ static void remove_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNam
 static void add_method(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionClassMethodInfo *m) {
     (void)l, (void)c;
     if (!strcmp(text_of(m->name), "label_index")) label_index = *m;
+    if (!strcmp(text_of(m->name), "set_health")) set_health = *m;
 }
 static void add_property(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionPropertyInfo *info,
                          GDExtensionConstStringNamePtr s, GDExtensionConstStringNamePtr g) {
@@ -47,6 +48,23 @@ static void engine_call(GDExtensionMethodBindPtr bind, GDExtensionObjectPtr o, c
 static GDObjectInstanceID id_of(GDExtensionConstObjectPtr o) { return (GDObjectInstanceID)(uintptr_t)o; }
 static GDExtensionObjectPtr by_id(GDObjectInstanceID id) { return (GDExtensionObjectPtr)(uintptr_t)id; }
 
+/* What the running extension asks Godot's allocator for. Blood's own memory doesn't go through it. */
+static void count_memory(GDExtensionClassInstancePtr on, GDExtensionConstTypePtr *args) {
+    int64_t ret = 0, value = 5;
+    GDExtensionConstTypePtr values[] = {&value};
+    int before = allocations, held = blocks;
+    for (int i = 0; i < 1000; i++) {
+        label_index.ptrcall_func(label_index.method_userdata, on, args, &ret);
+        set_health.ptrcall_func(set_health.method_userdata, on, values, NULL);
+    }
+    check(allocations == before, "2000 calls ask for no memory");
+    for (int i = 0; i < 10000; i++) {
+        subject.create_instance_func(subject.class_userdata, 0);
+        subject.free_instance_func(subject.class_userdata, last_instance);
+    }
+    check(allocations == before + 10000 && blocks == held, "10000 nodes made and freed take one block each and give it back");
+}
+
 /* One life in which a method casts a node and calls it, twice. */
 static bool live_and_die(GDExtensionInitializationFunction entry, GDExtensionInterfaceGetProcAddress proc, int token) {
     GDExtensionInitialization init = {0};
@@ -63,6 +81,7 @@ static bool live_and_die(GDExtensionInitializationFunction entry, GDExtensionInt
     int fresh = lookups - before;
     label_index.ptrcall_func(label_index.method_userdata, on, args, &second);
     bool kept = lookups == before + fresh;
+    if (life == 2) count_memory(on, args);
     subject.free_instance_func(subject.class_userdata, on);
     for (int i = 3; i >= 0; i--) init.deinitialize(init.userdata, (GDExtensionInitializationLevel)i);
     return first == 7 && second == 7 && fresh == 2 && kept;

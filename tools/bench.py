@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate as g
 import tendon
 
-SUITES = {"calls": ("blood", "c"), "swarm": g.SWARM}
+SUITES = {"calls": ("sdk", "blood", "c"), "swarm": g.SWARM}
 ROUNDS = 4
 STARTS = 20
 TITLES = {"sdk": "Blood SDK", "blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript"}
@@ -106,6 +106,9 @@ def build_apps(gate, suite, template):
             settings.write_text(settings.read_text(encoding="utf-8").replace("main.tscn", "bench.tscn"), encoding="utf-8")
             if variant == "blood":
                 gate.blood_library("node_probe", project / "bin")
+            elif variant == "sdk":
+                lib = gate.blood_library("crowd", project / "bin", header=False)
+                lib.rename(lib.with_name(lib.name.replace("crowd", "node_probe")))
             else:
                 g.build_comparator(gate, project)
             gate.play(f"calls-{variant}", *tendon.FIRST_SCAN, project=project)
@@ -133,27 +136,33 @@ def summarize(suite, sessions, starts):
     variants = SUITES[suite]
     of = {v: [s for s in sessions if s["variant"] == v] for v in variants}
     summary = {}
-    for name in sessions[0]["ns"]:
+    for name in of["sdk"][0]["ns"]:
         row = {}
-        for v in variants:
+        # The handwritten Blood node has no properties.
+        for v in (v for v in variants if name in of[v][0]["ns"]):
             row[v] = spread([t for s in of[v] for t in s["ns"][name]["warm"]])
             row[v]["cold"] = statistics.median(s["ns"][name]["cold"] for s in of[v])
+        row["sdk_ratio"] = row["sdk"]["median"] / row["c"]["median"]
+        if "blood" not in row:
+            summary[name] = row
+            continue
         row["ratio"] = row["blood"]["median"] / row["c"]["median"]
         # One ratio per round shows whether a small difference is real or noise.
         row["round_ratios"] = [statistics.median(b["ns"][name]["warm"]) / statistics.median(c["ns"][name]["warm"])
                                for b, c in zip(of["blood"], of["c"])]
         summary[name] = row
     if suite == "calls":
-        # The GDScript loop costs the same for both and hides part of the difference, so take it off.
+        # The GDScript loop costs the same for all and hides part of the difference, so take it off.
         for name, row in summary.items():
-            net = [row[v]["median"] - summary["empty_loop"][v]["median"] for v in ("blood", "c")]
-            row["net_ratio"] = net[0] / net[1] if name.endswith(("call", "argument")) else None
+            if name.endswith(("call", "argument", "update", "read")):
+                net = {v: row[v]["median"] - summary["empty_loop"][v]["median"] for v in variants if v in row}
+                row["net_ratios"] = {v: net[v] / net["c"] for v in net if v != "c"}
     print(f"\n{suite}, ns per operation: median (p95, cold)")
-    print(f"{'':<16}" + "".join(f"{TITLES[v]:>26}" for v in variants) + "   Blood/C (rounds)")
+    print(f"{'':<16}" + "".join(f"{TITLES[v]:>26}" for v in variants) + "   compared with C, SDK / Blood (net)")
     for name, row in summary.items():
-        cells = "".join(f"{row[v]['median']:>10.2f} ({row[v]['p95']:.2f}, {row[v]['cold']:.2f})".rjust(26) for v in variants)
-        net = f", net {row['net_ratio']:.2f}" if row.get("net_ratio") else ""
-        print(f"{name:<16}{cells}   {row['ratio']:.3f} ({min(row['round_ratios']):.3f}-{max(row['round_ratios']):.3f}){net}")
+        cells = "".join((f"{row[v]['median']:>10.2f} ({row[v]['p95']:.2f}, {row[v]['cold']:.2f})" if v in row else "-").rjust(26) for v in variants)
+        net = " (" + " / ".join(f"{x:.2f}" for x in row["net_ratios"].values()) + ")" if "net_ratios" in row else ""
+        print(f"{name:<16}{cells}   {row['sdk_ratio']:.2f} / {row.get('ratio', 0):.2f}{net}")
     memory = {v: statistics.median(s["peak_rss"] for s in of[v]) for v in variants}
     print(f"{'peak memory':<16}" + "".join(f"{memory[v] / 2**20:>22.1f} MiB" for v in variants))
     result = {"operations": summary, "peak_rss": memory}

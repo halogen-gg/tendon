@@ -9,13 +9,15 @@ pub extern service Symbols {
     @c_symbol("tendon_get_virtual") fn get_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u32) -> u64>;
     @c_symbol("tendon_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_call") fn call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
+    @c_symbol("tendon_ptrcall_plain") fn ptrcall_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
+    @c_symbol("tendon_call_plain") fn call_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
     @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
     @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
-    @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
-    @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
-    @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
+    @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
 }
 
 /// The guarded functions below, by address.
@@ -23,9 +25,13 @@ pub extern service Guarded {
     @indirect fn register(fp: u64, userdata: u64);
     @indirect fn create(fp: u64, class: u64, notify: u8) -> u64;
     @indirect fn free(fp: u64, class: u64, handle: u64);
-    @indirect fn call_virtual(fp: u64, handle: u64, name: u64, userdata: u64, args: u64, ret: u64);
-    @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
-    @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
+    @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
+    @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
+    @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
+    @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
+    @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
+    @indirect fn kind_of(fp: u64, variant: u64) -> i32;
+    @indirect fn convert(fp: u64, to: u64, from: u64);
 }
 
 /// The symbol Godot loads. Returns 0, having changed nothing, if this engine doesn't fit.
@@ -72,21 +78,22 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     if !rt.begin_classes(1, 3, 1) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
-        call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(),
+        call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
         trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
         guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
     }
+    let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
     rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), functions)
     rt.add_callback(0, 0, c"_ready", c"Greeter._ready", 3218959716, functions)
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_signal(0, c"greeted")
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_method(0, 0, c"greet", c"Greeter.greet", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(1, 0, c"get_times", c"Greeter.times", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(1, 0, c"get_times", c"Greeter.times", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(2, 0, c"set_times", c"Greeter.times", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(2, 0, c"set_times", c"Greeter.times", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"times", godot.raw.VARIANT_TYPE_INT, c"", 1, c"1,5,1", c"set_times", c"get_times")
 }
 
@@ -162,16 +169,44 @@ pub fn get_virtual(class: u64, name: u64, hash: u32) -> u64 {
 @c_fn("tendon_call_virtual")
 pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) {
     provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
-        let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+        let lane = std.ffi.load_unchecked<godot_runtime.Lane>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
+        let node: u64 = 0
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let at = slot.instance.value.to_u64()
+                let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
+                if head.serial == 0 && head.class == lane.class { node = at }
+            }
+        }
+        if node != 0 {
+            let extension = std.ffi.load_unchecked<godot_runtime.Extension>(live.user)
+            let depth = extension.context.calls
+            if depth < godot_runtime.MAX_DEPTH {
+                if depth == 0 { std.ffi.store_unchecked<u64>(live.user.wrapping_add(godot_runtime.TOP_AT), extension.stack) }
+                let running = live.user.wrapping_add(std.mem.size_of<godot_runtime.Extension>())
+                let serial = std.ffi.load_unchecked<u64>(running).wrapping_add(1)
+                std.ffi.store_unchecked<u64>(running, serial)
+                std.ffi.store_unchecked<u64>(running.wrapping_add(8).wrapping_add(depth.wrapping_mul(8)), serial)
+                std.ffi.store_unchecked<u64>(node, serial)
+                std.ffi.store_unchecked<u64>(node.wrapping_add(8), depth)
+            } else { node = 0 }
+        }
+        let calls = lane.calls
         let f = calls.first
-        if f != 0 { Guarded.call_virtual(f, handle, name, userdata, args, ret) }
-        let trapped = calls.trapped
-        if trapped != 0 {
-            if godot_runtime.Traps.trapped(trapped) != 0 {
-                let message = calls.message
-                let print_error = calls.print_error
-                if message != 0 {
-                    if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+        let done: u64 = 0
+        if f != 0 { done = Guarded.call_virtual(f, handle, node, userdata, args, ret) }
+        if done == 0 {
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
                 }
             }
         }
@@ -179,29 +214,58 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
 }
 
 @c_fn("tendon_guarded_call_virtual")
-pub fn guarded_call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) {
+pub fn guarded_call_virtual(handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let v = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata).read()
-        if godot_runtime.enter(v.runtime, v.class, handle) is .Some(e) {
-            provide { godot.Godot.At(e.context) } { run_callback(e, v.id, args, ret) }
+        let v = std.ffi.Ptr.from_raw<godot_runtime.Lane>(userdata)
+        if godot_runtime.begin(v.read().runtime, v.read().class, handle, node) is .Some(e) {
+            provide { godot.Godot.At(e.context) } { run_callback(e, v.read().id, args, ret) }
             e.leave()
         }
+        1
     } }
 }
 
 @c_fn("tendon_ptrcall")
 pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
     provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
-        let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+        let lane = std.ffi.load_unchecked<godot_runtime.Lane>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
+        let node: u64 = 0
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let at = slot.instance.value.to_u64()
+                let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
+                if head.serial == 0 && head.class == lane.class { node = at }
+            }
+        }
+        if node != 0 {
+            let extension = std.ffi.load_unchecked<godot_runtime.Extension>(live.user)
+            let depth = extension.context.calls
+            if depth < godot_runtime.MAX_DEPTH {
+                if depth == 0 { std.ffi.store_unchecked<u64>(live.user.wrapping_add(godot_runtime.TOP_AT), extension.stack) }
+                let running = live.user.wrapping_add(std.mem.size_of<godot_runtime.Extension>())
+                let serial = std.ffi.load_unchecked<u64>(running).wrapping_add(1)
+                std.ffi.store_unchecked<u64>(running, serial)
+                std.ffi.store_unchecked<u64>(running.wrapping_add(8).wrapping_add(depth.wrapping_mul(8)), serial)
+                std.ffi.store_unchecked<u64>(node, serial)
+                std.ffi.store_unchecked<u64>(node.wrapping_add(8), depth)
+            } else { node = 0 }
+        }
+        let calls = lane.calls
         let f = calls.first
-        if f != 0 { Guarded.ptrcall(f, userdata, handle, args, ret) }
-        let trapped = calls.trapped
-        if trapped != 0 {
-            if godot_runtime.Traps.trapped(trapped) != 0 {
-                let message = calls.message
-                let print_error = calls.print_error
-                if message != 0 {
-                    if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+        let done: u64 = 0
+        if f != 0 { done = Guarded.ptrcall(f, userdata, handle, args, ret, node) }
+        if done == 0 {
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
                 }
             }
         }
@@ -209,33 +273,63 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
 }
 
 @c_fn("tendon_guarded_ptrcall")
-pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
+pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
-        if m.slot != 0 {
-            godot_runtime.kept_ptrcall(m, handle, args, ret)
-            return
+        // Read field by field: a record is 200 bytes, and copying it costs as much as a small method.
+        let at = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata)
+        if at.read().open == 0 {
+            godot_runtime.kept_ptrcall(at.read(), handle, args, ret)
+            return 1
         }
-        if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
-            provide { godot.Godot.At(e.context) } { run_method(e, m.id, args, ret) }
+        if godot_runtime.begin(at.read().runtime, at.read().class, handle, node) is .Some(e) {
+            provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, args, ret) }
             e.leave()
         }
+        1
     } }
 }
 
 @c_fn("tendon_call")
 pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64) {
     provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
-        let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+        let lane = std.ffi.load_unchecked<godot_runtime.Lane>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
+        let node: u64 = 0
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let at = slot.instance.value.to_u64()
+                let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
+                if head.serial == 0 && head.class == lane.class { node = at }
+            }
+        }
+        if node != 0 {
+            let extension = std.ffi.load_unchecked<godot_runtime.Extension>(live.user)
+            let depth = extension.context.calls
+            if depth < godot_runtime.MAX_DEPTH {
+                if depth == 0 { std.ffi.store_unchecked<u64>(live.user.wrapping_add(godot_runtime.TOP_AT), extension.stack) }
+                let running = live.user.wrapping_add(std.mem.size_of<godot_runtime.Extension>())
+                let serial = std.ffi.load_unchecked<u64>(running).wrapping_add(1)
+                std.ffi.store_unchecked<u64>(running, serial)
+                std.ffi.store_unchecked<u64>(running.wrapping_add(8).wrapping_add(depth.wrapping_mul(8)), serial)
+                std.ffi.store_unchecked<u64>(node, serial)
+                std.ffi.store_unchecked<u64>(node.wrapping_add(8), depth)
+            } else { node = 0 }
+        }
+        let calls = lane.calls
         let f = calls.second
-        if f != 0 { Guarded.call(f, userdata, handle, args, count, ret, error) }
-        let trapped = calls.trapped
-        if trapped != 0 {
-            if godot_runtime.Traps.trapped(trapped) != 0 {
-                let message = calls.message
-                let print_error = calls.print_error
-                if message != 0 {
-                    if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+        let done: u64 = 0
+        if f != 0 { done = Guarded.call(f, userdata, handle, args, count, ret, error, node) }
+        if done == 0 {
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
                 }
             }
         }
@@ -243,23 +337,24 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
 }
 
 @c_fn("tendon_guarded_call")
-pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64) {
+pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
-        if m.slot != 0 {
+        if m.open == 0 {
             godot_runtime.kept_call(m, handle, args, count, ret, status)
-            return
+            return 1
         }
-        if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
+        if godot_runtime.begin(m.runtime, m.class, handle, node) is .Some(e) {
             if godot_runtime.unpack(e, m, args, count, status) is .Some(u) {
                 provide { godot.Godot.At(e.context) } { run_method(e, m.id, u.args, u.ret) }
                 godot_runtime.pack(e, m, u, ret, status)
-            }
+            } else { let _ = e.finish() }
             e.leave()
         }
+        1
     } }
 }
 
@@ -269,7 +364,7 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
             let s = std.ffi.Ptr.from_raw<hello.Greeter>(e.state).read()
             let me = godot.Label.from_id(e.object_id)
             hello.Greeter.ready(mut s, me)
-            if e.is_alive() { std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(s) }
+            if e.finish() { std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(s) }
         }
         _ => {}
     }
@@ -281,10 +376,91 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let s = std.ffi.Ptr.from_raw<hello.Greeter>(e.state).read()
             let me = godot.Label.from_id(e.object_id)
             hello.Greeter.greet(mut s, me, godot_runtime.arg_text(e, args, 0))
-            if e.is_alive() { std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(s) }
+            if e.finish() { std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(s) }
         }
-        1 => godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).read().times),
-        2 => std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(hello.Greeter { times: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).read() }),
+        1 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).read().times)
+            let _ = e.finish()
+        }
+        2 => {
+            std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).write(hello.Greeter { times: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<hello.Greeter>(e.state).read() })
+            let _ = e.finish()
+        }
         _ => {}
     }
+}
+@c_fn("tendon_ptrcall_plain")
+pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
+    provide { std.Unsafe } { provide { Guarded } {
+        let lane = std.ffi.load_unchecked<godot_runtime.Lane>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
+        let node: u64 = 0
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let at = slot.instance.value.to_u64()
+                let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
+                if head.serial == 0 && head.class == lane.class { node = at }
+            }
+        }
+        let m = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata)
+        if node != 0 {
+            let state = node.wrapping_add(std.mem.size_of<godot_runtime.Header>())
+            if m.id == 1 {
+                std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<hello.Greeter>(state).times)
+                return
+            }
+            if m.id == 2 {
+                std.ffi.store_unchecked<hello.Greeter>(state, hello.Greeter { times: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<hello.Greeter>(state) })
+                return
+            }
+        }
+        let ordinary = m.ordinary
+        if ordinary != 0 { Guarded.ordinary(ordinary, userdata, handle, args, ret) }
+    } }
+}
+
+@c_fn("tendon_call_plain")
+pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64) {
+    provide { std.Unsafe } { provide { Guarded } {
+        let lane = std.ffi.load_unchecked<godot_runtime.Lane>(userdata)
+        let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
+        let node: u64 = 0
+        let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+            let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
+            if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
+                let at = slot.instance.value.to_u64()
+                let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
+                if head.serial == 0 && head.class == lane.class { node = at }
+            }
+        }
+        let m = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata)
+        let convert = m.convert
+        if node != 0 && convert != 0 {
+            let state = node.wrapping_add(std.mem.size_of<godot_runtime.Header>())
+            if count == 0 {
+                if m.id == 1 {
+                    std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<hello.Greeter>(state).times)
+                    Guarded.convert(convert, ret, m.cell)
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+            }
+            let kind_of = m.kind_of
+            if count == 1 && kind_of != 0 {
+                let given = std.ffi.load_unchecked<u64>(args)
+                let kind = Guarded.kind_of(kind_of, given)
+                if m.id == 2 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                    Guarded.convert(convert, m.cell, given)
+                    std.ffi.store_unchecked<hello.Greeter>(state, hello.Greeter { times: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<hello.Greeter>(state) })
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+            }
+        }
+        let ordinary = m.ordinary_call
+        if ordinary != 0 { Guarded.ordinary_call(ordinary, userdata, handle, args, count, ret, error) }
+    } }
 }

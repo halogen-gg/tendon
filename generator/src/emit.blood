@@ -13,7 +13,7 @@ const CONSTANTS: [str; 1] = ["Object.NOTIFICATION_POSTINITIALIZE"]
 
 /// Three functions take a pointer and a length, which Blood passes as one slice. `print_error` is
 /// called by code that must not trap, straight from its address.
-const ADDRESSED: [str; 4] = ["print_error", "string_new_with_utf8_chars_and_len2", "string_to_utf8_chars", "string_name_new_with_utf8_chars_and_len"]
+const ADDRESSED: [str; 5] = ["print_error", "string_new_with_utf8_chars_and_len2", "string_to_utf8_chars", "string_name_new_with_utf8_chars_and_len", "variant_get_type"]
 const TEXT_CALLS: str = "    @indirect fn call_text_in(fp: u64, out: u64, text: [u8]) -> i64;\n    @indirect fn call_text_out(fp: u64, from: u64, mut out: [u8]) -> i64;\n    @indirect fn call_name_in(fp: u64, out: u64, text: [u8]);\n"
 
 pub struct Skipped {

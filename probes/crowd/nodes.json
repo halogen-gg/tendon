@@ -1,6 +1,18 @@
 {
   "classes": [
     {
+      "name": "TendonProbe",
+      "parent": "Node",
+      "state": "crowd.Probe",
+      "callbacks": ["ready"],
+      "properties": [{ "name": "value", "type": "int" }],
+      "methods": [
+        { "name": "answer", "returns": "int" },
+        { "name": "add", "arguments": [{ "name": "amount", "type": "int" }], "returns": "int" },
+        { "name": "ready_count", "returns": "int" }
+      ]
+    },
+    {
       "name": "TendonMover",
       "parent": "Node2D",
       "state": "crowd.Mover",

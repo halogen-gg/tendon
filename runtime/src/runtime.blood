@@ -23,6 +23,8 @@ pub struct Live {
     main_thread: u64
     slots: u64
     capacity: u32
+    /// Memory the extension keeps for itself, or 0. Freed with the runtime.
+    user: u64
 }
 
 @repr(C)
@@ -38,8 +40,6 @@ priv struct State {
     rejected: u32
     int_to_variant: u64
     variant_to_int: u64
-    /// Memory the extension keeps for itself, or 0. Freed with the runtime.
-    user: u64
     door: u64
     /// Holds an integer for the length of one engine call that cannot call back into us.
     cell: i64
@@ -137,8 +137,8 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
 
     let rt = Runtime { base }
     rt.save(State {
-        live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0 },
-        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, door: 0, cell: 0,
+        live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0, user: 0 },
+        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, door: 0, cell: 0,
     })
     let (major, minor) = rt.version()
     if major != godot.raw.ENGINE_MAJOR || minor != godot.raw.ENGINE_MINOR {
@@ -191,12 +191,12 @@ pub fn Runtime.library(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().libr
 pub fn Runtime.live(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().live }
 pub fn Runtime.rejected(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().rejected }
 
-pub fn Runtime.user(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().user }
+pub fn Runtime.user(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().live_check.user }
 
 /// Hands over a block from `alloc`.
 pub fn Runtime.set_user(rt: Runtime, address: u64) needs { std.Unsafe } {
     let s = rt.load()
-    rt.save(State { user: address, ..s })
+    rt.save(State { live_check: Live { user: address, ..s.live_check }, ..s })
 }
 
 pub fn Runtime.alloc(rt: Runtime, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
@@ -226,7 +226,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     }
     if s.door != 0 { std.ffi.MutPtr.from_raw<u64>(s.door).write(0) }
     rt.release(s.live_check.slots)
-    rt.release(s.user)
+    rt.release(s.live_check.user)
     rt.release(rt.base)
 }
 
@@ -312,6 +312,9 @@ pub fn Runtime.instance(rt: Runtime, handle: u64) -> Option<Instance> needs { st
     let .Some(index) = rt.find(handle) else { return .None }
     .Some(rt.slot(index).read().instance)
 }
+
+/// Whether the handle still stands for an object.
+pub fn Runtime.holds(rt: Runtime, handle: u64) -> bool needs { std.Unsafe } { rt.find(handle).is_some() }
 
 pub fn Runtime.set_value(rt: Runtime, handle: u64, value: i64) -> bool needs { std.Unsafe } {
     let .Some(index) = rt.find(handle) else { return false }

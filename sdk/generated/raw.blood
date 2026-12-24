@@ -675,6 +675,7 @@ pub fn proc_name(index: u64) -> std.ffi.CStr {
 
 /// Where `Table.address` finds the functions that are also called by address.
 pub const AT_PRINT_ERROR: u64 = 4
+pub const AT_VARIANT_GET_TYPE: u64 = 34
 pub const AT_STRING_NEW_WITH_UTF8_CHARS_AND_LEN2: u64 = 66
 pub const AT_STRING_TO_UTF8_CHARS: u64 = 71
 pub const AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN: u64 = 85
