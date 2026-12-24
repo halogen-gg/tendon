@@ -1,0 +1,41 @@
+{
+  "classes": [
+    {
+      "name": "TendonSubject",
+      "parent": "Node2D",
+      "state": "nodes.Subject",
+      "callbacks": ["enter_tree", "ready", "process", "physics_process", "exit_tree"],
+      "properties": [
+        { "name": "health", "type": "int", "range": "0,10,1" },
+        { "name": "speed", "type": "float", "range": "0,500,0.5" },
+        { "name": "active", "type": "bool" },
+        { "name": "offset", "type": "Vector2" },
+        { "name": "tint", "type": "Color" }
+      ],
+      "methods": [
+        { "name": "report", "returns": "String" },
+        { "name": "calls", "returns": "String" },
+        { "name": "mix", "arguments": [{ "name": "a", "type": "int" }, { "name": "b", "type": "float" }, { "name": "c", "type": "bool" }], "returns": "float" },
+        { "name": "echo", "arguments": [{ "name": "text", "type": "String" }], "returns": "String" },
+        { "name": "shift", "arguments": [{ "name": "by", "type": "Vector2" }], "returns": "Vector2" },
+        { "name": "describe", "arguments": [{ "name": "node", "type": "Node" }], "returns": "String" },
+        { "name": "count_references", "arguments": [{ "name": "thing", "type": "RefCounted" }], "returns": "int" },
+        { "name": "hurt", "arguments": [{ "name": "amount", "type": "int" }] },
+        { "name": "change_then_trap" },
+        { "name": "use_freed_node" },
+        { "name": "hold_then_trap" },
+        { "name": "call_myself" },
+        { "name": "free_myself" },
+        { "name": "listen", "arguments": [{ "name": "to", "type": "Node" }] },
+        { "name": "stop_listening", "arguments": [{ "name": "to", "type": "Node" }] },
+        { "name": "on_hurt", "arguments": [{ "name": "left", "type": "int" }] },
+        { "name": "heard", "returns": "int" }
+      ],
+      "signals": [
+        { "name": "was_hurt", "arguments": [{ "name": "left", "type": "int" }] },
+        { "name": "died" }
+      ]
+    },
+    { "name": "TendonPlain", "parent": "Node", "state": "nodes.Plain", "properties": [{ "name": "size", "type": "int" }] }
+  ]
+}

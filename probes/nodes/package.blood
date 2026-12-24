@@ -1,0 +1,11 @@
+/// Two node classes that try out everything the typed bindings can do.
+Package {
+    name: "nodes"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

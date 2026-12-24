@@ -37,7 +37,7 @@ LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures")
-MIN_TESTS = 15
+MIN_TESTS = 19
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -47,6 +47,8 @@ GUARD_FRAME = 0x80
 # What Blood compiles with. Any C we compare against gets the same.
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("blood", "c", "unchecked", "gdscript")
+# Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"),)
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -268,6 +270,10 @@ class Gate:
         require(len(made["first"]) == 5 and made["first"] == made["second"], "two runs differ")
         for name, data in made["first"].items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
+        for name, namespace, folder in NODE_LISTS:
+            self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--namespace", namespace, "--output", self.work / "entry.blood")
+            require((self.work / folder / "src" / "entry.blood").read_bytes().replace(b"\r\n", b"\n") == (self.work / "entry.blood").read_bytes(),
+                    f"the callbacks of {name} are stale or were edited")
         code, _, _ = self.run("generate", tool, "generate", "--api", self.api / "extension_api.json",
                               "--interface", self.api / "gdextension_interface.json", "--engine", "4.7-stable",
                               "--output", self.work / "wrong", "--layout", self.work / "wrong")
@@ -276,7 +282,7 @@ class Gate:
         dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
         manifest = json.loads(made["first"]["sdk/generated/manifest.json"])
         wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
-        calls = re.findall(rb'    Godot\.call(?:_static)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
+        calls = re.findall(rb'Godot\.call(?:_static|_many)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped) == wanted, "some methods are neither bound nor listed as unsupported")
@@ -318,8 +324,8 @@ class Gate:
         link = [] if WINDOWS else ["-ldl", "-pthread"]
         self.cc("harness", "-Wno-cast-function-type", self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
         out, _ = self.ok("harness", exe, lib)
-        self.checks(out.replace("harness: ", "done: "), 32)
-        return "32 checks without Godot"
+        self.checks(out.replace("harness: ", "done: "), 34)
+        return "34 checks without Godot"
 
     def editor(self):
         # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits
@@ -371,6 +377,24 @@ class Gate:
             list(pool.map(play, SWARM))
         return f"{len(SWARM)} versions agree to the last bit"
 
+    def nodes(self):
+        """The typed bindings and node classes, used from both sides, then misused."""
+        project = self.work / "probes" / "nodes" / "project"
+        lib = self.blood_library("nodes", project / "bin", header=False)
+        for name in ("create", "free", "call_virtual", "call", "ptrcall"):
+            require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
+            require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
+        text = self.play("nodes", "--editor", "--quit-after", "60", project=project)
+        require("ERROR" not in text, "the editor reported an error")
+        text = self.play("nodes", "--quit-after", "2000", project=project)
+        self.checks(text, 45)
+        require("leaked" not in text, "objects were leaked")
+        require("ERROR" not in text.split("mistakes start")[0], "Godot reported an error")
+        for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "Cannot convert argument 1 from String to int",
+                        "can only be used on the main thread"):
+            require(message in text, f"not reported: {message}")
+        return "45 checks from GDScript and Blood"
+
     def inventory(self):
         report = inventory.scan(REPO)
         self.facts["source_lines"] = report["lines"]
@@ -405,7 +429,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups.append([("swarm", "swarm")])
+            groups += [[("swarm", "swarm")], [("nodes", "nodes")]]
         return first, groups
 
     def run_steps(self, phase):

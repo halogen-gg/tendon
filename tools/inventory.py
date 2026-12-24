@@ -20,7 +20,7 @@ ALLOWED = {
     "PowerShell": ("tools/",),
     "C": ("probes/", "fixtures/"),
     # Drives the native classes from Godot's side, or is the GDScript half of a benchmark.
-    "GDScript": ("probes/node/project/", "probes/swarm/project/"),
+    "GDScript": ("probes/node/project/", "probes/nodes/project/", "probes/swarm/project/"),
 }
 
 

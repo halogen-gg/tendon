@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1")
+
+[node name="Subject" type="TendonSubject" parent="."]
+health = 7
+offset = Vector2(5, 6)
+
+[node name="Untouched" type="TendonSubject" parent="."]

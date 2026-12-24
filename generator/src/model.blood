@@ -56,6 +56,13 @@ pub struct Api {
     utility_functions: Vec<Utility>
     builtin_classes: Vec<Builtin>
     classes: Vec<Class>
+    singletons: Vec<Singleton>
+}
+
+@derive(std.Json)
+pub struct Singleton {
+    name: str
+    @std.Json(rename: "type") ty: str
 }
 
 @derive(std.Json)
@@ -117,6 +124,13 @@ pub struct EnumDef {
 pub struct Builtin {
     name: str
     enums: Option<Vec<EnumDef>>
+    constructors: Vec<Constructor>
+}
+
+@derive(std.Json)
+pub struct Constructor {
+    index: i64
+    arguments: Option<Vec<Argument>>
 }
 
 @derive(std.Json)
@@ -148,4 +162,5 @@ pub struct Argument {
     @std.Json(rename: "type") ty: str
     /// How wide a number is, or `required` for an object that is never null.
     meta: Option<str>
+    default_value: Option<str>
 }

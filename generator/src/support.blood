@@ -1,0 +1,451 @@
+/// The fixed part of `api.blood`: how a typed call reaches the engine. `emit_typed` fills in the
+/// marked places, because the operations for plain values depend on Godot's list of them.
+namespace tendon
+
+pub const SUPPORT: str = """
+
+    /// What typed calls need, in memory the runtime owns for as long as the extension is loaded.
+    @repr(C)
+    @derive(Copy)
+    pub struct Context {
+        table: raw.Table
+        /// `METHOD_COUNT` method binds, 0 until the first call.
+        binds: u64
+        /// Call frames are cut from here and given back in reverse.
+        top: u64
+        end: u64
+        /// Engine calls in progress. At 0, the callback that is running came straight from Godot.
+        calls: u64
+        /// Reference-counted objects the running callback still holds, by id.
+        held: u64
+        held_count: u64
+        held_capacity: u64
+        free_string: u64
+        free_string_name: u64
+        free_node_path: u64
+        free_callable: u64
+    }
+
+    /// A value whose type is only known at run time.
+    pub enum Variant {
+        Nil,
+        Bool { value: bool },
+        Int { value: i64 },
+        Float { value: f64 },
+        Text { value: str },
+        Object { value: Object },
+        /// Something these bindings can't read yet, with its `raw.VARIANT_TYPE_*`.
+        Other { kind: i32 },
+        // VARIANTS
+    }
+
+    /// A method to call later. Build one with `Object.callable`.
+    pub struct Callable {
+        /// The instance id, or 0 for no callable.
+        object: u64
+        method: str
+    }
+
+    /// The engine, on the main thread. The runtime provides it to every callback. Game code asks for
+    /// it with `needs { godot.Godot }` and calls the methods below.
+    pub service Godot {
+        priv fn alive(id: u64) -> bool;
+        priv fn open(bytes: u64) -> u64;
+        priv fn close(frame: u64);
+        priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
+        priv fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64);
+        priv fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant;
+        priv fn construct(class: std.ffi.CStr) -> u64;
+        priv fn singleton(class: std.ffi.CStr) -> u64;
+        priv fn destroy(id: u64);
+        priv fn keep(id: u64);
+        priv fn release(id: u64);
+        priv fn put_bool(frame: u64, slot: u64, at: u64, value: bool);
+        priv fn get_bool(at: u64) -> bool;
+        priv fn put_i64(frame: u64, slot: u64, at: u64, value: i64);
+        priv fn get_i64(at: u64) -> i64;
+        priv fn put_f64(frame: u64, slot: u64, at: u64, value: f64);
+        priv fn get_f64(at: u64) -> f64;
+        priv fn put_object(frame: u64, slot: u64, at: u64, id: u64);
+        priv fn get_object(at: u64) -> u64;
+        priv fn put_string(frame: u64, slot: u64, at: u64, value: str);
+        priv fn get_string(at: u64) -> str;
+        priv fn end_string(at: u64);
+        priv fn put_string_name(frame: u64, slot: u64, at: u64, value: str);
+        priv fn get_string_name(at: u64) -> str;
+        priv fn end_string_name(at: u64);
+        priv fn put_node_path(frame: u64, slot: u64, at: u64, value: str);
+        priv fn get_node_path(at: u64) -> str;
+        priv fn end_node_path(at: u64);
+        priv fn put_variant(frame: u64, slot: u64, at: u64, value: Variant);
+        priv fn get_variant(at: u64) -> Variant;
+        priv fn end_variant(at: u64);
+        priv fn put_callable(frame: u64, slot: u64, at: u64, value: Callable);
+        priv fn end_callable(at: u64);
+        // PUTS
+    }
+
+    priv fn any_of(kinds: [i32], kind: i32) -> bool {
+        for k in kinds { if k == kind { return true } }
+        false
+    }
+
+    priv fn word(address: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(address) }
+    priv fn context(base: u64) -> Context needs { std.Unsafe } { std.ffi.Ptr.from_raw<Context>(base).read() }
+
+    /// Makes argument `slot` point at its value.
+    priv fn point(frame: u64, slot: u64, at: u64) needs { std.Unsafe } { word(frame).write_at(slot, frame + at) }
+
+    /// Fills the `Context` at `base`. `binds` is `METHOD_COUNT` zeroed words, `stack` memory for frames.
+    pub fn Context.start(base: u64, table: raw.Table, binds: u64, stack: u64, bytes: u64) needs { std.Unsafe, raw.Calls } {
+        std.ffi.MutPtr.from_raw<Context>(base).write(Context {
+            table, binds, top: stack, end: stack + bytes, calls: 0, held: 0, held_count: 0, held_capacity: 0,
+            free_string: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_STRING),
+            free_string_name: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_STRING_NAME),
+            free_node_path: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_NODE_PATH),
+            free_callable: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_CALLABLE),
+        })
+    }
+
+    /// Call at the start of a callback, with the address frames start at. A callback that trapped
+    /// never gave its frame back. Only one that Godot called directly can know that nothing is in use.
+    pub fn Context.enter(base: u64, stack: u64) needs { std.Unsafe } {
+        if context(base).calls == 0 { word(base).write_at(2, stack) }
+    }
+
+    /// Call at the end of a callback. Lets go of the reference-counted objects it was given.
+    pub fn Context.leave(base: u64) needs { std.Unsafe, raw.Calls } {
+        if context(base).calls == 0 && context(base).held_count != 0 { Context.drain(base) }
+    }
+
+    @inline(never)
+    priv fn Context.drain(base: u64) needs { std.Unsafe, raw.Calls } {
+        // Freeing an object can run callbacks that hold more, so take one at a time.
+        while context(base).held_count > 0 {
+            let c = context(base)
+            word(base).write_at(6, c.held_count - 1)
+            release(base, word(c.held).read_at(c.held_count - 1))
+        }
+    }
+
+    /// Frees what `Context` allocated. The memory given to `start` stays the caller's.
+    pub fn Context.stop(base: u64) needs { std.Unsafe, raw.Calls } {
+        Context.drain(base)
+        let c = context(base)
+        if c.held != 0 { c.table.mem_free2(c.held, 0) }
+    }
+
+    /// Reports a mistake in game code to Godot's error log, then ends the callback.
+    @inline(never)
+    priv fn refuse(t: raw.Table, why: std.ffi.CStr, name: std.ffi.CStr) needs { std.Unsafe, raw.Calls } {
+        t.print_error(why.as_ptr(), name.as_ptr(), c"api.blood".as_ptr(), 0, 0)
+        assert false
+    }
+
+    /// Looks a method up by name, once. The hash makes sure its signature is the one bound here.
+    @inline(never)
+    priv fn find(base: u64, method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let names = c.top
+        if names + 16 > c.end { refuse(c.table, c"Too many nested engine calls", name) }
+        c.table.string_name_new_with_latin1_chars(names, class.as_ptr(), 0)
+        c.table.string_name_new_with_latin1_chars(names + 8, name.as_ptr(), 0)
+        let bind = c.table.classdb_get_method_bind(names, names + 8, hash)
+        raw.Calls.call_ptr_destructor(c.free_string_name, names)
+        raw.Calls.call_ptr_destructor(c.free_string_name, names + 8)
+        if bind == 0 { refuse(c.table, c"This engine lacks a method the bindings need", name) }
+        word(c.binds).write_at(method, bind)
+        bind
+    }
+
+    priv fn bind(base: u64, method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let known = word(context(base).binds).read_at(method)
+        if known != 0 { known } else { find(base, method, class, name, hash) }
+    }
+
+    priv fn live(base: u64, id: u64, name: std.ffi.CStr) -> u64 needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let object = t.object_get_instance_from_id(id)
+        if object == 0 { refuse(t, c"Method called on a freed object", name) }
+        object
+    }
+
+    priv fn send(base: u64, bind: u64, object: u64, frame: u64, out: u64) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        word(base).write_at(4, c.calls + 1)
+        c.table.object_method_bind_ptrcall(bind, object, frame, out)
+        word(base).write_at(4, c.calls)
+    }
+
+    /// Godot marks the ids of reference-counted objects with the top bit.
+    priv fn is_counted(id: u64) -> bool { id >> 63 == 1 }
+
+    priv fn count(base: u64, object: u64, up: bool) -> bool needs { std.Unsafe, raw.Calls } {
+        let out = context(base).top
+        word(out).write(0)
+        let b = if up { bind(base, METHOD_REFERENCE, c"RefCounted", c"reference", raw.HASH_REFCOUNTED_REFERENCE.to_i64()) } else { bind(base, METHOD_UNREFERENCE, c"RefCounted", c"unreference", raw.HASH_REFCOUNTED_UNREFERENCE.to_i64()) }
+        // The engine can call back in here, so `out` must not look free.
+        word(base).write_at(2, out + 8)
+        send(base, b, object, 0, out)
+        word(base).write_at(2, out)
+        std.ffi.Ptr.from_raw<u8>(out).read() != 0
+    }
+
+    priv fn release(base: u64, id: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let object = t.object_get_instance_from_id(id)
+        if object != 0 && count(base, object, false) { destroy(base, object) }
+    }
+
+    priv fn destroy(base: u64, object: u64) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        word(base).write_at(4, c.calls + 1)
+        c.table.object_destroy(object)
+        word(base).write_at(4, c.calls)
+    }
+
+    /// The id for an object from the engine, or 0. A reference-counted one stays alive at least until
+    /// the outermost callback returns. `owned` says the engine already counted a reference for us.
+    priv fn adopt(base: u64, object: u64, owned: bool) -> u64 needs { std.Unsafe, raw.Calls } {
+        if object == 0 { return 0 }
+        let id = context(base).table.object_get_instance_id(object)
+        if !is_counted(id) { return id }
+        if !owned { let _ = count(base, object, true) }
+        let c = context(base)
+        if c.held_count == c.held_capacity {
+            let capacity = if c.held_capacity == 0 { 32 } else { c.held_capacity * 2 }
+            let bytes = std.ffi.CSize.from_u64(capacity * 8)
+            let held = if c.held == 0 { c.table.mem_alloc2(bytes, 0) } else { c.table.mem_realloc2(c.held, bytes, 0) }
+            if held == 0 { refuse(c.table, c"Out of memory", c"adopt") }
+            word(base).write_at(5, held)
+            word(base).write_at(7, capacity)
+        }
+        word(context(base).held).write_at(c.held_count, id)
+        word(base).write_at(6, c.held_count + 1)
+        id
+    }
+
+    /// Tells a new object it is complete. The engine leaves this to whoever constructs the object.
+    pub fn Context.announce(base: u64, object: u64) needs { std.Unsafe, raw.Calls } {
+        // Two addresses, `what`, `reversed`.
+        let args = Context.reserve(base, 32)
+        word(args).write(args + 16)
+        word(args).write_at(1, args + 24)
+        std.ffi.MutPtr.from_raw<i64>(args + 16).write(raw.OBJECT_NOTIFICATION_POSTINITIALIZE)
+        word(args).write_at(3, 0)
+        send(base, bind(base, METHOD_NOTIFICATION, c"Object", c"notification", raw.HASH_OBJECT_NOTIFICATION.to_i64()), object, args, 0)
+        Context.give_back(base, args)
+    }
+
+    /// Cuts `bytes` from the stack of frames.
+    pub fn Context.reserve(base: u64, bytes: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        if c.top + bytes > c.end { refuse(c.table, c"Too many nested engine calls", c"reserve") }
+        word(base).write_at(2, c.top + bytes)
+        c.top
+    }
+    pub fn Context.give_back(base: u64, frame: u64) needs { std.Unsafe } { word(base).write_at(2, frame) }
+
+    /// The id of an object the engine passed to a callback, or 0.
+    pub fn Context.hold(base: u64, object: u64) -> u64 needs { std.Unsafe, raw.Calls } { adopt(base, object, false) }
+
+    pub fn write_text(t: raw.Table, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
+        let _ = raw.Calls.call_text_in(t.address(raw.AT_STRING_NEW_WITH_UTF8_CHARS_AND_LEN2), at, text)
+    }
+
+    /// The text of the `String` at `at`.
+    pub fn read_text(t: raw.Table, at: u64) -> str needs { std.Unsafe, raw.Calls } {
+        let to_utf8 = t.address(raw.AT_STRING_TO_UTF8_CHARS)
+        let bytes: Vec<u8> = Vec.filled(64, 0u8)
+        let size = raw.Calls.call_text_out(to_utf8, at, mut bytes).to_u64()
+        if size > bytes.len() {
+            bytes = Vec.filled(size, 0u8)
+            let _ = raw.Calls.call_text_out(to_utf8, at, mut bytes)
+        }
+        bytes.truncate(size)
+        std.text.from_utf8_lossy(bytes)
+    }
+
+    /// Reads a `StringName` or `NodePath` by way of a `String`.
+    priv fn read_as_text(base: u64, at: u64, constructor: i32) -> str needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let s = c.top
+        if s + 16 > c.end { refuse(c.table, c"Too many nested engine calls", c"read_as_text") }
+        word(s).write(at)
+        raw.Calls.call_ptr_constructor(c.table.variant_get_ptr_constructor(raw.VARIANT_TYPE_STRING, constructor), s + 8, s)
+        let text = read_text(c.table, s + 8)
+        raw.Calls.call_ptr_destructor(c.free_string, s + 8)
+        text
+    }
+
+    priv fn write_name(t: raw.Table, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
+        raw.Calls.call_name_in(t.address(raw.AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN), at, text)
+    }
+
+    /// Writes `value` over the memory at `at`, which must not hold a Variant that owns anything.
+    pub fn write_variant(base: u64, at: u64, value: Variant) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let s = c.top
+        if s + 64 > c.end { refuse(c.table, c"Too many nested engine calls", c"write_variant") }
+        let kind = match value {
+            .Nil | .Other { .. } => { c.table.variant_new_nil(at); return }
+            .Bool { value } => { word(s).write(if value { 1 } else { 0 }); raw.VARIANT_TYPE_BOOL }
+            .Int { value } => { std.ffi.MutPtr.from_raw<i64>(s).write(value); raw.VARIANT_TYPE_INT }
+            .Float { value } => { std.ffi.MutPtr.from_raw<f64>(s).write(value); raw.VARIANT_TYPE_FLOAT }
+            .Text { value } => { write_text(c.table, s, value); raw.VARIANT_TYPE_STRING }
+            .Object { value } => { word(s).write(live(base, value.id, c"write_variant")); raw.VARIANT_TYPE_OBJECT }
+            // WRITE
+        }
+        raw.Calls.call_variant_from_type_constructor_func(c.table.get_variant_from_type_constructor(kind), at, s)
+        if kind == raw.VARIANT_TYPE_STRING { raw.Calls.call_ptr_destructor(c.free_string, s) }
+    }
+
+    pub fn read_variant(base: u64, at: u64) -> Variant needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let kind = c.table.variant_get_type(at)
+        let text = kind == raw.VARIANT_TYPE_STRING || kind == raw.VARIANT_TYPE_STRING_NAME || kind == raw.VARIANT_TYPE_NODE_PATH
+        if kind == raw.VARIANT_TYPE_NIL { return Variant.Nil }
+        if !text && !readable(kind) { return Variant.Other { kind } }
+        let s = c.top
+        if s + 64 > c.end { refuse(c.table, c"Too many nested engine calls", c"read_variant") }
+        // Any kind of text converts to a String.
+        let to = c.table.get_variant_to_type_constructor(if text { raw.VARIANT_TYPE_STRING } else { kind })
+        raw.Calls.call_type_from_variant_constructor_func(to, s, at)
+        if text {
+            let value = read_text(c.table, s)
+            raw.Calls.call_ptr_destructor(c.free_string, s)
+            return Variant.Text { value }
+        }
+        if kind == raw.VARIANT_TYPE_BOOL { return Variant.Bool { value: std.ffi.Ptr.from_raw<u8>(s).read() != 0 } }
+        if kind == raw.VARIANT_TYPE_INT { return Variant.Int { value: std.ffi.Ptr.from_raw<i64>(s).read() } }
+        if kind == raw.VARIANT_TYPE_FLOAT { return Variant.Float { value: std.ffi.Ptr.from_raw<f64>(s).read() } }
+        // READ
+        let id = adopt(base, word(s).read(), false)
+        if id == 0 { Variant.Nil } else { Variant.Object { value: Object { id } } }
+    }
+
+    /// `base` is the address of a `Context`.
+    pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
+        fn alive(id: u64) -> bool { id != 0 && context(base).table.object_get_instance_from_id(id) != 0 }
+        fn open(bytes: u64) -> u64 { Context.reserve(base, bytes) }
+        fn close(frame: u64) { Context.give_back(base, frame) }
+        fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64) {
+            let object = live(base, id, name)
+            if out != 0 { word(out).write(0) }
+            send(base, bind(base, method, class, name, hash), object, frame, out)
+        }
+        fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64) {
+            if out != 0 { word(out).write(0) }
+            send(base, bind(base, method, class, name, hash), 0, frame, out)
+        }
+        fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant {
+            let object = live(base, id, name)
+            let b = bind(base, method, class, name, hash)
+            let size = raw.SIZE_VARIANT
+            let count = first.len() + more.len()
+            // Addresses, the arguments, the result, and room for the error.
+            let frame = context(base).top
+            let values = frame + count * 8
+            let out = values + count * size
+            let error = out + size
+            if error + 16 > context(base).end { refuse(context(base).table, c"Too many nested engine calls", name) }
+            word(base).write_at(2, error + 16)
+            for i in 0..count {
+                word(frame).write_at(i, values + i * size)
+                write_variant(base, values + i * size, if i < first.len() { first[i] } else { more[i - first.len()] })
+            }
+            let c = context(base)
+            word(base).write_at(4, c.calls + 1)
+            c.table.object_method_bind_call(b, object, frame, count.to_i64(), out, std.ffi.MutPtr.from_raw<raw.CallError>(error))
+            word(base).write_at(4, c.calls)
+            let failed = std.ffi.Ptr.from_raw<raw.CallError>(error).read().error != raw.CALL_OK
+            let result = if failed { Variant.Nil } else { read_variant(base, out) }
+            for i in 0..count + 1 { c.table.variant_destroy(values + i * size) }
+            if failed { refuse(c.table, c"The engine refused this call", name) }
+            word(base).write_at(2, frame)
+            result
+        }
+        fn construct(class: std.ffi.CStr) -> u64 {
+            let c = context(base)
+            let name = c.top
+            if name + 8 > c.end { refuse(c.table, c"Too many nested engine calls", class) }
+            word(base).write_at(2, name + 8)
+            c.table.string_name_new_with_latin1_chars(name, class.as_ptr(), 0)
+            word(base).write_at(4, c.calls + 1)
+            let object = c.table.classdb_construct_object3(name)
+            word(base).write_at(4, c.calls)
+            raw.Calls.call_ptr_destructor(c.free_string_name, name)
+            word(base).write_at(2, name)
+            if object == 0 { refuse(c.table, c"The engine could not create this object", class) }
+            Context.announce(base, object)
+            word(base).write_at(2, name)
+            // A reference-counted object comes with one reference, which is ours.
+            adopt(base, object, true)
+        }
+        fn singleton(class: std.ffi.CStr) -> u64 {
+            let c = context(base)
+            let name = c.top
+            if name + 8 > c.end { refuse(c.table, c"Too many nested engine calls", class) }
+            c.table.string_name_new_with_latin1_chars(name, class.as_ptr(), 0)
+            let object = c.table.global_get_singleton(name)
+            raw.Calls.call_ptr_destructor(c.free_string_name, name)
+            if object == 0 { refuse(c.table, c"This singleton doesn't exist here", class) }
+            c.table.object_get_instance_id(object)
+        }
+        fn destroy(id: u64) {
+            if is_counted(id) { refuse(context(base).table, c"A reference-counted object can't be destroyed, only released", c"destroy") }
+            destroy(base, live(base, id, c"destroy"))
+        }
+        fn keep(id: u64) { let _ = count(base, live(base, id, c"keep"), true) }
+        fn release(id: u64) { let _ = live(base, id, c"release"); release(base, id) }
+        fn put_bool(frame: u64, slot: u64, at: u64, value: bool) { point(frame, slot, at); word(frame + at).write(if value { 1 } else { 0 }) }
+        fn get_bool(at: u64) -> bool { std.ffi.Ptr.from_raw<u8>(at).read() != 0 }
+        fn put_i64(frame: u64, slot: u64, at: u64, value: i64) { point(frame, slot, at); std.ffi.MutPtr.from_raw<i64>(frame + at).write(value) }
+        fn get_i64(at: u64) -> i64 { std.ffi.Ptr.from_raw<i64>(at).read() }
+        fn put_f64(frame: u64, slot: u64, at: u64, value: f64) { point(frame, slot, at); std.ffi.MutPtr.from_raw<f64>(frame + at).write(value) }
+        fn get_f64(at: u64) -> f64 { std.ffi.Ptr.from_raw<f64>(at).read() }
+        fn put_object(frame: u64, slot: u64, at: u64, id: u64) {
+            point(frame, slot, at)
+            word(frame + at).write(if id == 0 { 0 } else { live(base, id, c"put_object") })
+        }
+        /// The id of the object the engine returned, or 0.
+        fn get_object(at: u64) -> u64 { adopt(base, word(at).read(), true) }
+        fn put_string(frame: u64, slot: u64, at: u64, value: str) { point(frame, slot, at); write_text(context(base).table, frame + at, value) }
+        fn get_string(at: u64) -> str { read_text(context(base).table, at) }
+        fn end_string(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_string, at) }
+        fn put_string_name(frame: u64, slot: u64, at: u64, value: str) { point(frame, slot, at); write_name(context(base).table, frame + at, value) }
+        fn get_string_name(at: u64) -> str { read_as_text(base, at, STRING_FROM_STRINGNAME) }
+        fn end_string_name(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_string_name, at) }
+        fn put_node_path(frame: u64, slot: u64, at: u64, value: str) {
+            let c = context(base)
+            let s = c.top
+            if s + 16 > c.end { refuse(c.table, c"Too many nested engine calls", c"put_node_path") }
+            write_text(c.table, s + 8, value)
+            word(s).write(s + 8)
+            raw.Calls.call_ptr_constructor(c.table.variant_get_ptr_constructor(raw.VARIANT_TYPE_NODE_PATH, NODEPATH_FROM_STRING), frame + at, s)
+            raw.Calls.call_ptr_destructor(c.free_string, s + 8)
+            point(frame, slot, at)
+        }
+        fn get_node_path(at: u64) -> str { read_as_text(base, at, STRING_FROM_NODEPATH) }
+        fn end_node_path(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_node_path, at) }
+        fn put_variant(frame: u64, slot: u64, at: u64, value: Variant) { point(frame, slot, at); write_variant(base, frame + at, value) }
+        fn get_variant(at: u64) -> Variant { read_variant(base, at) }
+        fn end_variant(at: u64) { context(base).table.variant_destroy(at) }
+        fn put_callable(frame: u64, slot: u64, at: u64, value: Callable) {
+            let c = context(base)
+            let s = c.top
+            if s + 32 > c.end { refuse(c.table, c"Too many nested engine calls", c"put_callable") }
+            // Two argument addresses, the object and the method's name.
+            word(s).write(s + 16)
+            word(s).write_at(1, s + 24)
+            word(s).write_at(2, if value.object == 0 { 0 } else { live(base, value.object, c"put_callable") })
+            write_name(c.table, s + 24, value.method)
+            let which = if value.object == 0 { 0 } else { CALLABLE_FROM_OBJECT_STRINGNAME }
+            raw.Calls.call_ptr_constructor(c.table.variant_get_ptr_constructor(raw.VARIANT_TYPE_CALLABLE, which), frame + at, s)
+            raw.Calls.call_ptr_destructor(c.free_string_name, s + 24)
+            point(frame, slot, at)
+        }
+        fn end_callable(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_callable, at) }
+        // LAYER
+    }
+    """

@@ -34,6 +34,7 @@ static uint32_t minor = 8;
 static GDExtensionClassCreationInfo6 class_info;
 static struct { char name[32]; GDExtensionClassMethodInfo info; } methods[16];
 static int method_count, registered;
+static char last_error[256];
 static GDExtensionClassInstancePtr last_instance;
 
 static void check(bool ok, const char *what) {
@@ -71,6 +72,7 @@ static void get_version(GDExtensionGodotVersion2 *v) { memset(v, 0, sizeof *v); 
 static void print_error(const char *d, const char *f, const char *file, int32_t line, GDExtensionBool n) {
     (void)f, (void)file, (void)line, (void)n;
     errors += d != NULL;
+    snprintf(last_error, sizeof last_error, "%s", d);
 }
 
 /* A StringName here is an index into `interned`, so equal names are equal words, as in Godot. */
@@ -176,9 +178,11 @@ int main(int argc, char **argv) {
     check(!entry(get_proc, &token, &init) && blocks == 0, "engine without an allocator refused");
     missing = "classdb_register_extension_class6";
     check(!entry(get_proc, &token, &init) && blocks == 0, "engine with a missing function refused");
+    check(strstr(last_error, "no classdb_register_extension_class6.") && strstr(last_error, "needs Godot 4.8"), "the error names the function");
     missing = "";
     minor = 7;
     check(!entry(get_proc, &token, &init) && blocks == 0 && names == 0, "engine of another version refused");
+    check(strstr(last_error, "this is Godot 4.7") && strstr(last_error, "built for 4.8"), "the error names both versions");
     minor = 8;
     check(errors == 3 && init.initialize == NULL, "each refusal is reported, nothing is filled in");
 

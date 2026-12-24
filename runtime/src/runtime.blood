@@ -69,6 +69,16 @@ priv fn report(get_proc: u64, message: std.ffi.CStr) needs { std.Unsafe, godot.r
     }
 }
 
+/// The same with text made on the spot. `scratch` has room for it, as C text.
+priv fn explain(get_proc: u64, scratch: u64, message: str) needs { std.Unsafe, godot.raw.Calls } {
+    let print_error = godot.raw.Calls.get_proc_address(get_proc, c"print_error".as_ptr())
+    if print_error == 0 { return }
+    let to = std.ffi.MutPtr.from_raw<u8>(scratch)
+    for i in 0..message.len() { to.write_at(i, message.byte(i)) }
+    to.write_at(message.len(), 0)
+    godot.raw.Calls.print_error(print_error, scratch, c"tendon_entry".as_ptr(), c"runtime.blood".as_ptr(), 0, 0)
+}
+
 pub extern service Loader {
     @target(os: "windows") fn module_handle(flags: u32, address: u64, out: u64) -> i32 = "GetModuleHandleExW";
     @target(os: "linux") fn dladdr(address: u64, info: u64) -> i32 = "dladdr";
@@ -111,7 +121,8 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     for i in 0..godot.raw.PROC_COUNT {
         let address = godot.raw.Calls.get_proc_address(get_proc, godot.raw.proc_name(i).as_ptr())
         if address == 0 {
-            report(get_proc, c"Tendon: this engine lacks a function the bindings need")
+            let name = try { godot.raw.proc_name(i).to_str()? } catch { std.Malformed { .. } => "function number $i" }
+            explain(get_proc, base, "Tendon: this engine has no $name. This extension needs Godot ${godot.raw.ENGINE_MAJOR}.${godot.raw.ENGINE_MINOR}")
             godot.raw.Calls.mem_free2(release, base, 0)
             return .None
         }
@@ -125,8 +136,13 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
         live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0 },
         table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, cell: 0,
     })
-    if !rt.version_matches() {
-        report(get_proc, c"Tendon: these bindings are for Godot 4.8")
+    let (major, minor) = rt.version()
+    if major != godot.raw.ENGINE_MAJOR || minor != godot.raw.ENGINE_MINOR {
+        let text = rt.alloc(256)
+        if text != 0 {
+            explain(get_proc, text, "Tendon: this is Godot $major.$minor, but the extension was built for ${godot.raw.ENGINE_MAJOR}.${godot.raw.ENGINE_MINOR}. Use that version, or generate the bindings again and rebuild")
+            rt.release(text)
+        }
         rt.stop()
         return .None
     }
@@ -174,14 +190,14 @@ pub fn Runtime.release(rt: Runtime, address: u64) needs { std.Unsafe, godot.raw.
     if address != 0 { rt.table().mem_free2(address, 0) }
 }
 
-priv fn Runtime.version_matches(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {
+priv fn Runtime.version(rt: Runtime) -> (u32, u32) needs { std.Unsafe, godot.raw.Calls } {
     let p = rt.alloc(std.mem.size_of<godot.raw.GodotVersion2>())
-    if p == 0 { return false }
+    if p == 0 { return (0, 0) }
     let out = std.ffi.MutPtr.from_raw<godot.raw.GodotVersion2>(p)
     rt.table().get_godot_version2(out)
     let v = out.read()
     rt.release(p)
-    v.major == godot.raw.ENGINE_MAJOR && v.minor == godot.raw.ENGINE_MINOR
+    (v.major, v.minor)
 }
 
 /// Frees everything. The runtime and every handle are dead afterwards.

@@ -1,0 +1,148 @@
+namespace nodes
+
+@derive(Copy)
+pub struct Subject {
+    health: i64 = 5
+    speed: f64 = 120.5
+    active: bool = true
+    offset: godot.Vector2 = godot.Vector2 { x: 1.0, y: 2.0 }
+    tint: godot.Color = godot.Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 }
+    entered: i64 = 0
+    readied: i64 = 0
+    processed: i64 = 0
+    stepped: i64 = 0
+    exited: i64 = 0
+    heard: i64 = 0
+}
+
+pub fn Subject.new() -> Subject { Subject { } }
+
+pub fn Subject.enter_tree(mut s: Subject, me: godot.Node2D) { s.entered += 1 }
+pub fn Subject.ready(mut s: Subject, me: godot.Node2D) { s.readied += 1 }
+pub fn Subject.process(mut s: Subject, me: godot.Node2D, delta: f64) { if delta >= 0.0 { s.processed += 1 } }
+pub fn Subject.physics_process(mut s: Subject, me: godot.Node2D, delta: f64) { if delta > 0.0 { s.stepped += 1 } }
+pub fn Subject.exit_tree(mut s: Subject, me: godot.Node2D) { s.exited += 1 }
+
+pub fn Subject.calls(mut s: Subject, me: godot.Node2D) -> str {
+    "${s.entered} ${s.readied} ${s.processed > 0} ${s.stepped > 0} ${s.exited}"
+}
+
+pub fn Subject.mix(mut s: Subject, me: godot.Node2D, a: i64, b: f64, c: bool) -> f64 { a.to_f64() * b + if c { 1.0 } else { 0.0 } }
+pub fn Subject.echo(mut s: Subject, me: godot.Node2D, text: str) -> str { "$text!" }
+pub fn Subject.shift(mut s: Subject, me: godot.Node2D, by: godot.Vector2) -> godot.Vector2 {
+    s.offset = godot.Vector2 { x: s.offset.x + by.x, y: s.offset.y + by.y }
+    s.offset
+}
+pub fn Subject.describe(mut s: Subject, me: godot.Node2D, node: Option<godot.Node>) -> str needs { godot.Godot } {
+    let .Some(n) = node else { return "nothing" }
+    n.get_name()
+}
+pub fn Subject.count_references(mut s: Subject, me: godot.Node2D, thing: Option<godot.RefCounted>) -> i64 needs { godot.Godot } {
+    let .Some(t) = thing else { return 0 }
+    t.get_reference_count().to_i64()
+}
+
+pub fn Subject.hurt(mut s: Subject, me: godot.Node2D, amount: i64) needs { godot.Godot } {
+    s.health = s.health - amount
+    let _ = me.as_object().emit_signal("was_hurt", [godot.Variant.Int { value: s.health }])
+    if s.health <= 0 { let _ = me.as_object().emit_signal("died") }
+}
+
+// Mistakes on purpose
+
+pub fn Subject.change_then_trap(mut s: Subject, me: godot.Node2D) {
+    s.health = 999
+    let xs: Vec<i64> = [1]
+    s.speed = xs[s.health.to_u64()].to_f64()
+}
+pub fn Subject.use_freed_node(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    let n = godot.Node.new()
+    n.as_object().destroy()
+    n.set_name("gone")
+}
+pub fn Subject.hold_then_trap(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    let r = godot.RefCounted.new()
+    assert r.get_reference_count() == 5
+}
+pub fn Subject.call_myself(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    s.health = 4
+    let _ = me.as_object().call("hurt", [godot.Variant.Int { value: 1 }])
+}
+pub fn Subject.free_myself(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    me.as_object().destroy()
+    s.health = 1
+}
+
+// One Blood node listening to another
+
+pub fn Subject.listen(mut s: Subject, me: godot.Node2D, to: Option<godot.Node>) needs { godot.Godot } {
+    if to is .Some(n) { let _ = n.as_object().connect("was_hurt", me.as_object().callable("on_hurt")) }
+}
+pub fn Subject.stop_listening(mut s: Subject, me: godot.Node2D, to: Option<godot.Node>) needs { godot.Godot } {
+    if to is .Some(n) { n.as_object().disconnect("was_hurt", me.as_object().callable("on_hurt")) }
+}
+pub fn Subject.on_hurt(mut s: Subject, me: godot.Node2D, left: i64) { s.heard += 1 }
+pub fn Subject.heard(mut s: Subject, me: godot.Node2D) -> i64 { s.heard }
+
+priv fn note(mut out: str, ok: bool, what: str) { out.push("${if ok { "PASS" } else { "FAIL" }} $what\n") }
+
+/// Uses the typed bindings from Blood and says how each part went, one line each.
+pub fn Subject.report(mut s: Subject, me: godot.Node2D) -> str needs { godot.Godot } {
+    let out = ""
+    let node = me.as_node()
+    let object = me.as_object()
+
+    me.set_position(godot.Vector2 { x: 3.5, y: -4.0 })
+    let p = me.get_position()
+    me.set_rotation(0.25)
+    me.as_canvas_item().set_z_index(-7)
+    me.as_canvas_item().set_visible(false)
+    note(mut out, p.x == 3.5 && p.y == -4.0 && me.get_rotation() == 0.25, "plain values")
+    note(mut out, me.as_canvas_item().get_z_index() == -7 && !me.as_canvas_item().is_visible(), "numbers and bools")
+
+    let long = "Zoë 🎮 and a text that is quite a bit longer than the first guess of sixty-four bytes"
+    let label = godot.Label.new()
+    label.set_text(long)
+    note(mut out, label.get_text() == long, "String")
+    label.as_node().set_name("Sign")
+    note(mut out, label.as_node().get_name() == "Sign", "StringName")
+    node.add_child(label.as_node())
+    note(mut out, label.as_node().get_path().ends_with("/Sign"), "NodePath result")
+    note(mut out, node.get_node("Sign") is .Some(_) && node.get_node_or_null("Nobody") is .None, "NodePath argument, objects and null")
+
+    node.set_process_mode(godot.NodeProcessMode.PROCESS_MODE_ALWAYS)
+    note(mut out, node.get_process_mode().value == godot.NodeProcessMode.PROCESS_MODE_ALWAYS.value, "enum")
+    label.as_control().set_h_size_flags(godot.ControlSizeFlags.SIZE_FILL.with(godot.ControlSizeFlags.SIZE_EXPAND))
+    note(mut out, label.as_control().get_h_size_flags().value == 3, "flags")
+
+    note(mut out, godot.Label.cast(label.as_object()) is .Some(_) && godot.Sprite2D.cast(object) is .None, "casts")
+    label.as_object().destroy()
+    note(mut out, !label.as_node().is_alive() && node.is_alive(), "destroyed objects are known to be gone")
+
+    let thing = godot.RefCounted.new()
+    note(mut out, thing.get_reference_count() == 1, "a new RefCounted has one reference")
+    object.set_meta("thing", godot.Variant.Object { value: thing.as_object() })
+    note(mut out, thing.get_reference_count() == 2, "Godot counts its own reference")
+    thing.keep()
+    thing.release()
+    note(mut out, thing.get_reference_count() == 2, "keep and release balance")
+    object.remove_meta("thing")
+    note(mut out, thing.get_reference_count() == 1, "removing it gives the reference back")
+
+    object.set_meta("a", godot.Variant.Vector2 { value: p })
+    object.set_meta("b", godot.Variant.Text { value: long.clone() })
+    object.set_meta("c", godot.Variant.Transform2D { value: me.as_canvas_item().get_transform() })
+    let same = match object.get_meta("a") { .Vector2 { value } => value.x == 3.5 && value.y == -4.0, _ => false }
+    let text = match object.get_meta("b") { .Text { value } => value == long, _ => false }
+    let wide = match object.get_meta("c") { .Transform2D { value } => value.origin.x == 3.5, _ => false }
+    note(mut out, same && text && wide, "Variant")
+    note(mut out, object.get_meta("missing", godot.Variant.Int { value: 8 }) is .Int { value: 8 }, "Variant default")
+    note(mut out, object.call("get_child_count") is .Int { value: 0 }, "a call by name")
+
+    note(mut out, godot.Engine.singleton().get_physics_ticks_per_second() == 60, "singleton")
+    out
+}
+
+@derive(Copy)
+pub struct Plain { size: i64 = 3 }
+pub fn Plain.new() -> Plain { Plain { } }

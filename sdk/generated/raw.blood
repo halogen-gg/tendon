@@ -13,10 +13,15 @@ pub const SIZE_STRINGNAME: u64 = 8
 pub const SIZE_VARIANT: u64 = 24
 pub const HASH_UTILITY_PRINT: i64 = 2648703342
 pub const HASH_NODE_PROCESS: u32 = 373806689
+pub const HASH_NODE_PHYSICS_PROCESS: u32 = 373806689
+pub const HASH_NODE_ENTER_TREE: u32 = 3218959716
+pub const HASH_NODE_EXIT_TREE: u32 = 3218959716
 pub const HASH_NODE_READY: u32 = 3218959716
 pub const HASH_NODE2D_SET_POSITION: u32 = 743155724
 pub const HASH_OBJECT_NOTIFICATION: u32 = 4023243586
 pub const OBJECT_NOTIFICATION_POSTINITIALIZE: i64 = 0
+pub const HASH_REFCOUNTED_REFERENCE: u32 = 2240911060
+pub const HASH_REFCOUNTED_UNREFERENCE: u32 = 2240911060
 
 // GDExtensionVariantType
 pub const VARIANT_TYPE_NIL: i32 = 0
@@ -321,6 +326,9 @@ pub struct MainLoopCallbacks {
 /// Calls through engine function pointers. `fp` must be a live pointer of the named type.
 pub extern service Calls {
     @indirect fn get_proc_address(fp: u64, p_function_name: u64) -> u64;
+    @indirect fn call_text_in(fp: u64, out: u64, text: [u8]) -> i64;
+    @indirect fn call_text_out(fp: u64, from: u64, mut out: [u8]) -> i64;
+    @indirect fn call_name_in(fp: u64, out: u64, text: [u8]);
     @indirect fn get_godot_version2(fp: u64, r_godot_version: std.ffi.MutPtr<GodotVersion2>);
     @indirect fn mem_alloc2(fp: u64, p_bytes: std.ffi.CSize, p_pad_align: u8) -> u64;
     @indirect fn mem_realloc2(fp: u64, p_ptr: u64, p_bytes: std.ffi.CSize, p_pad_align: u8) -> u64;
@@ -666,6 +674,12 @@ pub fn proc_name(index: u64) -> std.ffi.CStr {
         _ => c"",
     }
 }
+
+/// Where `Table.address` finds the functions that are also called by address.
+pub const AT_PRINT_ERROR: u64 = 4
+pub const AT_STRING_NEW_WITH_UTF8_CHARS_AND_LEN2: u64 = 66
+pub const AT_STRING_TO_UTF8_CHARS: u64 = 71
+pub const AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN: u64 = 85
 
 /// `PROC_COUNT` engine function addresses in memory the runtime owns.
 @derive(Copy)

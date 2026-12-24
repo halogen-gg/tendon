@@ -8,6 +8,8 @@ pub struct Ir {
     classes: Vec<ClassIr>
     methods: Vec<MethodIr>
     unsupported: Vec<Skipped>
+    /// Which constructor turns one text type into another, such as `STRING_FROM_STRINGNAME`.
+    constructors: Vec<EnumValue>
 }
 
 /// A builtin type that is plain numbers, such as `Vector2`.
@@ -34,6 +36,9 @@ pub struct ClassIr {
     name: str
     /// Nearest first.
     ancestors: Vec<str>
+    counted: bool
+    instantiable: bool
+    singleton: bool
     constants: Vec<EnumValue>
 }
 
@@ -44,6 +49,7 @@ pub struct MethodIr {
     name: str
     hash: u64
     is_static: bool
+    is_vararg: bool
     params: Vec<Param>
     ret: Option<Ty>
 }
@@ -51,16 +57,20 @@ pub struct MethodIr {
 pub struct Param {
     name: str
     ty: Ty
+    /// Godot's default as a Blood expression.
+    default: Option<str>
 }
 
 /// How a value travels in a typed call. Godot widens every number to 64 bits there.
 @derive(Copy, Eq)
-pub enum Kind { Bool, Int, Float, Enum, Value, Object }
+pub enum Kind { Bool, Int, Float, Enum, Value, Object, Text, Variant, Callable }
 
 pub struct Ty {
     kind: Kind
     /// The Blood type. For `Object` it is the class.
     blood: str
+    /// For `Text`, the type Godot wants: `string`, `string_name` or `node_path`.
+    text: str
     nullable: bool
 }
 
@@ -88,6 +98,7 @@ priv struct Known {
     /// Every class, and whether it is reference-counted.
     counted: Map<str, bool>
     parents: Map<str, str>
+    fields: Map<str, Vec<Field>>
 }
 
 const BUILD: str = "float_64"
@@ -151,7 +162,7 @@ priv fn reason(ty: str) -> str {
     "type $ty"
 }
 
-priv fn plain(kind: Kind, blood: str) -> Ty { Ty { kind, blood: blood.clone(), nullable: false } }
+priv fn plain(kind: Kind, blood: str) -> Ty { Ty { kind, blood: blood.clone(), text: "", nullable: false } }
 
 priv fn integer(meta: str) -> str fails { Unbound } {
     match meta {
@@ -174,18 +185,78 @@ priv fn settle(a: Argument, known: Known) -> Ty fails { Unbound } {
     }
     if known.values.contains(a.ty) { return plain(.Value, a.ty) }
     if known.counted.lookup(a.ty) is .Some(counted) {
-        if counted { fail Unbound { why: "reference-counted object" } }
-        return Ty { kind: .Object, blood: a.ty.clone(), nullable: meta != "required" }
+        return Ty { nullable: meta != "required", ..plain(.Object, a.ty) }
     }
+    let text = match a.ty { "String" => "string", "StringName" => "string_name", "NodePath" => "node_path", _ => "" }
+    if text != "" { return Ty { text: text.clone(), ..plain(.Text, "str") } }
+    if a.ty == "Variant" { return plain(.Variant, "Variant") }
     fail Unbound { why: reason(a.ty) }
 }
 
+/// `1` as a Blood float.
+priv fn float(text: str) -> Option<str> {
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if !((c >= 48 && c <= 57) || c == 45 || c == 46) { return .None }
+    }
+    .Some(if text.contains(".") { text.clone() } else { "$text.0" })
+}
+
+/// `Rect2(0, 0, 1, 1)` lists the numbers of every nested field in order.
+priv fn record(ty: str, known: Known, numbers: Vec<str>, mut next: u64) -> Option<str> {
+    let out = "$ty { "
+    let .Some(fields) = known.fields.lookup(ty) else { return .None }
+    for f in fields {
+        out.push("${f.name}: ")
+        if f.ty == "f32" || f.ty == "i32" || f.ty == "u64" {
+            if next >= numbers.len() { return .None }
+            let number = numbers[next].trim()
+            next += 1
+            if f.ty == "f32" {
+                let .Some(x) = float(number) else { return .None }
+                out.push(x)
+            } else {
+                out.push(number)
+            }
+        } else {
+            let .Some(inner) = record(f.ty, known, numbers, mut next) else { return .None }
+            out.push(inner)
+        }
+        out.push(", ")
+    }
+    .Some("${out[0..out.len() - 2]} }")
+}
+
+/// Godot's default for an argument, or nothing if Blood has no way to write it here.
+priv fn default_for(ty: Ty, text: str, known: Known) -> Option<str> {
+    match ty.kind {
+        .Bool => .Some(text.clone()),
+        .Int => if ty.blood.starts_with("u") && text.starts_with("-") { .None } else { .Some(text.clone()) },
+        .Float => float(text),
+        .Enum => .Some("${ty.blood} { value: $text }"),
+        .Object => if text == "null" && ty.nullable { .Some(".None") } else { .None },
+        .Variant => if text == "null" { .Some("Variant.Nil") } else { .None },
+        .Callable => .Some("Callable { object: 0, method: \"\" }"),
+        .Text => {
+            let bare = text.replace("&\"", "\"").replace("NodePath(", "").replace(")", "")
+            if bare.contains("\\") || bare.contains("$") || !bare.starts_with("\"") { .None } else { .Some(bare) }
+        }
+        .Value => {
+            let open = "${ty.blood}("
+            if !text.starts_with(open) { return .None }
+            let inside = text[open.len()..text.len() - 1].clone()
+            let next: u64 = 0
+            record(ty.blood, known, if inside == "" { ["0"] } else { std.text.split(inside, ",") }, mut next)
+        }
+    }
+}
+
 /// Names the generated code uses inside every method.
-const LOCALS: [str; 3] = ["this", "frame", "out"]
+const LOCALS: [str; 4] = ["this", "frame", "out", "more"]
 
 priv fn method(class: str, m: Method, known: Known, mut names: Names) -> MethodIr fails { Unbound } {
     if m.is_virtual { fail Unbound { why: "virtual" } }
-    if m.is_vararg { fail Unbound { why: "variable arguments" } }
+    if class == "RefCounted" && any(["init_ref", "reference", "unreference"], m.name) { fail Unbound { why: "done by keep and release" } }
     let .Some(hash) = m.hash else { fail Unbound { why: "no hash" } }
     let params: Vec<Param> = []
     let inner = Names.new()
@@ -193,18 +264,61 @@ priv fn method(class: str, m: Method, known: Known, mut names: Names) -> MethodI
     if m.arguments is .Some(list) {
         for i in 0..list.len() {
             let name = match list[i].name { .Some(n) => n.clone(), .None => "arg$i" }
-            params.push(Param { name: inner.claim(name), ty: settle(list[i], known)? })
+            let ty = if list[i].ty == "Callable" { plain(.Callable, "Callable") } else { settle(list[i], known)? }
+            let default: Option<str> = match list[i].default_value { .Some(text) => default_for(ty, text, known), .None => .None }
+            // A default only helps if everything after it has one too.
+            if default.is_none() { for earlier in mut params { earlier.default = .None } }
+            params.push(Param { name: inner.claim(name), ty, default })
         }
     }
     let ret: Option<Ty> = match m.return_value { .Some(r) => .Some(settle(r, known)?), .None => .None }
+    // Such a call goes through Variants, and so does its result.
+    if m.is_vararg && ret.is_some() { ret = .Some(plain(.Variant, "Variant")) }
     MethodIr {
         class: class.clone(), source: m.name.clone(), name: names.claim(m.name), hash,
-        is_static: m.is_static, params, ret,
+        is_static: m.is_static, is_vararg: m.is_vararg, params, ret,
     }
 }
 
-/// `Node2D` becomes `node2d`, for `as_node2d`.
-pub fn cast_name(class: str) -> str { "as_${lower(class)}" }
+priv fn is_upper(c: u8) -> bool { c >= 65 && c <= 90 }
+priv fn is_lower(c: u8) -> bool { c >= 97 && c <= 122 }
+priv fn is_digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+/// `Node2D` becomes `as_node_2d` and `HTTPClient` `as_http_client`, split where Godot splits names.
+pub fn cast_name(class: str) -> str {
+    let out = "as_"
+    for i in 0..class.len() {
+        let c = class.byte(i)
+        if i > 0 {
+            let before = class.byte(i - 1)
+            let starts_word = i + 1 < class.len() && is_lower(class.byte(i + 1))
+            if (is_upper(c) && (is_lower(before) || starts_word)) || (is_digit(c) && !is_digit(before)) { out.push("_") }
+        }
+        out.push(class[i..i + 1])
+    }
+    lower(out)
+}
+
+priv fn text_constructors(api: Api) -> Vec<EnumValue> fails { GenError } {
+    let out: Vec<EnumValue> = []
+    let wanted = ["String", "StringName", "NodePath", "Object, StringName"]
+    for b in api.builtin_classes {
+        if !any(["String", "StringName", "NodePath", "Callable"], b.name) { continue }
+        for c in b.constructors {
+            let from = ""
+            if c.arguments is .Some(list) { for a in list { from.push(if from == "" { a.ty.clone() } else { ", ${a.ty}" }) } }
+            if from == b.name || !any(wanted, from) { continue }
+            out.push(EnumValue { name: std.text.ascii_upper_str("${b.name}_FROM_${from.replace(", ", "_")}"), value: c.index })
+        }
+    }
+    // One for each way the support code turns text around.
+    for name in ["STRING_FROM_STRINGNAME", "STRING_FROM_NODEPATH", "STRINGNAME_FROM_STRING", "NODEPATH_FROM_STRING", "CALLABLE_FROM_OBJECT_STRINGNAME"] {
+        let found = false
+        for c in out { if c.name == name { found = true } }
+        if !found { fail GenError.Unsupported { why: "extension_api.json lacks the constructor $name" } }
+    }
+    out
+}
 
 priv fn ancestors(class: str, known: Known) -> Vec<str> fails { GenError } {
     let out: Vec<str> = []
@@ -222,11 +336,12 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     let names = Names.new()
     // Types this library adds to the namespace itself.
     for own in RESERVED { let _ = names.claim(own) }
-    let known = Known { enums: Map.new(), values: Set.new(), counted: Map.new(), parents: Map.new() }
+    let known = Known { enums: Map.new(), values: Set.new(), counted: Map.new(), parents: Map.new(), fields: Map.new() }
     let values = plain_values(api)?
     for v in values {
         if names.claim(v.name) != v.name { fail GenError.Unsupported { why: "two types are called ${v.name}" } }
         known.values.insert(v.name.clone())
+        known.fields.insert(v.name.clone(), v.fields.clone())
     }
     for c in api.classes {
         if names.claim(c.name) != c.name { fail GenError.Unsupported { why: "two types are called ${c.name}" } }
@@ -244,10 +359,15 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     for c in api.classes {
         let above = ancestors(c.name, known)?
         let constants: Vec<EnumValue> = match c.constants { .Some(list) => list.clone(), .None => [] }
-        classes.push(ClassIr { name: c.name.clone(), ancestors: above.clone(), constants })
+        let singleton = false
+        for s in api.singletons { if s.ty == c.name && s.name == c.name { singleton = true } }
+        classes.push(ClassIr {
+            name: c.name.clone(), ancestors: above.clone(), counted: c.is_refcounted,
+            instantiable: c.is_instantiable, singleton, constants,
+        })
         let inside = Names.new()
         // Blood keeps `copy` and `clone` for itself.
-        for own in ["copy", "clone", "is_alive", "instance_id"] { let _ = inside.claim(own) }
+        for own in ["copy", "clone", "is_alive", "instance_id", "from_id", "cast", "new", "singleton", "destroy", "keep", "release", "callable"] { let _ = inside.claim(own) }
         // Each ancestor gets a cast, so its methods are one call away.
         for a in above { let _ = inside.claim(cast_name(a)) }
         if c.methods is .Some(list) {
@@ -258,5 +378,5 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
             }
         }
     }
-    Ir { values, enums, classes, methods, unsupported }
+    Ir { values, enums, classes, methods, unsupported, constructors: text_constructors(api)? }
 }

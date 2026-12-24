@@ -1,0 +1,484 @@
+/// `tendon nodes`: turns a list of node classes into the callbacks Godot calls.
+///
+/// The callbacks call the game's own functions with their exact types, so a missing function or a
+/// wrong argument is a compile error in the game, not a failure at run time.
+namespace tendon
+
+@derive(std.Json)
+pub struct NodeFile {
+    classes: Vec<NodeClass>
+}
+
+@derive(std.Json)
+pub struct NodeClass {
+    /// The name in Godot.
+    name: str
+    parent: str
+    /// The Blood struct that holds the state. It has to be `Copy` and have a `new()`.
+    state: str
+    callbacks: Option<Vec<str>>
+    properties: Option<Vec<NodeProperty>>
+    methods: Option<Vec<NodeMethod>>
+    signals: Option<Vec<NodeSignal>>
+}
+
+@derive(std.Json)
+pub struct NodeProperty {
+    /// Also the name of the field.
+    name: str
+    @std.Json(rename: "type") ty: str
+    /// For numbers: `min,max,step`, as in `@export_range`.
+    range: Option<str>
+}
+
+@derive(std.Json)
+pub struct NodeMethod {
+    name: str
+    arguments: Option<Vec<NodeArgument>>
+    returns: Option<str>
+}
+
+@derive(std.Json)
+pub struct NodeSignal {
+    name: str
+    arguments: Option<Vec<NodeArgument>>
+}
+
+@derive(std.Json)
+pub struct NodeArgument {
+    name: str
+    @std.Json(rename: "type") ty: str
+}
+
+const PLAIN: [str; 17] = [
+    "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i",
+    "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "RID",
+]
+const CALLBACK_NAMES: [str; 5] = ["enter_tree", "ready", "process", "physics_process", "exit_tree"]
+const MAX_ARGUMENTS: u64 = 8
+
+priv fn is_identifier(name: str) -> bool {
+    if name.len() == 0 { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+        if !letter && !(i > 0 && c >= 48 && c <= 57) { return false }
+    }
+    true
+}
+
+priv fn is_class(name: str) -> bool { is_identifier(name) && name.byte(0) >= 65 && name.byte(0) <= 90 }
+
+priv fn check_name(name: str, what: str) fails { GenError } {
+    if !is_identifier(name) { fail GenError.Unsupported { why: "$what \"$name\" is not a valid name" } }
+}
+
+/// The `VARIANT_TYPE_` name of a type as written in the file.
+priv fn variant_type(ty: str, what: str) -> str fails { GenError } {
+    match ty {
+        "bool" => "BOOL", "int" => "INT", "float" => "FLOAT", "String" => "STRING",
+        _ => {
+            if any(PLAIN, ty) { return upper(ty) }
+            if !is_class(ty) { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
+            "OBJECT"
+        }
+    }
+}
+
+priv fn read_argument(ty: str, i: u64) -> str {
+    match ty {
+        "bool" => "godot_runtime.arg_bool(args, $i)",
+        "int" => "godot_runtime.arg_plain<i64>(args, $i)",
+        "float" => "godot_runtime.arg_plain<f64>(args, $i)",
+        "String" => "godot_runtime.arg_text(e, args, $i)",
+        _ => if any(PLAIN, ty) { "godot_runtime.arg_plain<godot.$ty>(args, $i)" } else { "object_$ty(godot_runtime.arg_object(e, args, $i))" },
+    }
+}
+
+priv fn write_result(ty: str, value: str) -> str {
+    match ty {
+        "bool" => "godot_runtime.ret_bool(ret, $value)",
+        "int" => "godot_runtime.ret_plain<i64>(ret, $value)",
+        "float" => "godot_runtime.ret_plain<f64>(ret, $value)",
+        "String" => "godot_runtime.ret_text(e, ret, $value)",
+        _ => "godot_runtime.ret_plain<godot.$ty>(ret, $value)",
+    }
+}
+
+priv fn arguments_of(list: Option<Vec<NodeArgument>>, what: str, mut register: str, mut read: str, mut objects: Vec<str>) fails { GenError } {
+    let .Some(args) = list else { return }
+    if args.len() > MAX_ARGUMENTS { fail GenError.Unsupported { why: "$what has more than $MAX_ARGUMENTS arguments" } }
+    let names: Set<str> = Set.new()
+    for i in 0..args.len() {
+        let a = args[i]
+        check_name(a.name, "argument of $what")?
+        if !names.insert(a.name.clone()) { fail GenError.Unsupported { why: "$what has two arguments called ${a.name}" } }
+        let kind = variant_type(a.ty, "argument ${a.name} of $what")?
+        let class = if kind == "OBJECT" { a.ty.clone() } else { "" }
+        if kind == "OBJECT" && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+        register.push("    rt.add_argument(c\"${a.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
+        read.push(", ${read_argument(a.ty, i)}")
+    }
+}
+
+priv fn any_text(list: Vec<str>, want: str) -> bool {
+    for one in list { if one == want { return true } }
+    false
+}
+
+/// `body` runs with the state in `s` and the node in `me`, then stores the state.
+priv fn arm(label: str, c: NodeClass, body: str) -> str {
+    "        $label => {\n            let s = std.ffi.Ptr.from_raw<${c.state}>(e.state).read()\n            let me = godot.${c.parent}.from_id(e.object_id)\n$body            if e.is_alive() { std.ffi.MutPtr.from_raw<${c.state}>(e.state).write(s) }\n        }\n"
+}
+
+pub fn emit_nodes(file: NodeFile, namespace_: str) -> str fails { GenError } {
+    if file.classes.len() == 0 { fail GenError.Unsupported { why: "the file lists no classes" } }
+    let register = ""
+    let create = ""
+    let virtuals = ""
+    let methods = ""
+    let objects: Vec<str> = []
+    let class_names: Set<str> = Set.new()
+    let next: u64 = 0
+    for id in 0..file.classes.len() {
+        let c = file.classes[id]
+        if !is_class(c.name) || !is_class(c.parent) { fail GenError.Unsupported { why: "class \"${c.name}\" or its parent \"${c.parent}\" is not a valid class name" } }
+        if !class_names.insert(c.name.clone()) { fail GenError.Unsupported { why: "two classes are called ${c.name}" } }
+        for part in std.text.split(c.state, ".") { check_name(part, "state of ${c.name}")? }
+        // Every kind of member shares one set of names in Godot.
+        let members: Set<str> = Set.new()
+        let mask: u64 = 0
+        if c.callbacks is .Some(list) {
+            for name in list {
+                let which = CALLBACK_NAMES.len()
+                for i in 0..CALLBACK_NAMES.len() { if CALLBACK_NAMES[i] == name { which = i } }
+                if which == CALLBACK_NAMES.len() { fail GenError.Unsupported { why: "${c.name} has unknown callback \"$name\"" } }
+                let bit: u64 = 1 << which
+                if mask & bit != 0 { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
+                mask = mask | bit
+                let delta = if which == 2 || which == 3 { ", godot_runtime.arg_plain<f64>(args, 0)" } else { "" }
+                virtuals.push(arm("${id * CALLBACK_NAMES.len() + which}", c, "            ${c.state}.$name(mut s, me$delta)\n"))
+            }
+        }
+        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), $mask, functions)\n")
+        create.push("            $id => std.ffi.MutPtr.from_raw<${c.state}>(made.state).write(${c.state}.new()),\n")
+        if c.signals is .Some(list) {
+            for sig in list {
+                check_name(sig.name, "signal of ${c.name}")?
+                if !members.insert(sig.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${sig.name}" } }
+                let unused = ""
+                let no_objects: Vec<str> = []
+                arguments_of(sig.arguments, "signal ${c.name}.${sig.name}", mut register, mut unused, mut no_objects)?
+                register.push("    rt.add_signal($id, c\"${sig.name}\")\n")
+            }
+        }
+        if c.methods is .Some(list) {
+            for m in list {
+                let what = "method ${c.name}.${m.name}"
+                check_name(m.name, "method of ${c.name}")?
+                if !members.insert(m.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${m.name}" } }
+                let read = ""
+                arguments_of(m.arguments, what, mut register, mut read, mut objects)?
+                let call = "${c.state}.${ident(m.name)}(mut s, me$read)"
+                let kind = "NIL"
+                let body = "            $call\n"
+                if m.returns is .Some(ty) {
+                    kind = variant_type(ty, "result of $what")?
+                    if kind == "OBJECT" { fail GenError.Unsupported { why: "$what returns an object, which is not supported yet" } }
+                    body = "            ${write_result(ty, call)}\n"
+                }
+                register.push("    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", godot.raw.VARIANT_TYPE_$kind, functions)\n")
+                methods.push(arm("$next", c, body))
+                next += 1
+            }
+        }
+        if c.properties is .Some(list) {
+            for p in list {
+                let what = "property ${c.name}.${p.name}"
+                check_name(p.name, "property of ${c.name}")?
+                for name in [p.name.clone(), "get_${p.name}", "set_${p.name}"] {
+                    if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
+                }
+                let kind = variant_type(p.ty, what)?
+                if kind == "OBJECT" || kind == "STRING" { fail GenError.Unsupported { why: "$what has type ${p.ty}, which can't be kept in a node's state yet" } }
+                let hint = p.range ?? ""
+                if hint != "" && kind != "INT" && kind != "FLOAT" { fail GenError.Unsupported { why: "$what has a range but is not a number" } }
+                for i in 0..hint.len() {
+                    let b = hint.byte(i)
+                    if !((b >= 48 && b <= 57) || (b >= 44 && b <= 46)) { fail GenError.Unsupported { why: "$what has a bad range \"$hint\"" } }
+                }
+                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, functions)\n")
+                let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state)"
+                methods.push("        $next => ${write_result(p.ty, "$state.read().${ident(p.name)}")},\n")
+                register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"\")\n")
+                register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, functions)\n")
+                methods.push("        ${next + 1} => $state.write(${c.state} { ${ident(p.name)}: ${read_argument(p.ty, 0)}, ..$state.read() }),\n")
+                register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, ${if hint == "" { "0" } else { "1" }}, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
+                next += 2
+            }
+        }
+    }
+    let out = "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $namespace_\n"
+    out.push(ENTRY.replace("    // REGISTER\n", register).replace("COUNTS", "${file.classes.len()}, $next").replace("            // CREATE\n", create)
+        .replace("        // VIRTUALS\n", virtuals).replace("        // METHODS\n", methods))
+    for name in objects {
+        out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
+    }
+    out
+}
+
+const ENTRY: str = """
+
+    pub extern service Symbols {
+        @c_symbol("tendon_initialize") fn initialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
+        @c_symbol("tendon_deinitialize") fn deinitialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
+        @c_symbol("tendon_create") fn create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
+        @c_symbol("tendon_free") fn free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
+        @c_symbol("tendon_get_virtual") fn get_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u32) -> u64>;
+        @c_symbol("tendon_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
+        @c_symbol("tendon_call") fn call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
+        @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
+        @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+        @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
+        @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
+        @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
+        @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
+        @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
+    }
+
+    /// The guarded functions below, by address.
+    pub extern service Guarded {
+        @indirect fn register(fp: u64, userdata: u64);
+        @indirect fn create(fp: u64, class: u64, notify: u8) -> u64;
+        @indirect fn free(fp: u64, class: u64, handle: u64);
+        @indirect fn call_virtual(fp: u64, handle: u64, name: u64, userdata: u64, args: u64, ret: u64);
+        @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
+        @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
+    }
+
+    /// The symbol Godot loads. Returns 0, having changed nothing, if this engine doesn't fit.
+    @export("tendon_entry")
+    pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initialization>) -> u8 {
+        if out.is_null() { return 0 }
+        provide { std.Unsafe, Symbols, godot_runtime.Loader } { provide { godot.raw.Calls } {
+            let .Some(rt) = godot_runtime.Runtime.start(get_proc, library, Symbols.initialize_ptr().raw()) else { return 0 }
+            out.write(godot.raw.Initialization {
+                minimum_initialization_level: godot.raw.INITIALIZATION_SCENE,
+                userdata: rt.userdata(), initialize: Symbols.initialize_ptr(), deinitialize: Symbols.deinitialize_ptr(),
+            })
+            1
+        } }
+    }
+
+    @c_fn("tendon_initialize")
+    pub fn initialize(userdata: u64, level: i32) {
+        provide { std.Unsafe, Symbols } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
+            if level != godot.raw.INITIALIZATION_SCENE { return }
+            Guarded.register(Symbols.guarded_register_ptr().raw(), userdata)
+            if godot_runtime.Traps.trapped(godot_runtime.Traps.trapped_ptr().raw()) != 0 {
+                let t = godot_runtime.Runtime.from_userdata(userdata).table()
+                t.print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
+            }
+        } }
+    }
+
+    @c_fn("tendon_deinitialize")
+    pub fn deinitialize(userdata: u64, level: i32) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let rt = godot_runtime.Runtime.from_userdata(userdata)
+            if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
+            if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
+        } }
+    }
+
+    @c_fn("tendon_guarded_register")
+    pub fn guarded_register(userdata: u64) {
+        provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { register(godot_runtime.Runtime.from_userdata(userdata)) } }
+    }
+
+    priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
+        if !rt.begin_classes(COUNTS) { return }
+        let functions = godot_runtime.Callbacks {
+            create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
+            call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(),
+            trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
+            guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
+            guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
+            guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
+        }
+        // REGISTER
+    }
+
+    @c_fn("tendon_create")
+    pub fn create(class: u64, notify: u8) -> u64 {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+            let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(class)
+            let f = calls.first
+            let made: u64 = 0
+            if f != 0 { made = Guarded.create(f, class, notify) }
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
+                }
+            }
+            made
+        } }
+    }
+
+    @c_fn("tendon_guarded_create")
+    pub fn guarded_create(class: u64, notify: u8) -> u64 {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let .Some(made) = godot_runtime.begin_node(class) else { return 0 }
+            match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
+                // CREATE
+                _ => {}
+            }
+            godot_runtime.finish_node(class, made, notify != 0)
+            made.object
+        } }
+    }
+
+    @c_fn("tendon_free")
+    pub fn free(class: u64, handle: u64) {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+            let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(class)
+            let f = calls.second
+            if f != 0 { Guarded.free(f, class, handle) }
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
+                }
+            }
+        } }
+    }
+
+    @c_fn("tendon_guarded_free")
+    pub fn guarded_free(class: u64, handle: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.free_node(class, handle) } }
+    }
+
+    @c_fn("tendon_get_virtual")
+    pub fn get_virtual(class: u64, name: u64, hash: u32) -> u64 {
+        provide { std.Unsafe } { godot_runtime.find_virtual(class, name, hash) }
+    }
+
+    @c_fn("tendon_call_virtual")
+    pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+            let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+            let f = calls.first
+            if f != 0 { Guarded.call_virtual(f, handle, name, userdata, args, ret) }
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
+                }
+            }
+        } }
+    }
+
+    @c_fn("tendon_guarded_call_virtual")
+    pub fn guarded_call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let v = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata).read()
+            if godot_runtime.enter(v.runtime, v.class, handle) is .Some(e) {
+                provide { godot.Godot.At(e.context) } { run_callback(e, v.class * 5 + v.which, args) }
+                e.leave()
+            }
+        } }
+    }
+
+    @c_fn("tendon_ptrcall")
+    pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+            let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+            let f = calls.first
+            if f != 0 { Guarded.ptrcall(f, userdata, handle, args, ret) }
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
+                }
+            }
+        } }
+    }
+
+    @c_fn("tendon_guarded_ptrcall")
+    pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
+            if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
+                provide { godot.Godot.At(e.context) } { run_method(e, m.id, args, ret) }
+                e.leave()
+            }
+        } }
+    }
+
+    @c_fn("tendon_call")
+    pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64) {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+            let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(userdata)
+            let f = calls.second
+            if f != 0 { Guarded.call(f, userdata, handle, args, count, ret, error) }
+            let trapped = calls.trapped
+            if trapped != 0 {
+                if godot_runtime.Traps.trapped(trapped) != 0 {
+                    let message = calls.message
+                    let print_error = calls.print_error
+                    if message != 0 {
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                    }
+                }
+            }
+        } }
+    }
+
+    @c_fn("tendon_guarded_call")
+    pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
+            let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
+            // Set first and cleared last, so a trap in between reaches the script as a failed call.
+            status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
+            if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
+                if godot_runtime.unpack(e, m, args, count, status) is .Some(u) {
+                    provide { godot.Godot.At(e.context) } { run_method(e, m.id, u.args, u.ret) }
+                    godot_runtime.pack(e, m, u, ret, status)
+                }
+                e.leave()
+            }
+        } }
+    }
+
+    priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+        match which {
+            // VIRTUALS
+            _ => {}
+        }
+    }
+
+    priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+        match which {
+            // METHODS
+            _ => {}
+        }
+    }
+    """
