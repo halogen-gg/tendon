@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[node name="Tools" type="Node2D"]
+
+[node name="Marker" type="TendonMarker" parent="."]
+radius = 20.0
+
+[node name="Asleep" type="TendonAsleep" parent="."]
+radius = 30.0

@@ -276,7 +276,7 @@ pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64, callbacks:
     true
 }
 
-pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, size: u64, functions: Callbacks)
+pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, size: u64, tool: bool, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let at = class_at(extension(rt), id)
@@ -291,8 +291,9 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     if block == 0 { return }
     let info = std.ffi.MutPtr.from_raw<godot.raw.ClassCreationInfo6>(block)
     info.write(godot.raw.ClassCreationInfo6 {
-        // A runtime class only runs in the game. The editor shows a placeholder with its properties.
-        is_virtual: 0, is_abstract: 0, is_exposed: 1, is_runtime: 1, icon_path: 0,
+        // A runtime class only runs in the game. The editor shows a placeholder with its properties. A tool runs
+        // in both, as `@tool` does in GDScript.
+        is_virtual: 0, is_abstract: 0, is_exposed: 1, is_runtime: if tool { 0 } else { 1 }, icon_path: 0,
         set_func: std.ffi.CFn.null(), get_func: std.ffi.CFn.null(),
         get_property_list_func: std.ffi.CFn.null(), free_property_list_func: std.ffi.CFn.null(),
         property_can_revert_func: std.ffi.CFn.null(), property_get_revert_func: std.ffi.CFn.null(),

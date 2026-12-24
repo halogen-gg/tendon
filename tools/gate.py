@@ -519,6 +519,17 @@ class Gate:
         # Godot hangs here if it is given more tasks than it runs at once.
         for text in (self.play("nodes", "res://jobs.tscn", "--", "--leave", project=project, timeout=30), self.scene_of("nodes", app, "jobs", "--", "--leave")):
             require("left with jobs running" in text and "ERROR" not in text and "leaked" not in text, "quitting while jobs run went wrong")
+        # The same scene in the editor and in the game. Only a tool runs in both.
+        for where, args in (("editor", ("--editor", "res://tool.tscn", "--quit-after", "300")), ("game", ("res://tool.tscn", "--quit-after", "100"))):
+            notes = project / "tool-notes.txt"
+            notes.unlink(missing_ok=True)
+            text = self.play("nodes", *args, project=project)
+            # TendonBroken can't be made, as above.
+            errors = [line for line in text.splitlines() if "ERROR" in line and "nodes.Broken.new" not in line and "p_image.is_null()" not in line]
+            require(not errors and "leaked" not in text and "never freed" not in text, f"tool.tscn in the {where} reported {errors[:1] or 'something left behind'}")
+            wanted = {"marker ready, radius 20", "marker process", "marker draw", "marker area 1200", *(["asleep ready, radius 30"] if where == "game" else [])}
+            found = notes.read_text(encoding="utf-8").splitlines() if notes.is_file() else []
+            require(sorted(found) == sorted(f"{where}: {w}" for w in wanted), f"in the {where} the tool scene did {found}")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}

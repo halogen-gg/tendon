@@ -8,6 +8,7 @@
 - 27 more overridable methods, 64 in all: pathfinding costs, style boxes, text editing, text effects, generated
   meshes, resources, physical bones, viewport input, and the box around a 3D object
 - Jobs: functions in Blood that run on another thread and hand their result to the node
+- Classes with `"tool": true` also run in the editor
 - Fixed: the error of a method that failed was empty if a script had called it by name
 - Fixed: a method that was given an object a script had already freed, alone or in an array or dictionary, could
   read memory that belonged to something else. That could leak or crash

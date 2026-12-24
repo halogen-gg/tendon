@@ -16,6 +16,8 @@ pub struct NodeClass {
     parent: str
     /// The Blood struct that holds the state. It has to be `Copy` and have a `new()`.
     state: str
+    /// Whether it also runs in the editor.
+    tool: Option<bool>
     callbacks: Option<Vec<str>>
     properties: Option<Vec<NodeProperty>>
     methods: Option<Vec<NodeMethod>>
@@ -355,7 +357,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         let members: Set<str> = Set.new()
         let above = known.above(c.parent)
         if above.is_empty() { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which Godot ${known.engine} doesn't have" } }
-        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), functions)\n")
+        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), ${c.tool ?? false}, functions)\n")
         if c.callbacks is .Some(list) {
             let listed: Set<str> = Set.new()
             for name in list {

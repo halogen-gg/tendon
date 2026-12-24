@@ -82,7 +82,7 @@ pub fn guarded_register(userdata: u64) {
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(26, 107, 64) { return }
+    if !rt.begin_classes(28, 113, 70) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -92,7 +92,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
-    rt.add_class(0, c"TendonSubject", c"Node2D", std.mem.size_of<nodes.Subject>(), functions)
+    rt.add_class(0, c"TendonSubject", c"Node2D", std.mem.size_of<nodes.Subject>(), false, functions)
     rt.add_callback(0, 0, c"_enter_tree", c"TendonSubject._enter_tree", 3218959716, functions)
     rt.add_callback(1, 0, c"_ready", c"TendonSubject._ready", 3218959716, functions)
     rt.add_callback(2, 0, c"_process", c"TendonSubject._process", 373806689, functions)
@@ -200,17 +200,17 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_COLOR, c"")
     rt.add_method(51, 0, c"set_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"tint", godot.raw.VARIANT_TYPE_COLOR, c"", 0, c"", c"set_tint", c"get_tint")
-    rt.add_class(1, c"TendonPlain", c"Node", std.mem.size_of<nodes.Plain>(), functions)
+    rt.add_class(1, c"TendonPlain", c"Node", std.mem.size_of<nodes.Plain>(), false, functions)
     rt.add_method(52, 1, c"get_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(53, 1, c"set_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(1, c"size", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_size", c"get_size")
-    rt.add_class(2, c"TendonKeys", c"Node", std.mem.size_of<nodes.Keys>(), functions)
+    rt.add_class(2, c"TendonKeys", c"Node", std.mem.size_of<nodes.Keys>(), false, functions)
     rt.add_callback(5, 2, c"_input", c"TendonKeys._input", 3754044979, functions)
     rt.add_callback(6, 2, c"_shortcut_input", c"TendonKeys._shortcut_input", 3754044979, functions)
     rt.add_callback(7, 2, c"_unhandled_input", c"TendonKeys._unhandled_input", 3754044979, functions)
     rt.add_callback(8, 2, c"_unhandled_key_input", c"TendonKeys._unhandled_key_input", 3754044979, functions)
-    rt.add_class(3, c"TendonBoard", c"Control", std.mem.size_of<nodes.Board>(), functions)
+    rt.add_class(3, c"TendonBoard", c"Control", std.mem.size_of<nodes.Board>(), false, functions)
     rt.add_callback(9, 3, c"_draw", c"TendonBoard._draw", 3218959716, functions)
     rt.add_callback(10, 3, c"_gui_input", c"TendonBoard._gui_input", 3754044979, functions)
     rt.add_callback(11, 3, c"_has_point", c"TendonBoard._has_point", 556197845, functions)
@@ -226,69 +226,69 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(55, 3, c"set_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(3, c"drawn", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_drawn", c"get_drawn")
-    rt.add_class(4, c"TendonPush", c"Button", std.mem.size_of<nodes.Push>(), functions)
+    rt.add_class(4, c"TendonPush", c"Button", std.mem.size_of<nodes.Push>(), false, functions)
     rt.add_callback(20, 4, c"_pressed", c"TendonPush._pressed", 3218959716, functions)
     rt.add_callback(21, 4, c"_toggled", c"TendonPush._toggled", 2586408642, functions)
-    rt.add_class(5, c"TendonSlide", c"HSlider", std.mem.size_of<nodes.Slide>(), functions)
+    rt.add_class(5, c"TendonSlide", c"HSlider", std.mem.size_of<nodes.Slide>(), false, functions)
     rt.add_callback(22, 5, c"_value_changed", c"TendonSlide._value_changed", 373806689, functions)
-    rt.add_class(6, c"TendonPane", c"Window", std.mem.size_of<nodes.Pane>(), functions)
+    rt.add_class(6, c"TendonPane", c"Window", std.mem.size_of<nodes.Pane>(), false, functions)
     rt.add_callback(23, 6, c"_get_contents_minimum_size", c"TendonPane._get_contents_minimum_size", 3341600327, functions)
-    rt.add_class(7, c"TendonBall", c"RigidBody2D", std.mem.size_of<nodes.Ball>(), functions)
+    rt.add_class(7, c"TendonBall", c"RigidBody2D", std.mem.size_of<nodes.Ball>(), false, functions)
     rt.add_callback(24, 7, c"_integrate_forces", c"TendonBall._integrate_forces", 370287496, functions)
     rt.add_callback(25, 7, c"_input_event", c"TendonBall._input_event", 1847696837, functions)
     rt.add_callback(26, 7, c"_mouse_enter", c"TendonBall._mouse_enter", 3218959716, functions)
     rt.add_callback(27, 7, c"_mouse_exit", c"TendonBall._mouse_exit", 3218959716, functions)
     rt.add_callback(28, 7, c"_mouse_shape_enter", c"TendonBall._mouse_shape_enter", 1286410249, functions)
     rt.add_callback(29, 7, c"_mouse_shape_exit", c"TendonBall._mouse_shape_exit", 1286410249, functions)
-    rt.add_class(8, c"TendonCrate", c"RigidBody3D", std.mem.size_of<nodes.Crate>(), functions)
+    rt.add_class(8, c"TendonCrate", c"RigidBody3D", std.mem.size_of<nodes.Crate>(), false, functions)
     rt.add_callback(30, 8, c"_integrate_forces", c"TendonCrate._integrate_forces", 420958145, functions)
     rt.add_callback(31, 8, c"_input_event", c"TendonCrate._input_event", 2310605070, functions)
     rt.add_callback(32, 8, c"_mouse_enter", c"TendonCrate._mouse_enter", 3218959716, functions)
     rt.add_callback(33, 8, c"_mouse_exit", c"TendonCrate._mouse_exit", 3218959716, functions)
-    rt.add_class(9, c"TendonGround", c"TileMapLayer", std.mem.size_of<nodes.Ground>(), functions)
+    rt.add_class(9, c"TendonGround", c"TileMapLayer", std.mem.size_of<nodes.Ground>(), false, functions)
     rt.add_callback(34, 9, c"_use_tile_data_runtime_update", c"TendonGround._use_tile_data_runtime_update", 3715736492, functions)
     rt.add_callback(35, 9, c"_tile_data_runtime_update", c"TendonGround._tile_data_runtime_update", 1627322126, functions)
-    rt.add_class(10, c"TendonBend", c"SkeletonModifier3D", std.mem.size_of<nodes.Bend>(), functions)
+    rt.add_class(10, c"TendonBend", c"SkeletonModifier3D", std.mem.size_of<nodes.Bend>(), false, functions)
     rt.add_callback(36, 10, c"_process_modification_with_delta", c"TendonBend._process_modification_with_delta", 373806689, functions)
     rt.add_callback(37, 10, c"_skeleton_changed", c"TendonBend._skeleton_changed", 2926744397, functions)
     rt.add_callback(38, 10, c"_validate_bone_names", c"TendonBend._validate_bone_names", 3218959716, functions)
-    rt.add_class(11, c"TendonRoute", c"AStar2D", std.mem.size_of<nodes.Route>(), functions)
+    rt.add_class(11, c"TendonRoute", c"AStar2D", std.mem.size_of<nodes.Route>(), false, functions)
     rt.add_callback(39, 11, c"_filter_neighbor", c"TendonRoute._filter_neighbor", 2522259332, functions)
     rt.add_callback(40, 11, c"_estimate_cost", c"TendonRoute._estimate_cost", 3085491603, functions)
     rt.add_callback(41, 11, c"_compute_cost", c"TendonRoute._compute_cost", 3085491603, functions)
-    rt.add_class(12, c"TendonClimb", c"AStar3D", std.mem.size_of<nodes.Climb>(), functions)
+    rt.add_class(12, c"TendonClimb", c"AStar3D", std.mem.size_of<nodes.Climb>(), false, functions)
     rt.add_callback(42, 12, c"_filter_neighbor", c"TendonClimb._filter_neighbor", 2522259332, functions)
     rt.add_callback(43, 12, c"_estimate_cost", c"TendonClimb._estimate_cost", 3085491603, functions)
     rt.add_callback(44, 12, c"_compute_cost", c"TendonClimb._compute_cost", 3085491603, functions)
-    rt.add_class(13, c"TendonGrid", c"AStarGrid2D", std.mem.size_of<nodes.Grid>(), functions)
+    rt.add_class(13, c"TendonGrid", c"AStarGrid2D", std.mem.size_of<nodes.Grid>(), false, functions)
     rt.add_callback(45, 13, c"_estimate_cost", c"TendonGrid._estimate_cost", 2153177966, functions)
     rt.add_callback(46, 13, c"_compute_cost", c"TendonGrid._compute_cost", 2153177966, functions)
-    rt.add_class(14, c"TendonFrame", c"StyleBox", std.mem.size_of<nodes.Frame>(), functions)
+    rt.add_class(14, c"TendonFrame", c"StyleBox", std.mem.size_of<nodes.Frame>(), false, functions)
     rt.add_callback(47, 14, c"_draw", c"TendonFrame._draw", 2275962004, functions)
     rt.add_callback(48, 14, c"_get_draw_rect", c"TendonFrame._get_draw_rect", 408950903, functions)
     rt.add_callback(49, 14, c"_get_minimum_size", c"TendonFrame._get_minimum_size", 3341600327, functions)
     rt.add_callback(50, 14, c"_test_mask", c"TendonFrame._test_mask", 3735564539, functions)
-    rt.add_class(15, c"TendonNotes", c"TextEdit", std.mem.size_of<nodes.Notes>(), functions)
+    rt.add_class(15, c"TendonNotes", c"TextEdit", std.mem.size_of<nodes.Notes>(), false, functions)
     rt.add_callback(51, 15, c"_handle_unicode_input", c"TendonNotes._handle_unicode_input", 3937882851, functions)
     rt.add_callback(52, 15, c"_backspace", c"TendonNotes._backspace", 1286410249, functions)
     rt.add_callback(53, 15, c"_cut", c"TendonNotes._cut", 1286410249, functions)
     rt.add_callback(54, 15, c"_copy", c"TendonNotes._copy", 1286410249, functions)
     rt.add_callback(55, 15, c"_paste", c"TendonNotes._paste", 1286410249, functions)
     rt.add_callback(56, 15, c"_paste_primary_clipboard", c"TendonNotes._paste_primary_clipboard", 1286410249, functions)
-    rt.add_class(16, c"TendonWave", c"RichTextEffect", std.mem.size_of<nodes.Wave>(), functions)
+    rt.add_class(16, c"TendonWave", c"RichTextEffect", std.mem.size_of<nodes.Wave>(), false, functions)
     rt.add_callback(57, 16, c"_process_custom_fx", c"TendonWave._process_custom_fx", 31984339, functions)
-    rt.add_class(17, c"TendonPort", c"SubViewportContainer", std.mem.size_of<nodes.Port>(), functions)
+    rt.add_class(17, c"TendonPort", c"SubViewportContainer", std.mem.size_of<nodes.Port>(), false, functions)
     rt.add_callback(58, 17, c"_propagate_input_event", c"TendonPort._propagate_input_event", 3738334489, functions)
-    rt.add_class(18, c"TendonLimb", c"PhysicalBone3D", std.mem.size_of<nodes.Limb>(), functions)
+    rt.add_class(18, c"TendonLimb", c"PhysicalBone3D", std.mem.size_of<nodes.Limb>(), false, functions)
     rt.add_callback(59, 18, c"_integrate_forces", c"TendonLimb._integrate_forces", 420958145, functions)
-    rt.add_class(19, c"TendonShape", c"VisualInstance3D", std.mem.size_of<nodes.Shape>(), functions)
+    rt.add_class(19, c"TendonShape", c"VisualInstance3D", std.mem.size_of<nodes.Shape>(), false, functions)
     rt.add_callback(60, 19, c"_get_aabb", c"TendonShape._get_aabb", 1068685055, functions)
-    rt.add_class(20, c"TendonSheet", c"PrimitiveMesh", std.mem.size_of<nodes.Sheet>(), functions)
+    rt.add_class(20, c"TendonSheet", c"PrimitiveMesh", std.mem.size_of<nodes.Sheet>(), false, functions)
     rt.add_callback(61, 20, c"_create_mesh_array", c"TendonSheet._create_mesh_array", 3995934104, functions)
-    rt.add_class(21, c"TendonCard", c"Resource", std.mem.size_of<nodes.Card>(), functions)
+    rt.add_class(21, c"TendonCard", c"Resource", std.mem.size_of<nodes.Card>(), false, functions)
     rt.add_callback(62, 21, c"_setup_local_to_scene", c"TendonCard._setup_local_to_scene", 3218959716, functions)
     rt.add_callback(63, 21, c"_reset_state", c"TendonCard._reset_state", 3218959716, functions)
-    rt.add_class(22, c"TendonLevel", c"Resource", std.mem.size_of<nodes.Level>(), functions)
+    rt.add_class(22, c"TendonLevel", c"Resource", std.mem.size_of<nodes.Level>(), false, functions)
     rt.add_argument(c"size", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(22, c"grown")
     rt.add_argument(c"size", godot.raw.VARIANT_TYPE_INT, c"")
@@ -348,14 +348,14 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(82, 22, c"set_next", c"TendonLevel.next", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(81, 22, c"")
     rt.add_property(22, c"next", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", 17, c"Resource", c"set_next", c"get_next")
-    rt.add_class(23, c"TendonGuide", c"Node", std.mem.size_of<nodes.Guide>(), functions)
+    rt.add_class(23, c"TendonGuide", c"Node", std.mem.size_of<nodes.Guide>(), false, functions)
     rt.add_method(83, 23, c"target_name", c"TendonGuide.target_name", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_method(84, 23, c"get_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
     rt.add_method(85, 23, c"set_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(84, 23, c"")
     rt.add_property(23, c"target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", 34, c"Node2D", c"set_target", c"get_target")
-    rt.add_class(24, c"TendonWorker", c"Node", std.mem.size_of<nodes.Worker>(), functions)
+    rt.add_class(24, c"TendonWorker", c"Node", std.mem.size_of<nodes.Worker>(), false, functions)
     rt.add_argument(c"job", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_argument(c"value", godot_runtime.ANY, c"")
     rt.add_signal(24, c"answered")
@@ -411,7 +411,28 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_job(105, 8, c"TendonWorker.slow", godot.raw.VARIANT_TYPE_INT, c"_slow_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
     rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(106, 24, c"_slow_finished", c"TendonWorker.slow_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_class(25, c"TendonBroken", c"Node", std.mem.size_of<nodes.Broken>(), functions)
+    rt.add_class(25, c"TendonMarker", c"Node2D", std.mem.size_of<nodes.Marker>(), true, functions)
+    rt.add_callback(64, 25, c"_ready", c"TendonMarker._ready", 3218959716, functions)
+    rt.add_callback(65, 25, c"_process", c"TendonMarker._process", 373806689, functions)
+    rt.add_callback(66, 25, c"_draw", c"TendonMarker._draw", 3218959716, functions)
+    rt.add_method(107, 25, c"get_radius", c"TendonMarker.radius", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(108, 25, c"set_radius", c"TendonMarker.radius", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(25, c"radius", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_radius", c"get_radius")
+    rt.add_argument(c"radius", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(109, 25, c"start_area", c"TendonMarker.start_area", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(109, 9, c"TendonMarker.area", godot.raw.VARIANT_TYPE_FLOAT, c"_area_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(110, 25, c"_area_finished", c"TendonMarker.area_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_class(26, c"TendonAsleep", c"Node2D", std.mem.size_of<nodes.Asleep>(), false, functions)
+    rt.add_callback(67, 26, c"_ready", c"TendonAsleep._ready", 3218959716, functions)
+    rt.add_callback(68, 26, c"_process", c"TendonAsleep._process", 373806689, functions)
+    rt.add_callback(69, 26, c"_draw", c"TendonAsleep._draw", 3218959716, functions)
+    rt.add_method(111, 26, c"get_radius", c"TendonAsleep.radius", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(112, 26, c"set_radius", c"TendonAsleep.radius", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(26, c"radius", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_radius", c"get_radius")
+    rt.add_class(27, c"TendonBroken", c"Node", std.mem.size_of<nodes.Broken>(), false, functions)
 }
 
 @c_fn("tendon_create")
@@ -567,6 +588,16 @@ pub fn guarded_create(class: u64, notify: u8) -> u64 {
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Worker>(m.state).write(first) }
             }
             25 => {
+                let first = nodes.Marker.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Marker>(m.state).write(first) }
+            }
+            26 => {
+                let first = nodes.Asleep.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Asleep>(m.state).write(first) }
+            }
+            27 => {
                 let first = nodes.Broken.new()
                 made = godot_runtime.begin_node(class)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Broken>(m.state).write(first) }
@@ -1216,6 +1247,42 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
             nodes.Card.reset_state(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Card>(e.state).write(s) }
         }
+        64 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Marker>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Marker.ready(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).write(s) }
+        }
+        65 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Marker>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Marker.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).write(s) }
+        }
+        66 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Marker>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Marker.draw(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).write(s) }
+        }
+        67 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Asleep>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Asleep.ready(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).write(s) }
+        }
+        68 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Asleep>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Asleep.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).write(s) }
+        }
+        69 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Asleep>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            nodes.Asleep.draw(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).write(s) }
+        }
         _ => {}
     }
 }
@@ -1697,6 +1764,31 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             }
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
         }
+        107 => {
+            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).read().radius)
+            let _ = e.finish()
+        }
+        108 => {
+            std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).write(nodes.Marker { radius: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).read() })
+            let _ = e.finish()
+        }
+        110 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Marker>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 9, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Marker.area_done(mut s, me, godot_runtime.arg_plain<f64>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Marker>(e.state).write(s) }
+        }
+        111 => {
+            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).read().radius)
+            let _ = e.finish()
+        }
+        112 => {
+            std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).write(nodes.Asleep { radius: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Asleep>(e.state).read() })
+            let _ = e.finish()
+        }
         _ => {}
     }
 }
@@ -1806,6 +1898,22 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
                 std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { spawn: std.ffi.load_unchecked<godot.Vector3>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Level>(state) })
                 return
             }
+            if m.id == 107 {
+                std.ffi.store_unchecked<f64>(ret, std.ffi.load_unchecked<nodes.Marker>(state).radius)
+                return
+            }
+            if m.id == 108 {
+                std.ffi.store_unchecked<nodes.Marker>(state, nodes.Marker { radius: std.ffi.load_unchecked<f64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Marker>(state) })
+                return
+            }
+            if m.id == 111 {
+                std.ffi.store_unchecked<f64>(ret, std.ffi.load_unchecked<nodes.Asleep>(state).radius)
+                return
+            }
+            if m.id == 112 {
+                std.ffi.store_unchecked<nodes.Asleep>(state, nodes.Asleep { radius: std.ffi.load_unchecked<f64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Asleep>(state) })
+                return
+            }
         }
         let ordinary = m.ordinary
         if ordinary != 0 { Guarded.ordinary(ordinary, userdata, handle, args, ret) }
@@ -1898,6 +2006,18 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
+                if m.id == 107 {
+                    std.ffi.store_unchecked<f64>(m.cell, std.ffi.load_unchecked<nodes.Marker>(state).radius)
+                    Guarded.convert(convert, ret, m.cell)
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+                if m.id == 111 {
+                    std.ffi.store_unchecked<f64>(m.cell, std.ffi.load_unchecked<nodes.Asleep>(state).radius)
+                    Guarded.convert(convert, ret, m.cell)
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
             }
             let kind_of = m.kind_of
             if count == 1 && kind_of != 0 {
@@ -1969,6 +2089,18 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
+                if m.id == 108 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
+                    Guarded.convert(convert, m.cell, given)
+                    std.ffi.store_unchecked<nodes.Marker>(state, nodes.Marker { radius: std.ffi.load_unchecked<f64>(m.cell), ..std.ffi.load_unchecked<nodes.Marker>(state) })
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+                if m.id == 112 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
+                    Guarded.convert(convert, m.cell, given)
+                    std.ffi.store_unchecked<nodes.Asleep>(state, nodes.Asleep { radius: std.ffi.load_unchecked<f64>(m.cell), ..std.ffi.load_unchecked<nodes.Asleep>(state) })
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
             }
         }
         let ordinary = m.ordinary_call
@@ -2020,6 +2152,7 @@ priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs
         6 => godot_runtime.ret_items<godot.Vector2>(e, ret, nodes.Worker.scale(godot_runtime.arg_items<godot.Vector2>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY), godot_runtime.arg_plain<f64>(args, 1)), godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY),
         7 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.fussy(godot_runtime.arg_plain<i64>(args, 0))),
         8 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.slow(godot_runtime.arg_plain<i64>(args, 0))),
+        9 => godot_runtime.ret_plain<f64>(ret, nodes.Marker.area(godot_runtime.arg_plain<f64>(args, 0))),
         _ => {}
     }
 }

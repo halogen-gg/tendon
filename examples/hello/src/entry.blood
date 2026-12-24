@@ -87,7 +87,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
-    rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), functions)
+    rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), false, functions)
     rt.add_callback(0, 0, c"_ready", c"Greeter._ready", 3218959716, functions)
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_signal(0, c"greeted")

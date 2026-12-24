@@ -121,6 +121,11 @@
         { "name": "fussy", "arguments": [{ "name": "n", "type": "int" }], "returns": "int" },
         { "name": "slow", "arguments": [{ "name": "rounds", "type": "int" }], "returns": "int" }
       ] },
+    { "name": "TendonMarker", "parent": "Node2D", "state": "nodes.Marker", "tool": true, "callbacks": ["ready", "process", "draw"],
+      "properties": [{ "name": "radius", "type": "float" }],
+      "jobs": [{ "name": "area", "arguments": [{ "name": "radius", "type": "float" }], "returns": "float" }] },
+    { "name": "TendonAsleep", "parent": "Node2D", "state": "nodes.Asleep", "callbacks": ["ready", "process", "draw"],
+      "properties": [{ "name": "radius", "type": "float" }] },
     { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }
   ]
 }

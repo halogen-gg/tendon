@@ -161,6 +161,18 @@ Tendon writes that function.
 - When the game quits, running jobs are finished first and waiting ones are dropped. A job can't be stopped, so
   split up one that takes seconds.
 
+### In the editor
+
+A class normally sleeps in the editor, which only shows its properties. With `"tool": true` in `nodes.json` it runs
+there too, like a GDScript with `@tool`:
+
+```json
+{ "name": "TendonMarker", "parent": "Node2D", "state": "nodes.Marker", "tool": true, "callbacks": ["ready", "process", "draw"] }
+```
+
+`godot.Engine.singleton().is_editor_hint()` says where the code is running. Take care with a tool: it can change
+the scene that is open, and what it changes is saved with it. After a build, start the editor again.
+
 ### Vectors
 
 `godot.Vector2` and `godot.Vector3` have the usual math. It runs in Blood without asking Godot, and gives the

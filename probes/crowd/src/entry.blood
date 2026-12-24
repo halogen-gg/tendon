@@ -87,7 +87,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
-    rt.add_class(0, c"TendonProbe", c"Node", std.mem.size_of<crowd.Probe>(), functions)
+    rt.add_class(0, c"TendonProbe", c"Node", std.mem.size_of<crowd.Probe>(), false, functions)
     rt.add_callback(0, 0, c"_ready", c"TendonProbe._ready", 3218959716, functions)
     rt.add_method(0, 0, c"answer", c"TendonProbe.answer", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"amount", godot.raw.VARIANT_TYPE_INT, c"")
@@ -97,11 +97,11 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(4, 0, c"set_value", c"TendonProbe.value", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"value", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_value", c"get_value")
-    rt.add_class(1, c"TendonMover", c"Node2D", std.mem.size_of<crowd.Mover>(), functions)
+    rt.add_class(1, c"TendonMover", c"Node2D", std.mem.size_of<crowd.Mover>(), false, functions)
     rt.add_callback(1, 1, c"_process", c"TendonMover._process", 373806689, functions)
     rt.add_argument(c"n", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(5, 1, c"restart", c"TendonMover.restart", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_class(2, c"TendonCrowd", c"Node", std.mem.size_of<crowd.Crowd>(), functions)
+    rt.add_class(2, c"TendonCrowd", c"Node", std.mem.size_of<crowd.Crowd>(), false, functions)
     rt.add_argument(c"count", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(6, 2, c"restart", c"TendonCrowd.restart", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"field", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")

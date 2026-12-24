@@ -457,7 +457,8 @@ priv fn nodes_of(text: str) -> str {
 test "node classes are registered and dispatched with exact types" {
     let out = nodes_of(NODES)
     assert out.contains("rt.begin_classes(1, 3, 2)")
-    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", std.mem.size_of<game.Player>(), functions)")
+    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", std.mem.size_of<game.Player>(), false, functions)")
+    assert nodes_of(NODES.replace("\"parent\":\"Node2D\"", "\"parent\":\"Node2D\",\"tool\":true")).contains("std.mem.size_of<game.Player>(), true, functions)")
     assert out.contains("rt.add_callback(1, 0, c\"_process\", c\"Player._process\", 4, functions)")
     assert out.contains("rt.add_argument(c\"at\", godot.raw.VARIANT_TYPE_VECTOR2, c\"\")\n    rt.add_signal(0, c\"hit\")")
     assert out.contains("rt.add_argument(c\"other\", godot.raw.VARIANT_TYPE_OBJECT, c\"Node\")")

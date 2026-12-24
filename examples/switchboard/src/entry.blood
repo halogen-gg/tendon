@@ -87,7 +87,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
-    rt.add_class(0, c"Puzzle", c"Resource", std.mem.size_of<switchboard.Puzzle>(), functions)
+    rt.add_class(0, c"Puzzle", c"Resource", std.mem.size_of<switchboard.Puzzle>(), false, functions)
     rt.add_method(0, 0, c"get_title", c"Puzzle.title", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_method(1, 0, c"set_title", c"Puzzle.title", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -107,13 +107,13 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(7, 0, c"set_next", c"Puzzle.next", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(6, 0, c"")
     rt.add_property(0, c"next", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", 17, c"Resource", c"set_next", c"get_next")
-    rt.add_class(1, c"Scores", c"Resource", std.mem.size_of<switchboard.Scores>(), functions)
+    rt.add_class(1, c"Scores", c"Resource", std.mem.size_of<switchboard.Scores>(), false, functions)
     rt.add_method(8, 1, c"get_best", c"Scores.best", godot.raw.VARIANT_TYPE_DICTIONARY, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"")
     rt.add_method(9, 1, c"set_best", c"Scores.best", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(8, 1, c"")
     rt.add_property(1, c"best", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 0, c"", c"set_best", c"get_best")
-    rt.add_class(2, c"Lamp", c"Button", std.mem.size_of<switchboard.Lamp>(), functions)
+    rt.add_class(2, c"Lamp", c"Button", std.mem.size_of<switchboard.Lamp>(), false, functions)
     rt.add_callback(0, 2, c"_pressed", c"Lamp._pressed", 3218959716, functions)
     rt.add_argument(c"place", godot.raw.VARIANT_TYPE_VECTOR2I, c"")
     rt.add_signal(2, c"switched")
@@ -137,7 +137,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(18, 2, c"set_dark_look", c"Lamp.dark_look", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(17, 2, c"")
     rt.add_property(2, c"dark_look", godot.raw.VARIANT_TYPE_OBJECT, c"StyleBox", 17, c"StyleBox", c"set_dark_look", c"get_dark_look")
-    rt.add_class(3, c"Switchboard", c"Control", std.mem.size_of<switchboard.Board>(), functions)
+    rt.add_class(3, c"Switchboard", c"Control", std.mem.size_of<switchboard.Board>(), false, functions)
     rt.add_callback(1, 3, c"_ready", c"Switchboard._ready", 3218959716, functions)
     rt.add_argument(c"moves", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(3, c"solved")

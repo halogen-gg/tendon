@@ -101,3 +101,8 @@ pub fn Worker.start_fussy(me: godot.Node, n: i64) needs { godot.Godot } {
 pub fn Worker.start_slow(me: godot.Node, rounds: i64) needs { godot.Godot } {
     let _ = me.as_object().call("start_slow", [godot.Variant.Int { value: rounds }])
 }
+
+/// Runs `area` on another thread. `area_done` gets its result.
+pub fn Marker.start_area(me: godot.Node2D, radius: f64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_area", [godot.Variant.Float { value: radius }])
+}

@@ -1,0 +1,42 @@
+/// One class that runs in the editor and one that doesn't. The gate opens `tool.tscn` in the editor and reads
+/// what they wrote.
+namespace nodes
+
+priv fn write_down(what: str) needs { godot.Godot } {
+    let path = "res://tool-notes.txt"
+    let old = if godot.FileAccess.file_exists(path) { godot.FileAccess.get_file_as_string(path) } else { "" }
+    let .Some(file) = godot.FileAccess.open(path, godot.FileAccessModeFlags.WRITE) else { return }
+    let _ = file.store_string("$old$what\n")
+    file.close()
+}
+priv fn place() -> str needs { godot.Godot } { if godot.Engine.singleton().is_editor_hint() { "editor" } else { "game" } }
+
+@derive(Copy)
+pub struct Marker {
+    radius: f64 = 10.0
+    frames: i64 = 0
+    drawn: bool = false
+}
+pub fn Marker.new() -> Marker { Marker { } }
+pub fn Marker.ready(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
+    write_down("${place()}: marker ready, radius ${m.radius.to_i64()}")
+    Marker.start_area(me, m.radius)
+}
+pub fn Marker.process(mut m: Marker, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    m.frames += 1
+    if m.frames == 3 { write_down("${place()}: marker process") }
+}
+pub fn Marker.draw(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
+    me.as_canvas_item().draw_circle(godot.Vector2.zero(), m.radius.to_f32(), godot.Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 })
+    if !m.drawn { write_down("${place()}: marker draw") }
+    m.drawn = true
+}
+pub fn Marker.area(radius: f64) -> f64 { radius * radius * 3.0 }
+pub fn Marker.area_done(mut m: Marker, me: godot.Node2D, area: f64) needs { godot.Godot } { write_down("${place()}: marker area ${area.to_i64()}") }
+
+@derive(Copy)
+pub struct Asleep { radius: f64 = 10.0 }
+pub fn Asleep.new() -> Asleep { Asleep { } }
+pub fn Asleep.ready(mut a: Asleep, me: godot.Node2D) needs { godot.Godot } { write_down("${place()}: asleep ready, radius ${a.radius.to_i64()}") }
+pub fn Asleep.process(mut a: Asleep, me: godot.Node2D, delta: f64) { }
+pub fn Asleep.draw(mut a: Asleep, me: godot.Node2D) { }
