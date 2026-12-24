@@ -86,7 +86,7 @@ release template. It takes about two minutes. Baselines are in `docs/benchmarks`
 | `python tools/gate.py --only nodes "4.7: *"` | Only the groups with these steps, while working on something |
 | `python tools/gate.py --phase P3` | The same, plus passing evidence from both systems for these exact sources |
 | `python tools/fuzz.py GENERATOR --dumps DIR --first 1000 --seeds 1000` | Broken and strange input for the generator, from other seeds than the gate's 0 to 999. The same seed makes the same input |
-| `godot --headless --path probes/nodes/project res://fuzz.tscn -- --seed=4` | 20,000 random calls to the test classes. The gate uses seeds 1 to 3 |
+| `godot --headless --path probes/nodes/project res://fuzz.tscn -- --seed=4` | 21,000 random calls to the test classes. The gate uses seeds 1 to 3 |
 | `python tools/gate.py --phase P3 --record` | Also saves this machine's result in `docs/evidence/P3/` |
 
 `--phase H0`, `P0`, `P1` and `P2` run what each earlier milestone needed. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
@@ -95,7 +95,7 @@ Changing anything the gate builds makes the old evidence stale. Record it again 
 
 ## Release
 
-`python tools/release.py --version 1.0.0 --to build/release` packs the example games for the system it runs on,
+`python tools/release.py --version 1.1.0 --to build/release` packs the example games for the system it runs on,
 with checksums, license texts and a note of the exact tools. The same commit gives the same files again.
 
 ## Uninstall

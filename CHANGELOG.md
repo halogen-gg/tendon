@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.1.0
+
+Please update from 1.0.0: it can read memory that was already freed. Build your game again with this version. Nothing in
+it has to change.
 
 - Games can be built for Godot 4.7 too, with `--godot 4.7`. 4.8 stays the default
 - 27 more overridable methods, 64 in all: pathfinding costs, style boxes, text editing, text effects, generated

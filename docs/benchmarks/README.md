@@ -3,6 +3,42 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.1: jobs and checked objects
+
+`1.1` repeats both suites, because calls by name now check every object they are given. Median (95th percentile), and
+the change since 1.0:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.0 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 293 (325) ns | 275 (310) ns | 1.07× | +1% |
+|  | Linux | 185 (195) ns | 168 (177) ns | 1.10× | 0% |
+| Read a property | Windows | 22.3 (24.6) ns | 22.2 (23.9) ns | 1.00× | 0% |
+|  | Linux | 23.1 (23.9) ns | 22.2 (23.4) ns | 1.04× | -2% |
+| Set a property | Windows | 17.3 (18.6) ns | 14.2 (16.0) ns | 1.22× | -1% |
+|  | Linux | 16.9 (17.6) ns | 14.1 (15.0) ns | 1.20× | +1% |
+| Make and free a node | Windows | 298 (328) ns | 204 (240) ns | 1.46× | +4% |
+|  | Linux | 188 (196) ns | 124 (136) ns | 1.51× | +4% |
+| Script calls a method | Windows | 29.4 (31.1) ns | 12.4 (13.7) ns | **2.37×** | 0% |
+|  | Linux | 29.5 (30.7) ns | 12.7 (13.3) ns | **2.32×** | -2% |
+| The same, with an argument | Windows | 28.6 (30.6) ns | 11.6 (13.9) ns | **2.48×** | 0% |
+|  | Linux | 28.7 (29.6) ns | 11.8 (12.3) ns | **2.42×** | -1% |
+| The same, on an untyped variable | Windows | 43.3 (46.1) ns | 22.6 (24.1) ns | 1.92× | 0% |
+|  | Linux | 47.6 (48.6) ns | 23.7 (24.7) ns | **2.01×** | +6% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C |
+|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 141 ns | 107 ns | 311 ns | 1.32× |
+|  | Linux | 49 ns | 27 ns | 147 ns | 1.82× |
+| One call per frame moves every node | Windows | 152 ns | 91 ns | 200 ns | 1.67× |
+|  | Linux | 49 ns | 22 ns | 116 ns | 2.23× |
+| Only the arithmetic, one call per frame | Windows | 8.2 ns | 2.9 ns | 71 ns | 2.86× |
+|  | Linux | 5.1 ns | 3.0 ns | 74 ns | 1.71× |
+
+Single calls cost what they did in 1.0, within 6%. On Linux the call on an untyped variable is just over the
+target of twice the time of C. On Windows the moving nodes took longer than in 1.0 in every language, C and GDScript
+included, so compare within a table and not between them. Jobs have no benchmark yet. The goal of beating C is still not
+met.
+
 ## 1.0: Blood 0.0.21
 
 `1.0` repeats both suites with the compiler of the release. Median (95th percentile), and the change since

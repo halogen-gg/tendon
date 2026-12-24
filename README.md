@@ -10,7 +10,7 @@
 
 **Write native Godot extensions in [Blood](https://github.com/anomalyco/blood).**
 
-[![Tendon 1.0](https://img.shields.io/badge/Tendon-1.0-B3202F?style=flat-square)](CHANGELOG.md)
+[![Tendon 1.1](https://img.shields.io/badge/Tendon-1.1-B3202F?style=flat-square)](CHANGELOG.md)
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8--stable-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://github.com/godotengine/godot/releases/tag/4.8-stable)
 [![Blood 0.0.21](https://img.shields.io/badge/Blood-0.0.21-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.21)
 [![Windows and Linux, x86-64](https://img.shields.io/badge/Windows%20%7C%20Linux-x86--64-6E7681?style=flat-square)](#platforms)
@@ -38,7 +38,7 @@ write your own node, set up the [toolchain](#building), then follow
 [Your first node](docs/getting-started.md).
 
 > [!WARNING]
-> You can write a small 2D or 3D game with Tendon 1.0. Blood itself is pre-alpha, so expect sharp edges there.
+> You can write a small 2D or 3D game with Tendon 1.1. Blood itself is pre-alpha, so expect sharp edges there.
 > Read the [known limits](docs/support.md#limits) first.
 
 ## A node in Blood
@@ -89,8 +89,8 @@ resources written in Blood:
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
 - **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
-  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.4 to 2.1 times as
-  long as in handwritten C. That is 1.4 to 3.1 times as fast as GDScript.
+  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.3 to 2.2 times as
+  long as in handwritten C. That is 1.3 to 3.0 times as fast as GDScript.
   [The numbers](docs/benchmarks/README.md) are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run
