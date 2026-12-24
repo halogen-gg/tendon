@@ -36,6 +36,8 @@ A script that calls a method by name isn't checked by Godot. The runtime convert
 
 The state is copied in when a callback starts and stored when it ends. After a trap the state is as it was before, and the trap is in Godot's log with the name of the method. What the callback already told the engine to do is not undone.
 
+Calls on the node whose callback is running skip the lookup of the object by its id. The runtime forgets that node as soon as Godot frees it, so a node that frees itself still gets the error above on its next call. If a call by name traps after its node is gone, the script sees a call that gave nothing, not a failed one: Godot words that error with the object, which no longer exists, and an exported game crashed there.
+
 A call by name gets its arguments as copies, and a trap skips the code that frees them. So the exported function frees them after a trap, before it reports the error, since a script can listen to errors and call Blood again. For the same reason a binding looks whether the object still exists before it makes a `String` or an `Array` for it. What is left: if an *argument* is a freed object, the texts and arrays before it in that call are not freed. Each such call also logs an error.
 
 A node that is running can't be entered again, because the inner call's changes would be lost when the outer one ends. The error says to use `call_deferred`. This includes a signal that leads back to the node that emitted it.
