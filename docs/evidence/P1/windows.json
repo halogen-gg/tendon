@@ -1,24 +1,24 @@
 {
   "phase": "P1",
   "system": "windows",
-  "date": "2026-12-24T02:35:33+00:00",
+  "date": "2026-12-24T02:40:46+00:00",
   "os": "Windows-11-10.0.26300-SP0",
   "python": "3.13.17",
-  "source_sha256": "64890a48d217bc5756c1a25d3565be92751edbde8343a210c2d1a5ee9d919d6b",
+  "source_sha256": "39f6bacd4e013d2c562c6d57baa9b74b6b23b9e8a639318ad02e4b56bec52d91",
   "blood": "blood 0.0.19 (#8cd8030a, store vintage #c0ae8ad1)",
   "blood_sha256": "40481e1fcc1be03a032f561ad19d81b45cbff516847bac3ff06fa438ae3bbb3e",
   "clang": "clang version 21.1.8",
   "source_lines": {
-    "Blood": 152664,
+    "Blood": 152862,
     "C": 988,
-    "GDScript": 958,
+    "GDScript": 972,
     "Python": 1315,
     "Shell": 108,
     "PowerShell": 154
   },
   "godot_sha256": "8c7728414c31641c0ce9411dc0e00f2f06915890d7fbf94e63b6592379ee491c",
   "godot": "4.8.stable.official.6b1d9928d",
-  "hello_library_sha256": "abc49753f169b4412133eb32dab58df53a34aeab0b63ea4ca1a63375b02399fb",
+  "hello_library_sha256": "50337fcf04a68a6567f679df6d24531c6a8b2a5fec99ea6ed57d778bed64c8de",
   "results": [
     {
       "step": "toolchain",
@@ -29,133 +29,133 @@
     {
       "step": "inventory",
       "ok": true,
-      "seconds": 0.08,
-      "detail": "Blood 152664, C 988, GDScript 958, PowerShell 154, Python 1315, Shell 108"
+      "seconds": 0.09,
+      "detail": "Blood 152862, C 988, GDScript 972, PowerShell 154, Python 1315, Shell 108"
     },
     {
       "step": "Godot",
       "ok": true,
-      "seconds": 0.14,
+      "seconds": 0.17,
       "detail": "4.8.stable.official.6b1d9928d"
     },
     {
       "step": "API dumps",
       "ok": true,
-      "seconds": 0.86,
+      "seconds": 0.88,
       "detail": "3 files match"
     },
     {
       "step": "failing test",
       "ok": true,
-      "seconds": 1.57,
+      "seconds": 1.09,
       "detail": "noticed, exit 1"
     },
     {
       "step": "executable",
       "ok": true,
-      "seconds": 9.64,
+      "seconds": 9.22,
       "detail": "output matches"
     },
     {
       "step": "C harness",
       "ok": true,
-      "seconds": 11.35,
+      "seconds": 11.37,
       "detail": "37 checks without Godot"
     },
     {
       "step": "check",
       "ok": true,
-      "seconds": 14.51,
+      "seconds": 12.61,
       "detail": ""
     },
     {
       "step": "test",
       "ok": true,
-      "seconds": 4.27,
+      "seconds": 3.71,
       "detail": "23 passed"
     },
     {
       "step": "C ABI",
       "ok": true,
-      "seconds": 10.33,
+      "seconds": 8.52,
       "detail": "7 checks from C"
-    },
-    {
-      "step": "package",
-      "ok": true,
-      "seconds": 24.24,
-      "detail": "doctor, two identical builds, hello runs"
     },
     {
       "step": "editor",
       "ok": true,
-      "seconds": 13.0,
+      "seconds": 10.11,
       "detail": "loads and unloads twice"
-    },
-    {
-      "step": "generator",
-      "ok": true,
-      "seconds": 3.06,
-      "detail": "6 files, same as committed; 15740 methods bound, 37 overridable, 1428 listed as unsupported"
     },
     {
       "step": "scene",
       "ok": true,
-      "seconds": 0.28,
+      "seconds": 0.19,
       "detail": "9 checks from GDScript"
+    },
+    {
+      "step": "generator",
+      "ok": true,
+      "seconds": 3.0,
+      "detail": "6 files, same as committed; 15740 methods bound, 37 overridable, 1428 listed as unsupported"
     },
     {
       "step": "misuse",
       "ok": true,
-      "seconds": 0.31,
+      "seconds": 0.27,
       "detail": "13 checks, 1000 cycles"
-    },
-    {
-      "step": "nodes",
-      "ok": true,
-      "seconds": 25.0,
-      "detail": "111 checks from GDScript and Blood"
     },
     {
       "step": "swarm",
       "ok": true,
-      "seconds": 25.6,
+      "seconds": 23.48,
       "detail": "4 versions agree to the last bit"
     },
     {
       "step": "lint",
       "ok": true,
-      "seconds": 7.61,
+      "seconds": 7.3,
       "detail": ""
+    },
+    {
+      "step": "nodes",
+      "ok": true,
+      "seconds": 23.62,
+      "detail": "130 checks from GDScript and Blood"
+    },
+    {
+      "step": "package",
+      "ok": true,
+      "seconds": 24.14,
+      "detail": "doctor, two identical builds, hello runs"
     },
     {
       "step": "launches",
       "ok": true,
-      "seconds": 2.55,
+      "seconds": 2.29,
       "detail": "10 clean runs"
     },
     {
       "step": "struct layout",
       "ok": true,
-      "seconds": 7.93,
+      "seconds": 7.4,
       "detail": "12 structs match Godot's header"
     },
     {
       "step": "C comparator",
       "ok": true,
-      "seconds": 6.68,
+      "seconds": 5.92,
       "detail": "same 9 checks pass in C"
     },
     {
       "step": "shutdown",
       "ok": true,
-      "seconds": 18.17,
+      "seconds": 28.24,
       "detail": "8 checks, 10 clean runs, changed method refused"
     },
     {
       "step": "game",
       "ok": true,
-      "seconds": 41.68,
+      "seconds": 40.3,
       "detail": "15 checks, in Godot and exported"
     }
   ]
