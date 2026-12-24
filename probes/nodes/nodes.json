@@ -122,7 +122,8 @@
         { "name": "slow", "arguments": [{ "name": "rounds", "type": "int" }], "returns": "int" }
       ] },
     { "name": "TendonMarker", "parent": "Node2D", "state": "nodes.Marker", "tool": true, "callbacks": ["ready", "process", "draw"],
-      "properties": [{ "name": "radius", "type": "float" }],
+      "properties": [{ "name": "radius", "type": "float" }, { "name": "note", "type": "String", "default": "plain" }, { "name": "links", "type": "Array" }],
+      "methods": [{ "name": "seen", "returns": "int" }, { "name": "version", "returns": "int" }],
       "jobs": [{ "name": "area", "arguments": [{ "name": "radius", "type": "float" }], "returns": "float" }] },
     { "name": "TendonBeacon", "parent": "TendonMarker", "state": "nodes.Beacon", "tool": true, "callbacks": ["ready"] },
     { "name": "TendonAsleep", "parent": "Node2D", "state": "nodes.Asleep", "callbacks": ["ready", "process", "draw"],
@@ -164,10 +165,10 @@
         { "name": "prey", "type": "String", "default": "sheep" }
       ],
       "methods": [{ "name": "summary", "returns": "String" }, { "name": "power", "returns": "int" }] },
-    { "name": "TendonItem", "parent": "Resource", "state": "nodes.Item",
+    { "name": "TendonItem", "parent": "Resource", "state": "nodes.Item", "tool": true,
       "properties": [{ "name": "price", "type": "int" }, { "name": "label", "type": "String", "default": "item" }],
       "methods": [{ "name": "worth", "returns": "int" }] },
-    { "name": "TendonSword", "parent": "TendonItem", "state": "nodes.Sword",
+    { "name": "TendonSword", "parent": "TendonItem", "state": "nodes.Sword", "tool": true,
       "properties": [{ "name": "edge", "type": "float" }, { "name": "runes", "type": "PackedStringArray" }],
       "methods": [{ "name": "sharpen", "returns": "int" }] },
     { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }

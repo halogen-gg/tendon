@@ -102,6 +102,20 @@ pub fn Worker.start_slow(me: godot.Node, rounds: i64) needs { godot.Godot } {
     let _ = me.as_object().call("start_slow", [godot.Variant.Int { value: rounds }])
 }
 
+pub fn Marker.note(me: godot.Node2D) -> str needs { godot.Godot } {
+    match me.as_object().get("note") { .Text { value } => value.clone(), _ => "" }
+}
+pub fn Marker.set_note(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("note", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Marker.links(me: godot.Node2D) -> Vec<godot.Variant> needs { godot.Godot } {
+    match me.as_object().get("links") { .Array { value } => value.clone(), _ => [] }
+}
+pub fn Marker.set_links(me: godot.Node2D, value: Vec<godot.Variant>) needs { godot.Godot } {
+    me.as_object().set("links", godot.Variant.Array { value: value.clone() })
+}
+
 /// Runs `area` on another thread. `area_done` gets its result.
 pub fn Marker.start_area(me: godot.Node2D, radius: f64) needs { godot.Godot } {
     let _ = me.as_object().call("start_area", [godot.Variant.Float { value: radius }])

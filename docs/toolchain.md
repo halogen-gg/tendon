@@ -100,7 +100,7 @@ with checksums, license texts and a note of the exact tools. The same commit giv
 
 ## Uninstall
 
-From a game: close Godot, then delete `tendon.gdextension` and the library in `bin/`. The first time you open
+From a game: close Godot, then delete `tendon.gdextension` and the libraries in `bin/`. The first time you open
 the project again, Godot reports that the extension is missing. After that it leaves placeholders where the
 Blood nodes were, with their properties.
 

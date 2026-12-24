@@ -31,6 +31,9 @@ pub fn Marker.draw(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
     if !m.drawn { write_down("${place()}: marker draw") }
     m.drawn = true
 }
+/// Not a property, so it starts over when the editor loads a new build.
+pub fn Marker.seen(mut m: Marker, me: godot.Node2D) -> i64 { m.frames }
+pub fn Marker.version(mut m: Marker, me: godot.Node2D) -> i64 { 1 }
 pub fn Marker.area(radius: f64) -> f64 { radius * radius * 3.0 }
 pub fn Marker.area_done(mut m: Marker, me: godot.Node2D, area: f64) needs { godot.Godot } { write_down("${place()}: marker area ${area.to_i64()}") }
 

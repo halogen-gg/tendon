@@ -5,6 +5,7 @@ pub extern service Symbols {
     @c_symbol("tendon_initialize") fn initialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
     @c_symbol("tendon_deinitialize") fn deinitialize_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
     @c_symbol("tendon_create") fn create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
+    @c_symbol("tendon_recreate") fn recreate_ptr() -> std.ffi.CFn<fn(u64, u64) -> u64>;
     @c_symbol("tendon_free") fn free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_get_virtual") fn get_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u32) -> u64>;
     @c_symbol("tendon_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
@@ -13,7 +14,7 @@ pub extern service Symbols {
     @c_symbol("tendon_call_plain") fn call_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
     @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
-    @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8) -> u64>;
+    @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8, u64) -> u64>;
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
@@ -24,7 +25,7 @@ pub extern service Symbols {
 /// The guarded functions below, by address.
 pub extern service Guarded {
     @indirect fn register(fp: u64, userdata: u64);
-    @indirect fn create(fp: u64, class: u64, notify: u8) -> u64;
+    @indirect fn create(fp: u64, class: u64, notify: u8, old: u64) -> u64;
     @indirect fn free(fp: u64, class: u64, handle: u64);
     @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
     @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
@@ -79,7 +80,7 @@ pub fn guarded_register(userdata: u64) {
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if !rt.begin_classes(3, 14, 2) { return }
     let functions = godot_runtime.Callbacks {
-        create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
+        create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
         trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
         guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
@@ -129,7 +130,29 @@ pub fn create(class: u64, notify: u8) -> u64 {
         let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(class)
         let f = calls.first
         let made: u64 = 0
-        if f != 0 { made = Guarded.create(f, class, notify) }
+        if f != 0 { made = Guarded.create(f, class, notify, 0) }
+        let trapped = calls.trapped
+        if trapped != 0 {
+            if godot_runtime.Traps.trapped(trapped) != 0 {
+                let message = calls.message
+                let print_error = calls.print_error
+                if message != 0 {
+                    if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                }
+            }
+        }
+        made
+    } }
+}
+
+/// For an object that is there already, when the editor loads a new build.
+@c_fn("tendon_recreate")
+pub fn recreate(class: u64, old: u64) -> u64 {
+    provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+        let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(class)
+        let f = calls.first
+        let made: u64 = 0
+        if f != 0 { made = Guarded.create(f, class, 0, old) }
         let trapped = calls.trapped
         if trapped != 0 {
             if godot_runtime.Traps.trapped(trapped) != 0 {
@@ -145,24 +168,24 @@ pub fn create(class: u64, notify: u8) -> u64 {
 }
 
 @c_fn("tendon_guarded_create")
-pub fn guarded_create(class: u64, notify: u8) -> u64 {
+pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         // `new` comes first: if it traps, there is nothing to clean up.
         let made: Option<godot_runtime.Made> = .None
         match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
             0 => {
                 let first = crowd.Probe.new()
-                made = godot_runtime.begin_node(class)
+                made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<crowd.Probe>(m.state).write(first) }
             }
             1 => {
                 let first = crowd.Mover.new()
-                made = godot_runtime.begin_node(class)
+                made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<crowd.Mover>(m.state).write(first) }
             }
             2 => {
                 let first = crowd.Crowd.new()
-                made = godot_runtime.begin_node(class)
+                made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<crowd.Crowd>(m.state).write(first) }
             }
             _ => {}

@@ -22,6 +22,19 @@ buttons, levels kept as resources and a saved score file.
 **Close Godot before you build, and open it again afterwards.** Godot loads a library once per run. On
 Windows it also keeps the file locked, and the build tells you so.
 
+### Building while the editor is open
+
+```sh
+python tools/tendon.py build examples/hello --reload
+```
+
+An open editor loads this build when you go back to its window. Restart it once after the first one. From then on
+each build with `--reload` is enough. A game that is running keeps the build it started with, so play it again.
+
+Nodes in open scenes keep their saved properties. Anything else they remember starts over
+([the details](decisions/0007-reload.md)). Each of these builds changes `tendon.gdextension`, so build once without `--reload`
+before you commit.
+
 ## What is in an extension
 
 | File | |

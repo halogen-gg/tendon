@@ -475,9 +475,10 @@ class Gate:
         """The typed bindings and node classes, used from both sides, then misused."""
         project = self.work / "probes" / "nodes" / "project"
         lib = self.blood_library("nodes", project / "bin", header=False)
-        for name in ("create", "free", "call_virtual", "call", "ptrcall"):
+        for name in ("create", "recreate", "free", "call_virtual", "call", "ptrcall"):
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
-            require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
+            # Both ways to make a state share one.
+            require(name == "recreate" or self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
         for name in ("job", "guarded_job", "job_over"):
             require(self.guarded(lib, f"tendon_{name}"), f"tendon_{name} lost its trap boundary")
         for name in ("ptrcall_plain", "call_plain"):
@@ -539,6 +540,90 @@ class Gate:
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
         return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
+
+    def reload(self):
+        """An open editor loads new builds, also ones with other state, properties and classes."""
+        clean = self.work / "clean"
+        copy_sources(clean)
+        folder = clean / "probes" / "nodes"
+        project = folder / "project"
+        notes, stop = project / "reload-notes.txt", project / "reload-stop.txt"
+        def build(*args):
+            code, out, err = self.tendon("reload", "build", folder, "--godot", self.engine.minor, *args)
+            require(code == 0, f"the build failed: {err.strip().splitlines()[-1:]}")
+            return Path(out.strip()), err
+        def change(path, *pairs):
+            text = path.read_text(encoding="utf-8")
+            for old, new in pairs:
+                require(text.count(old) == 1, f"could not change {path.name}")
+                text = text.replace(old, new)
+            path.write_text(text, encoding="utf-8", newline="\n")
+        def lines(count):
+            """Waits for the scene to write that many."""
+            until = time.monotonic() + 60
+            while True:
+                found = notes.read_text(encoding="utf-8").splitlines() if notes.is_file() else []
+                if len(found) >= count:
+                    return [json.loads(line) for line in found]
+                require(time.monotonic() < until and not editor.done(), f"the editor wrote {len(found)} of {count} lines (see reload.log)")
+                time.sleep(0.2)
+
+        first, err = build("--reload")
+        require("restart it once" in err, "nothing said that the editor has to be restarted")
+        again, err = build("--reload")
+        require(again == first and not err.strip(), "a build that changes nothing got a new name")
+        self.play("reload", *tendon.FIRST_SCAN, project=project)
+        tools, listed = folder / "src" / "tools.blood", folder / "nodes.json"
+        before = {p: p.read_bytes() for p in (tools, listed)}
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            editor = pool.submit(self.play, "reload", "--editor", "res://reload.tscn", project=project)
+            try:
+                lines(1)
+                # Another field in front, another property, other code, and a class that is gone.
+                change(tools, ("pub struct Marker {\n", "pub struct Marker {\n    glow: i64 = 7\n"), ("-> i64 { 1 }", "-> i64 { 2 }"))
+                change(listed, ('{ "name": "note",', '{ "name": "glow", "type": "int" }, { "name": "note",'),
+                       ('    { "name": "TendonPlain", "parent": "Node", "state": "nodes.Plain", "properties": [{ "name": "size", "type": "int" }] },\n', ""))
+                second, _ = build("--reload")
+                lines(3)
+                for path, text in before.items():
+                    path.write_bytes(text)
+                third, _ = build("--reload")
+                found = lines(5)
+                # Godot writes its class docs anew after a reload, and crashes if it quits meanwhile. An extension
+                # in C does the same, see docs/decisions/0007-reload.md.
+                time.sleep(5)
+            finally:
+                stop.write_text("", encoding="utf-8")
+            text = editor.result()
+        require(len({first, second, third}) == 3, "two builds got the same name")
+        def state(version, glow):
+            return {"version": [version] * 3, "marker": [20, "kept", [1, "two"]], "beacon": [40, "plain", []], "asleep": 30,
+                    "sword": [5, "blade", 2.5, ["a", "b"], 25], "glow": glow, "running": True, "same": True,
+                    "classes": ["TendonMarker", "TendonBeacon", "TendonAsleep", "TendonSword"], "new": [40, version, True]}
+        want = [state(1, None), {"seen_at_once": 0}, state(2, 7), {"seen_at_once": 0}, state(1, None)]
+        for number, (a, b) in enumerate(zip(found, want, strict=True)):
+            require(a == b, f"line {number} is {a}, not {b}")
+        # main.gd uses the class that was gone for a while.
+        errors = [line for line in text.splitlines() if "ERROR" in line and not any(w in line for w in ("nodes.Broken.new", "p_image.is_null()", "TendonPlain"))]
+        require(not errors and "leaked" not in text and "never freed" not in text, f"the editor reported {errors[:1] or 'something left behind'}")
+
+        require(third.name in {p.name for p in (project / "bin").iterdir()}, "the last build is gone")
+
+        # An export takes the plain name and leaves such a project as it is. A normal build ends it.
+        folder = clean / "examples" / "hello"
+        project = folder / "project"
+        def files():
+            return {p.name: p.read_bytes() for p in [project / "tendon.gdextension", *(project / "bin").iterdir()]}
+        build("--reload")
+        kept, app = files(), self.work / "reload-app"
+        code, _, err = self.tendon("reload", "export", folder, "--to", app, "--godot", self.engine.minor)
+        require(code == 0 and files() == kept, f"the export failed or changed the project: {err.strip().splitlines()[-1:]}")
+        require([p.name for p in app.iterdir() if p.suffix in (".dll", ".so")] == [tendon.library_files("hello")[tendon.SYSTEM]], "the export has another library")
+        self.app("reload", app / f"hello{tendon.EXE}", "--quit-after", "30")
+        plain, _ = build()
+        require([p.name for p in (project / "bin").iterdir()] == [plain.name] and plain.name == tendon.library_files("hello")[tendon.SYSTEM], "a normal build left others behind")
+        require(not tendon.reloads(project), "after a normal build the project is still open for reloads")
+        return "3 builds in one editor session, with other state, properties and classes"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
@@ -897,7 +982,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase in ("P1", "P2", "P3"):
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
         if phase in ("P2", "P3"):
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
@@ -908,7 +993,7 @@ class Gate:
                 first += [(f"{minor}: Godot", "godot_editor"), (f"{minor}: API dumps", "api_dumps"), (f"{minor}: bindings", "older_bindings")]
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
-                    [("nodes", "nodes")], [("shutdown", "shutdown")], [("other Godot", "other_godot")], [("game", "game")],
+                    [("nodes", "nodes")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
                     [("3D game", "game_3d")], [("puzzle game", "game_ui")])]
         return first, groups
 

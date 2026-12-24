@@ -215,6 +215,7 @@ pub struct Callbacks {
     guarded_ptrcall: u64
     guarded_clean: u64
     create: std.ffi.CFn<fn(u64, u8) -> u64>
+    recreate: std.ffi.CFn<fn(u64, u64) -> u64>
     free: std.ffi.CFn<fn(u64, u64) -> ()>
     get_virtual: std.ffi.CFn<fn(u64, u64, u32) -> u64>
     call_virtual: std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>
@@ -240,6 +241,7 @@ pub struct Entered {
 
 @derive(Copy)
 pub struct Made {
+    /// What Godot gets back: the object, or the handle for one that was there already.
     object: u64
     state: u64
 }
@@ -307,7 +309,7 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
         validate_property_func: std.ffi.CFn.null(), notification_func: std.ffi.CFn.null(),
         to_string_func: std.ffi.CFn.null(), reference_func: std.ffi.CFn.null(), unreference_func: std.ffi.CFn.null(),
         create_instance_func: functions.create, free_instance_func: functions.free,
-        recreate_instance_func: std.ffi.CFn.null(), get_virtual_func: std.ffi.CFn.null(),
+        recreate_instance_func: functions.recreate, get_virtual_func: std.ffi.CFn.null(),
         get_virtual_call_data_func: functions.get_virtual, call_virtual_with_data_func: functions.call_virtual,
         class_userdata: at.raw(),
     })
@@ -480,7 +482,6 @@ pub fn Runtime.add_signal(rt: Runtime, class: u64, name: std.ffi.CStr) needs { s
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
 pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() == 0 { return }
-    if rt.live() != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
     let e = extension(rt)
     for i in 0..e.class_count {
         let at = class_at(e, e.class_count - 1 - i).raw()
@@ -490,6 +491,8 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         free_name(rt, at + NAME_AT + 8)
         free_name(rt, at + NAME_AT + 16)
     }
+    // Before it loads a new build, the editor takes the state of living nodes away while their class goes.
+    if rt.live() != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
     for i in 0..e.callback_count {
         let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(i).raw()
         if std.ffi.Ptr.from_raw<VirtualRecord>(at).read().name != 0 { free_name(rt, at + std.mem.size_of<VirtualRecord>() - 16) }
@@ -503,8 +506,9 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
 
 // Instances
 
-/// Constructs the engine's half of a node. The caller writes the state, then calls `finish_node`.
-pub fn begin_node(record: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Calls } {
+/// Constructs the engine's half of a node. The caller writes the state, then calls `finish_node`. After the
+/// editor has loaded a new build, `old` is an object that is there already and needs its state. Otherwise it is 0.
+pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Calls } {
     let class = std.ffi.Ptr.from_raw<ClassRecord>(record).read()
     let rt = Runtime.from_userdata(class.runtime)
     if !rt.on_main_thread() {
@@ -515,18 +519,19 @@ pub fn begin_node(record: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Cal
     let head = std.mem.size_of<Header>()
     let block = rt.alloc(head + body_size(class))
     if block == 0 { return .None }
-    let object = t.classdb_construct_object3(record + NAME_AT + 16)
+    let object = if old != 0 { old } else { t.classdb_construct_object3(record + NAME_AT + 16) }
     let handle = if object == 0 { 0 } else { rt.add_instance(object) }
     if handle == 0 {
-        if object != 0 { t.object_destroy(object) }
+        if object != 0 && old == 0 { t.object_destroy(object) }
         rt.release(block)
         return .None
     }
     let _ = rt.set_value(handle, block.to_i64())
     std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class) })
     start_slots(rt, class, block + head + slots_at(class.size))
-    t.object_set_instance(object, record + NAME_AT, handle)
-    .Some(Made { object, state: block + head })
+    // Godot ties an old object to what it gets back itself.
+    if old == 0 { t.object_set_instance(object, record + NAME_AT, handle) }
+    .Some(Made { object: if old == 0 { object } else { handle }, state: block + head })
 }
 
 /// Sends the notification every new object gets, if Godot asked for it.

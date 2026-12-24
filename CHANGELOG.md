@@ -4,7 +4,8 @@
 
 ## Unreleased
 
-- A Blood class can extend another Blood class
+- A Blood class can extend another Blood class, and replace its callbacks and methods
+- `build --reload`: an open editor loads the new build without a restart
 
 ## 1.1.0
 
