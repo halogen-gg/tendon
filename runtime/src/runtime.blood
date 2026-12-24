@@ -3,6 +3,9 @@
 /// Blood has no globals, so everything lives in one block from the engine's allocator. Its address
 /// is the `userdata` Godot hands back to each callback. The block stays valid from `Runtime.start`
 /// to `Runtime.stop`.
+///
+/// Starting and stopping go through `Runtime.door` instead: eight bytes that are never freed, like the
+/// library itself, and hold 0 once the runtime is gone. So stopping twice does nothing.
 namespace godot_runtime
 
 /// Names the extension may intern, by index.
@@ -37,6 +40,7 @@ priv struct State {
     variant_to_int: u64
     /// Memory the extension keeps for itself, or 0. Freed with the runtime.
     user: u64
+    door: u64
     /// Holds an integer for the length of one engine call that cannot call back into us.
     cell: i64
 }
@@ -134,7 +138,7 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     let rt = Runtime { base }
     rt.save(State {
         live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0 },
-        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, cell: 0,
+        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, user: 0, door: 0, cell: 0,
     })
     let (major, minor) = rt.version()
     if major != godot.raw.ENGINE_MAJOR || minor != godot.raw.ENGINE_MINOR {
@@ -154,8 +158,12 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
         rt.stop()
         return .None
     }
+    let door = rt.alloc(8)
+    if door == 0 { rt.stop(); return .None }
+    std.ffi.MutPtr.from_raw<u64>(door).write(base)
     let s = rt.load()
     rt.save(State {
+        door,
         int_to_variant: s.table.get_variant_from_type_constructor(godot.raw.VARIANT_TYPE_INT),
         variant_to_int: s.table.get_variant_to_type_constructor(godot.raw.VARIANT_TYPE_INT),
         ..s
@@ -166,6 +174,14 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
 /// The runtime behind a callback's `userdata`.
 pub fn Runtime.from_userdata(userdata: u64) -> Runtime needs { std.Unsafe } { Runtime { base: userdata } }
 pub fn Runtime.userdata(rt: Runtime) -> u64 { rt.base }
+
+/// The `userdata` for `initialize` and `deinitialize`.
+pub fn Runtime.door(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().door }
+/// Nothing if the runtime has stopped.
+pub fn Runtime.behind(door: u64) -> Option<Runtime> needs { std.Unsafe } {
+    let base = if door == 0 { 0 } else { std.ffi.Ptr.from_raw<u64>(door).read() }
+    if base == 0 { .None } else { .Some(Runtime { base }) }
+}
 
 priv fn Runtime.load(rt: Runtime) -> State needs { std.Unsafe } { std.ffi.Ptr.from_raw<State>(rt.base).read() }
 priv fn Runtime.save(rt: Runtime, s: State) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<State>(rt.base).write(s) }
@@ -208,6 +224,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     for i in 0..NAME_CAPACITY {
         if names.read_at(i) != 0 { godot.raw.Calls.call_ptr_destructor(destroy, names.add(i).raw()) }
     }
+    if s.door != 0 { std.ffi.MutPtr.from_raw<u64>(s.door).write(0) }
     rt.release(s.live_check.slots)
     rt.release(s.user)
     rt.release(rt.base)

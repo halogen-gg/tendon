@@ -85,7 +85,7 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
         let .Some(rt) = godot_runtime.Runtime.start(get_proc, library, Symbols.initialize_ptr().raw()) else { return 0 }
         out.write(godot.raw.Initialization {
             minimum_initialization_level: godot.raw.INITIALIZATION_SCENE,
-            userdata: rt.userdata(),
+            userdata: rt.door(),
             initialize: Symbols.initialize_ptr(),
             deinitialize: Symbols.deinitialize_ptr(),
         })
@@ -96,14 +96,15 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
 @c_fn("swarm_initialize")
 pub fn initialize(userdata: u64, level: i32) {
     provide { std.Unsafe, Symbols } { provide { godot.raw.Calls } {
-        if level == godot.raw.INITIALIZATION_SCENE { register(godot_runtime.Runtime.from_userdata(userdata)) }
+        let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+        if level == godot.raw.INITIALIZATION_SCENE { register(rt) }
     } }
 }
 
 @c_fn("swarm_deinitialize")
 pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
         if level == godot.raw.INITIALIZATION_SCENE {
             rt.table().classdb_unregister_extension_class(rt.library(), rt.name(CLASS))
         }

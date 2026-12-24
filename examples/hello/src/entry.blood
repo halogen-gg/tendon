@@ -36,7 +36,7 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
         let .Some(rt) = godot_runtime.Runtime.start(get_proc, library, Symbols.initialize_ptr().raw()) else { return 0 }
         out.write(godot.raw.Initialization {
             minimum_initialization_level: godot.raw.INITIALIZATION_SCENE,
-            userdata: rt.userdata(), initialize: Symbols.initialize_ptr(), deinitialize: Symbols.deinitialize_ptr(),
+            userdata: rt.door(), initialize: Symbols.initialize_ptr(), deinitialize: Symbols.deinitialize_ptr(),
         })
         1
     } }
@@ -48,8 +48,8 @@ pub fn initialize(userdata: u64, level: i32) {
         if level != godot.raw.INITIALIZATION_SCENE { return }
         Guarded.register(Symbols.guarded_register_ptr().raw(), userdata)
         if godot_runtime.Traps.trapped(godot_runtime.Traps.trapped_ptr().raw()) != 0 {
-            let t = godot_runtime.Runtime.from_userdata(userdata).table()
-            t.print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
+            let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+            rt.table().print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
         }
     } }
 }
@@ -57,7 +57,7 @@ pub fn initialize(userdata: u64, level: i32) {
 @c_fn("tendon_deinitialize")
 pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
         if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
         if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
     } }
@@ -65,7 +65,7 @@ pub fn deinitialize(userdata: u64, level: i32) {
 
 @c_fn("tendon_guarded_register")
 pub fn guarded_register(userdata: u64) {
-    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { register(godot_runtime.Runtime.from_userdata(userdata)) } }
+    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt) } } }
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {

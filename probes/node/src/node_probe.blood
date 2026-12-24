@@ -64,7 +64,7 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
         let .Some(rt) = godot_runtime.Runtime.start(get_proc, library, Symbols.initialize_ptr().raw()) else { return 0 }
         out.write(godot.raw.Initialization {
             minimum_initialization_level: godot.raw.INITIALIZATION_SCENE,
-            userdata: rt.userdata(),
+            userdata: rt.door(),
             initialize: Symbols.initialize_ptr(),
             deinitialize: Symbols.deinitialize_ptr(),
         })
@@ -84,7 +84,7 @@ priv fn level_message(starting: bool, level: i32) -> std.ffi.CStr {
 @c_fn("tendon_initialize")
 pub fn initialize(userdata: u64, level: i32) {
     provide { std.Unsafe, Symbols } { provide { godot.raw.Calls } {
-        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
         rt.print(level_message(true, level))
         if level == godot.raw.INITIALIZATION_SCENE { register(rt) }
     } }
@@ -93,7 +93,7 @@ pub fn initialize(userdata: u64, level: i32) {
 @c_fn("tendon_deinitialize")
 pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let rt = godot_runtime.Runtime.from_userdata(userdata)
+        let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
         rt.print(level_message(false, level))
         if level == godot.raw.INITIALIZATION_SCENE {
             if rt.live() != 0 { rt.reject(c"TendonProbe instances still alive at shutdown", c"deinitialize") }

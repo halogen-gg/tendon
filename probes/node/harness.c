@@ -118,8 +118,8 @@ static void register_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringN
 }
 static void register_method(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionClassMethodInfo *m) {
     (void)l, (void)c;
-    strcpy(methods[method_count].name, text_of(m->name));
-    methods[method_count++].info = *m;
+    strcpy(methods[method_count % 16].name, text_of(m->name));
+    methods[method_count++ % 16].info = *m;
 }
 static void unregister(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr n) { (void)l, (void)n; registered--; }
 
@@ -247,7 +247,15 @@ int main(int argc, char **argv) {
     errors = 0;
     for (int level = 3; level >= 0; level--) init.deinitialize(init.userdata, (GDExtensionInitializationLevel)level);
     check(registered == 0 && errors == 0, "class unregistered");
-    check(blocks == 0 && names == 0, "every block and name released");
+    /* Eight bytes stay, so the library can tell that it was shut down. */
+    check(blocks == 1 && names == 0, "every other block and name released");
+    for (int level = 3; level >= 0; level--) init.deinitialize(init.userdata, (GDExtensionInitializationLevel)level);
+    for (int level = 0; level <= 3; level++) init.initialize(init.userdata, (GDExtensionInitializationLevel)level);
+    check(registered == 0 && errors == 0 && blocks == 1 && names == 0 && last_trap() == 0, "shutting down twice, or starting after that, does nothing");
+    check(entry(get_proc, &token, &init) == 1, "a new start works");
+    for (int level = 0; level <= 3; level++) init.initialize(init.userdata, (GDExtensionInitializationLevel)level);
+    for (int level = 3; level >= 0; level--) init.deinitialize(init.userdata, (GDExtensionInitializationLevel)level);
+    check(registered == 0 && errors == 0 && blocks == 2 && names == 0, "and stops again");
     check(CLOSE(library) && last_trap() == 0, "library stays mapped after it is closed");
 
     printf("harness: %d checks, %d failures\n", checks, failures);

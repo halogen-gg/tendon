@@ -187,6 +187,7 @@ priv fn cleared(rt: Runtime, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Ca
 
 /// Makes room for the classes and methods that follow.
 pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    if rt.user() != 0 { return false }
     rt.set_name(ENTER_TREE, c"_enter_tree")
     rt.set_name(READY, c"_ready")
     rt.set_name(PROCESS, c"_process")
@@ -379,6 +380,7 @@ pub fn Runtime.add_signal(rt: Runtime, class: u64, name: std.ffi.CStr) needs { s
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
 pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() == 0 { return }
+    if rt.live() != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
     let e = extension(rt)
     for i in 0..e.class_count {
         let at = class_at(e, e.class_count - 1 - i).raw()

@@ -26,6 +26,11 @@ Only the thread that loaded the extension may call Blood nodes.
 
 A `RefCounted` that a callback gets or makes is held until the outermost callback ends, also if it traps. `keep()` holds it longer, `release()` gives that back. Because a handle is an id, forgetting `keep()` gives the error above and not a crash.
 
+## Shutting down
+
+Godot tells an extension once to stop. If it ever did so twice, the memory behind the extension would be
+gone, so eight bytes per start are kept on purpose to say so. Everything else is freed.
+
 ## Text
 
 Text crosses as `str`. The strings Godot needs are made for one call and freed after it. If a call is refused after its text was made, for example because another argument is a freed object, those few bytes stay allocated.

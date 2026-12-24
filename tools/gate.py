@@ -325,8 +325,8 @@ class Gate:
         link = [] if WINDOWS else ["-ldl", "-pthread"]
         self.cc("harness", "-Wno-cast-function-type", self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
         out, _ = self.ok("harness", exe, lib)
-        self.checks(out.replace("harness: ", "done: "), 34)
-        return "34 checks without Godot"
+        self.checks(out.replace("harness: ", "done: "), 37)
+        return "37 checks without Godot"
 
     def editor(self):
         # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits
@@ -395,6 +395,29 @@ class Gate:
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
         return "45 checks from GDScript and Blood"
+
+    def shutdown(self):
+        """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
+        project = self.work / "probes" / "nodes" / "project"
+        lib = self.blood_library("nodes", project / "bin", header=False)
+        exe = self.work / f"nodes_harness{tendon.EXE}"
+        self.cc("shutdown", "-Wno-cast-function-type", self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
+        out, _ = self.ok("shutdown", exe, lib)
+        self.checks(out, 8)
+        self.play("shutdown", *tendon.FIRST_SCAN, project=project)
+        for _ in range(LAUNCHES):
+            text = self.play("shutdown", "--quit-after", "2000", project=project)
+            self.checks(text, 45)
+            require("leaked" not in text and "never freed" not in text, "something was left behind at shutdown")
+        api = self.work / "sdk" / "generated" / "api.blood"
+        text = api.read_text(encoding="utf-8")
+        changed, count = re.subn(r'(c"Label", c"set_text", )(\d+)', lambda m: m[1] + str(int(m[2]) + 1), text)
+        require(count == 1, "could not change a method hash")
+        api.write_text(changed, encoding="utf-8", newline="\n")
+        self.blood_library("nodes", project / "bin", header=False)
+        _, out, err = self.run("shutdown", self.godot, "--headless", "--path", project, "--quit-after", "2000")
+        require("This engine lacks a method the bindings need" in out + err and "set_text" in out + err, "a changed method went unnoticed")
+        return f"8 checks, {LAUNCHES} clean runs, changed method refused"
 
     def tendon(self, log, *args, **kw):
         return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)
@@ -488,7 +511,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm")], [("nodes", "nodes")], [("package", "package"), ("game", "game")]]
+            groups += [[("swarm", "swarm")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")]]
         return first, groups
 
     def run_steps(self, phase):

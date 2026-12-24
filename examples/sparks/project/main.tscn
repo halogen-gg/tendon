@@ -202,6 +202,7 @@ theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
 [node name="Message" type="Label" parent="."]
+visible = false
 offset_left = 270
 offset_top = 185
 offset_right = 690

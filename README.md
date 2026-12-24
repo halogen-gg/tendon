@@ -58,7 +58,9 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 ```
 
 [Your first node](docs/getting-started.md) builds this and runs it.
-[`examples/sparks`](examples/sparks) is a whole small game.
+[`examples/sparks`](examples/sparks) is a whole small game:
+
+<img src="assets/sparks.png" alt="Sparks: a red bead among drifting stones and yellow sparks" width="640">
 
 ## How it works
 
