@@ -17,6 +17,7 @@ pub extern service Symbols {
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
 }
 
@@ -28,6 +29,7 @@ pub extern service Guarded {
     @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
     @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
     @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
+    @indirect fn clean(fp: u64, userdata: u64, error: u64);
     @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -82,7 +84,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
         guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
-        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
+        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
     rt.add_class(0, c"Walker", c"CharacterBody3D", std.mem.size_of<lanterns.Walker>(), functions)
@@ -401,12 +403,21 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        let why = godot_runtime.Traps.message(message)
+                        // Before the error, because a script can listen to errors and call Blood again.
+                        let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
+                        if clean != 0 { Guarded.clean(clean, userdata, error) }
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                     }
                 }
             }
         }
     } }
+}
+
+@c_fn("tendon_guarded_clean")
+pub fn guarded_clean(userdata: u64, error: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_unpacked(userdata, error) } }
 }
 
 @c_fn("tendon_guarded_call")

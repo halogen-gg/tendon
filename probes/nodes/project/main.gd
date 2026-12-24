@@ -217,6 +217,7 @@ func _ready() -> void:
 	check(subject.read_meta("loop") == "", "and nesting without end")
 	subject.remove_meta("loop")
 	check(subject.array_then_trap([1]) == {}, "a trap in a method that returns a dictionary gives an empty one")
+	left_by_traps(subject)
 	subject.pass_freed_in_array()
 	check(not subject.has_meta("freed") and subject.echo("ok") == "ok!", "a freed object in an array is refused")
 	subject.call_myself()
@@ -284,3 +285,21 @@ func _ready() -> void:
 func finish() -> void:
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## A call by name gets its arguments as copies, and a trap must not leave them behind.
+func left_by_traps(subject: TendonSubject) -> void:
+	for method in ["array_then_trap", "write_to_freed"]:
+		subject.callv(method, [[RefCounted.new()]])
+		subject.echo("")
+		var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
+		var bytes := Performance.get_monitor(Performance.MEMORY_STATIC)
+		Engine.print_error_messages = false
+		for i in 200:
+			subject.callv(method, [[RefCounted.new(), "text"]])
+		Engine.print_error_messages = true
+		# What a trapped call held is let go when the next one ends.
+		subject.echo("")
+		objects = Performance.get_monitor(Performance.OBJECT_COUNT) - objects
+		bytes = Performance.get_monitor(Performance.MEMORY_STATIC) - bytes
+		check(objects == 0 and bytes < 4096, "%s leaves nothing behind (%d objects, %d bytes)" % [method, objects, bytes])

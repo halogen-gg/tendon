@@ -76,9 +76,12 @@ pub const SUPPORT: str = """
         priv fn open(bytes: u64) -> u64;
         priv fn close(frame: u64);
         priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
+        /// The object itself, for `call_on` and `call_container`. A freed one ends the callback.
+        priv fn receiver(id: u64, name: std.ffi.CStr) -> u64;
+        priv fn call_on(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64);
         priv fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64);
         /// For a method that returns an array or dictionary of type `kind`.
-        priv fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, is_static: bool, id: u64, frame: u64, out: u64, kind: i32);
+        priv fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64, kind: i32);
         priv fn end_container(at: u64, kind: i32);
         priv fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>);
         priv fn get_array(at: u64) -> Vec<Variant>;
@@ -598,12 +601,16 @@ pub const SUPPORT: str = """
             if out != 0 { word(out).write(0) }
             send(base, bind(base, method, class, name, hash), object, frame, out)
         }
+        fn receiver(id: u64, name: std.ffi.CStr) -> u64 { live(base, id, name) }
+        fn call_on(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64) {
+            if out != 0 { word(out).write(0) }
+            send(base, bind(base, method, class, name, hash), object, frame, out)
+        }
         fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64) {
             if out != 0 { word(out).write(0) }
             send(base, bind(base, method, class, name, hash), 0, frame, out)
         }
-        fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, is_static: bool, id: u64, frame: u64, out: u64, kind: i32) {
-            let object = if is_static { 0 } else { live(base, id, name) }
+        fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64, kind: i32) {
             let b = bind(base, method, class, name, hash)
             make(base, out, kind)
             send(base, b, object, frame, out)

@@ -125,20 +125,23 @@ pub fn emit_method(m: MethodIr, index: u64, sizes: Map<str, u64>, mut out: str) 
         puts.push("    Godot.put_${wire(p.ty)}(frame, $i, $at, ${widen(p.ty, p.name)})\n")
         at += size_of(p.ty, sizes)
     }
+    // A freed object ends the callback, so look before making texts and arrays that nobody would free.
+    let early = !m.is_static && ends.len() > 0
     let ret = match m.ret { .Some(ty) => " -> ${shown(ty)}", .None => "" }
     let bytes = at + match m.ret { .Some(ty) => size_of(ty, sizes), .None => 0 }
     out.push("pub fn ${m.class}.${m.name}($signature)$ret needs { Godot } {\n")
+    if early { out.push("    let callee = Godot.receiver(this.id, c\"${m.source}\")\n") }
     out.push("    let frame = Godot.open($bytes)\n$puts")
     let into = match m.ret { .Some(_) => "frame + $at", .None => "0" }
-    let target = if m.is_static { "" } else { ", this.id" }
+    let target = if m.is_static { "" } else if early { ", callee" } else { ", this.id" }
     let made = match m.ret { .Some(ty) => is_container(ty), .None => false }
     if made {
         // The engine assigns to the result, so there has to be a container already.
         let kind = match m.ret { .Some(ty) => kind_of(ty), .None => "" }
-        let id = if m.is_static { "0" } else { "this.id" }
-        out.push("    Godot.call_container($index, c\"${m.class}\", c\"${m.source}\", ${m.hash}, ${m.is_static}, $id, frame, $into, $kind)\n")
+        let object = if m.is_static { "0" } else if early { "callee" } else { "Godot.receiver(this.id, c\"${m.source}\")" }
+        out.push("    Godot.call_container($index, c\"${m.class}\", c\"${m.source}\", ${m.hash}, $object, frame, $into, $kind)\n")
     } else {
-        let call = if m.is_static { "call_static" } else { "call" }
+        let call = if m.is_static { "call_static" } else if early { "call_on" } else { "call" }
         out.push("    Godot.$call($index, c\"${m.class}\", c\"${m.source}\", ${m.hash}$target, frame, $into)\n")
     }
     match m.ret {

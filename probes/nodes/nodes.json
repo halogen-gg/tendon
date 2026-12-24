@@ -36,6 +36,7 @@
         { "name": "array_then_trap", "arguments": [{ "name": "list", "type": "Array" }], "returns": "Dictionary" },
         { "name": "read_meta", "arguments": [{ "name": "key", "type": "String" }], "returns": "String" },
         { "name": "pass_freed_in_array" },
+        { "name": "write_to_freed", "arguments": [{ "name": "list", "type": "Array" }] },
         { "name": "churn", "arguments": [{ "name": "times", "type": "int" }] },
         { "name": "calls", "returns": "String" },
         { "name": "mix", "arguments": [{ "name": "a", "type": "int" }, { "name": "b", "type": "float" }, { "name": "c", "type": "bool" }], "returns": "float" },

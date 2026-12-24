@@ -1,8 +1,8 @@
-extends SceneTree
-## Misuse and repetition: godot --headless --path . --script stress.gd
+extends Node
+## Misuse and repetition: godot --headless --path . res://stress.tscn
 ## The deliberate mistakes make Godot print errors. What counts is that every check passes.
 
-const CYCLES := 1000
+const CYCLES := 10000
 
 var checks := 0
 var failures := 0
@@ -15,10 +15,10 @@ func check(ok: bool, what: String) -> void:
 	print("PASS " if ok else "FAIL ", what)
 
 
-# A failed call ends the function it is in, so each mistake gets its own.
+# In the editor's Godot a failed call ends the function it is in, so each mistake gets its own. In an
+# exported game the function goes on, and the call gives null.
 func dynamic_trap(node: Node) -> Variant:
-	node.trap()
-	return "not stopped"
+	return node.trap()
 
 
 func typed_trap(node: TendonProbe) -> int:
@@ -26,21 +26,18 @@ func typed_trap(node: TendonProbe) -> int:
 
 
 func too_many(node: Node) -> Variant:
-	node.add(1, 2)
-	return "not stopped"
+	return node.add(1, 2)
 
 
 func wrong_type(node: Node) -> Variant:
-	node.add("text")
-	return "not stopped"
+	return node.add("text")
 
 
 func off_thread(node: Node) -> Variant:
-	node.answer()
-	return "not stopped"
+	return node.answer()
 
 
-func _process(_delta: float) -> bool:
+func _ready() -> void:
 	var probe := TendonProbe.new()
 	check(dynamic_trap(probe) == null, "a trap fails the call")
 	check(probe.answer() == 42, "still usable after a trap")
@@ -66,7 +63,7 @@ func _process(_delta: float) -> bool:
 		nodes.append(TendonProbe.new())
 	check(probe.live_count() == CYCLES + 1, "%d alive at once" % CYCLES)
 	for node in nodes:
-		root.add_child(node)
+		add_child(node)
 	ok = nodes.all(func(node: TendonProbe) -> bool: return node.is_inside_tree())
 	check(ok, "all in the tree")
 	for node in nodes:
@@ -76,5 +73,4 @@ func _process(_delta: float) -> bool:
 	probe.free()
 
 	print("done: %d checks, %d failures" % [checks, failures])
-	quit(0 if failures == 0 and checks == 13 else 1)
-	return true
+	get_tree().quit(0 if failures == 0 and checks == 13 else 1)

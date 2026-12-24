@@ -72,10 +72,13 @@ priv fn is_identifier(name: str) -> bool {
     true
 }
 
-priv fn is_class(name: str) -> bool { is_identifier(name) && name.byte(0) >= 65 && name.byte(0) <= 90 }
+/// Blood takes 128 bytes, and some names get a prefix.
+const LONGEST_NAME: u64 = 100
+priv fn is_class(name: str) -> bool { is_identifier(name) && name.len() <= LONGEST_NAME && name.byte(0) >= 65 && name.byte(0) <= 90 }
 
 priv fn check_name(name: str, what: str) fails { GenError } {
     if !is_identifier(name) { fail GenError.Unsupported { why: "$what \"$name\" is not a valid name" } }
+    if name.len() > LONGEST_NAME { fail GenError.Unsupported { why: "$what \"$name\" is longer than $LONGEST_NAME letters" } }
 }
 
 /// The `VARIANT_TYPE_` name of a type as written in the file.
@@ -228,7 +231,6 @@ priv fn home_of(state: str) -> str {
 /// The two functions a game uses for a property Godot keeps.
 priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenError } {
     let parts = std.text.split(c.state, ".")
-    if parts.len() < 2 { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" needs a namespace" } }
     let owner = parts[parts.len() - 1].clone()
     let me = if c.parent == "Object" { "me" } else { "me.as_object()" }
     let item = packed_item(p.ty)
@@ -290,7 +292,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         let c = file.classes[id]
         if !is_class(c.name) || !is_class(c.parent) { fail GenError.Unsupported { why: "class \"${c.name}\" or its parent \"${c.parent}\" is not a valid class name" } }
         if !class_names.insert(c.name.clone()) { fail GenError.Unsupported { why: "two classes are called ${c.name}" } }
-        for part in std.text.split(c.state, ".") { check_name(part, "state of ${c.name}")? }
+        let parts = std.text.split(c.state, ".")
+        for part in parts {
+            check_name(part, "state of ${c.name}")?
+            if ident(part) != part { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" has a word that means something in Blood" } }
+        }
+        if parts.len() < 2 { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" needs a namespace" } }
         // Every kind of member shares one set of names in Godot.
         let members: Set<str> = Set.new()
         let above = known.above(c.parent)
@@ -430,6 +437,7 @@ const ENTRY: str = """
         @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
         @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
         @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+        @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
         @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     }
 
@@ -441,6 +449,7 @@ const ENTRY: str = """
         @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
         @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
         @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
+        @indirect fn clean(fp: u64, userdata: u64, error: u64);
         @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
         @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
         @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -495,7 +504,7 @@ const ENTRY: str = """
             trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
             guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
             guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
-            guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
+            guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
         }
         // REGISTER
     }
@@ -658,12 +667,21 @@ const ENTRY: str = """
                         let message = calls.message
                         let print_error = calls.print_error
                         if message != 0 {
-                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            let why = godot_runtime.Traps.message(message)
+                            // Before the error, because a script can listen to errors and call Blood again.
+                            let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
+                            if clean != 0 { Guarded.clean(clean, userdata, error) }
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                         }
                     }
                 }
             }
         } }
+    }
+
+    @c_fn("tendon_guarded_clean")
+    pub fn guarded_clean(userdata: u64, error: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_unpacked(userdata, error) } }
     }
 
     @c_fn("tendon_guarded_call")

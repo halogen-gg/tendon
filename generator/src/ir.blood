@@ -323,7 +323,7 @@ priv fn default_for(ty: Ty, text: str, known: Known) -> Option<str> {
 }
 
 /// Names the generated code uses inside every method.
-const LOCALS: [str; 4] = ["this", "frame", "out", "more"]
+const LOCALS: [str; 5] = ["this", "frame", "out", "more", "callee"]
 
 priv fn method(class: str, m: Method, known: Known, mut names: Names) -> MethodIr fails { Unbound } {
     if m.is_virtual { fail Unbound { why: "virtual" } }

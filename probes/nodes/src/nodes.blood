@@ -197,6 +197,13 @@ pub fn Subject.array_then_trap(mut s: Subject, me: godot.Node2D, list: Vec<godot
 /// What Blood sees in a value GDScript left in the node's metadata.
 pub fn Subject.read_meta(mut s: Subject, me: godot.Node2D, key: str) -> str needs { godot.Godot } { text_of(me.as_object().get_meta(key)) }
 
+/// The text and the array must not be made for nothing.
+pub fn Subject.write_to_freed(mut s: Subject, me: godot.Node2D, list: Vec<godot.Variant>) needs { godot.Godot } {
+    let n = godot.Node.new()
+    n.as_object().destroy()
+    n.as_object().set_meta("some text", godot.Variant.Array { value: list.clone() })
+}
+
 pub fn Subject.pass_freed_in_array(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
     let n = godot.Node.new()
     n.as_object().destroy()

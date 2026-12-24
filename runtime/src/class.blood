@@ -45,6 +45,8 @@ pub struct Extension {
     /// Arguments described so far for the next method or signal.
     arguments: u64
     argument_count: u64
+    /// The arguments of the innermost call by name that is running, as `unpack` left them, or 0.
+    unpacked: u64
 }
 
 /// Follows the `Extension`. Numbers the callbacks; `active[depth]` is the one running at that depth.
@@ -152,6 +154,8 @@ pub struct MethodRecord {
     slot: u64
     /// What the property starts with, if it is text. In C.
     text: u64
+    /// Frees the arguments of a call by name that trapped.
+    clean: u64
     room: [u64; 8]
 }
 
@@ -187,6 +191,7 @@ pub struct Callbacks {
     guarded_call_virtual: u64
     guarded_call: u64
     guarded_ptrcall: u64
+    guarded_clean: u64
     create: std.ffi.CFn<fn(u64, u8) -> u64>
     free: std.ffi.CFn<fn(u64, u64) -> ()>
     get_virtual: std.ffi.CFn<fn(u64, u64, u32) -> u64>
@@ -386,7 +391,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
-        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, room: [0; 8] })
+        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, room: [0; 8] })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
@@ -636,13 +641,34 @@ priv fn accepts(base: u64, t: godot.raw.Table, m: MethodRecord, args: u64, count
     true
 }
 
+/// What `unpack` puts in front of the arguments: the frame of the call around this one, and the address
+/// of this call's error, which no other running call shares.
+const UNPACKED: u64 = 16
+priv fn unpacked_at(base: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(base + std.mem.size_of<Extension>() - 8) }
+
+/// Frees what `unpack` made for a call that trapped, because `pack` never ran. `error` says which call.
+pub fn drop_unpacked(record: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let m = std.ffi.Ptr.from_raw<MethodRecord>(record).read()
+    let base = Runtime.from_userdata(m.runtime).user()
+    if base == 0 { return }
+    let start = unpacked_at(base).read()
+    if start == 0 { return }
+    let frame = std.ffi.Ptr.from_raw<u64>(start)
+    if frame.read_at(1) != error { return }
+    unpacked_at(base).write(frame.read())
+    let args = start + UNPACKED
+    drop_cell(base, args + m.count * (CELL + 8), m.returns)
+    for i in 0..m.count { drop_cell(base, address(args, i), m.types[i]) }
+}
+
 /// Turns Variants into typed arguments. On a mismatch it tells the script and returns nothing.
 pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi.MutPtr<godot.raw.CallError>) -> Option<Unpacked>
     needs { std.Unsafe, godot.raw.Calls } {
     let t = Runtime.from_userdata(e.runtime).table()
     if !accepts(e.context, t, m, args, count, error) { return .None }
     let given = std.ffi.Ptr.from_raw<u64>(args)
-    let frame = godot.Context.reserve(e.context, m.count * (CELL + 8) + CELL)
+    let start = godot.Context.reserve(e.context, UNPACKED + m.count * (CELL + 8) + CELL)
+    let frame = start + UNPACKED
     for i in 0..m.count {
         // Any value goes to the method as it is, and stays the script's.
         if m.types[i] == godot.raw.VARIANT_TYPE_NIL {
@@ -660,12 +686,17 @@ pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi
     for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(ret).write_at(i, 0) }
     // The method replaces what is there, so there has to be something.
     if is_container(m.returns) { godot.make(e.context, ret, m.returns) }
+    let last = unpacked_at(e.context)
+    std.ffi.MutPtr.from_raw<u64>(start).write(last.read())
+    std.ffi.MutPtr.from_raw<u64>(start).write_at(1, error.raw())
+    last.write(start)
     .Some(Unpacked { args: frame, ret })
 }
 
 /// Hands the result to the script and frees what `unpack` made.
 pub fn pack(e: Entered, m: MethodRecord, u: Unpacked, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) needs { std.Unsafe, godot.raw.Calls } {
     let t = Runtime.from_userdata(e.runtime).table()
+    unpacked_at(e.context).write(std.ffi.Ptr.from_raw<u64>(u.args - UNPACKED).read())
     if m.returns == ANY {
         t.variant_new_copy(ret, u.ret)
         t.variant_destroy(u.ret)
@@ -678,7 +709,7 @@ pub fn pack(e: Entered, m: MethodRecord, u: Unpacked, ret: u64, error: std.ffi.M
     for i in 0..m.count {
         drop_cell(e.context, address(u.args, i), m.types[i])
     }
-    godot.Context.give_back(e.context, u.args)
+    godot.Context.give_back(e.context, u.args - UNPACKED)
     error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
 }
 

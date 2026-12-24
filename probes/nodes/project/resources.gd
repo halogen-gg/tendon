@@ -133,6 +133,7 @@ func _ready() -> void:
 	check(level.par == 6 and level.title == "changed", "a trap undoes the struct but not these")
 	var thread := Thread.new()
 	thread.start(func() -> String: return level.title)
-	check(thread.wait_to_finish() == "" and level.title == "changed", "another thread is refused")
+	# The editor's Godot ends the lambda, an exported game goes on with null.
+	check(not thread.wait_to_finish() and level.title == "changed", "another thread is refused")
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
