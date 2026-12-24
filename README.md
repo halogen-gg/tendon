@@ -39,7 +39,7 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 |---|---|---|
 | **H0** | Pinned compiler on Windows and Linux, tests that can fail | Done |
 | **P0** | Godot loads a Blood library and calls a method on a Blood node | Done |
-| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | In progress |
+| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | Done |
 | **P2** | 3D, resources, docs, benchmarks, v1.0 | |
 
 ## A node in Blood
