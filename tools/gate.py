@@ -46,7 +46,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 117
+NODE_CHECKS = 118
 # What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
 FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
@@ -340,7 +340,12 @@ class Gate:
         dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
         manifest = json.loads(made["sdk/generated/manifest.json"])
         wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
-        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["sdk/generated/api.blood"])
+        # Our own ways to call `Object.set`, one for each kind of packed array.
+        setter = rb"pub fn Object\.set_packed_(\w+)_array\(.*?\n}\n"
+        api = made["sdk/generated/api.blood"]
+        kinds = sorted(c["name"][6:-5].lower() for c in dump["builtin_classes"] if c["name"].startswith("Packed"))
+        require(sorted(k.decode() for k in re.findall(setter, api, re.S)) == kinds, "a packed array has no setter, or more than one")
+        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', re.sub(setter, b"", api, flags=re.S))
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
@@ -807,10 +812,15 @@ class Gate:
         require(app.is_file(), f"the export produced nothing (see {log}.log)")
         return app
 
+    def exported_run(self, log, app, *args):
+        """Each run has a user:// folder of its own. The same game for two Godots would share one."""
+        with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
+            return self.run(log, app, *args, cwd=app.parent, timeout=90, env=tendon.own_temp(tmp))
+
     def scene_of(self, log, app, scene, *args):
         """Runs one scene of an exported project. A release build doesn't take the scene as an argument."""
         (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
-        code, out, err = self.run(log, app, "--headless", *args, cwd=app.parent, timeout=90)
+        code, out, err = self.exported_run(log, app, "--headless", *args)
         require(code == 0, f"the exported {scene} exited with {code} (see {log}.log)")
         return out + err
 
@@ -824,7 +834,7 @@ class Gate:
 
     def app(self, log, path, *args):
         """Runs an exported game from its own folder, without the editor or the project."""
-        code, out, err = self.run(log, path, "--headless", "--fixed-fps", "60", *args, cwd=path.parent, timeout=90)
+        code, out, err = self.exported_run(log, path, "--headless", "--fixed-fps", "60", *args)
         require(code == 0, f"the exported game exited with {code} (see {log}.log)")
         require("ERROR" not in out + err, "the exported game reported an error")
         return out + err

@@ -126,6 +126,19 @@ func _ready() -> void:
 	check(doubled == PackedVector2Array([Vector2(2, 4)]) and by_name.double(doubled)[0] == Vector2(4, 8), "PackedVector2Array in and out")
 	check(subject.sort_names(["c", "a"]) == PackedStringArray(["a", "c"]) and by_name.sort_names(PackedStringArray()).is_empty(), "PackedStringArray in and out")
 	check(subject.sum(PackedByteArray([200, 100])) == 300, "PackedByteArray")
+	# Items cross 64 at a time, so try both sides of that.
+	var wrong := []
+	for count in [0, 1, 63, 64, 65, 127, 128, 129, 1000]:
+		var numbers := range(count)
+		for list in [PackedByteArray(numbers), PackedInt32Array(numbers), PackedInt64Array(numbers), PackedFloat32Array(numbers), PackedFloat64Array(numbers),
+				PackedStringArray(numbers.map(func(n: int) -> String: return str(n))), PackedVector2Array(numbers.map(func(n: int) -> Vector2: return Vector2(n, -n))),
+				PackedVector3Array(numbers.map(func(n: int) -> Vector3: return Vector3(n, -n, 0.5))), PackedVector4Array(numbers.map(func(n: int) -> Vector4: return Vector4(n, -n, 0.5, 9))),
+				PackedColorArray(numbers.map(func(n: int) -> Color: return Color(n, 0.25, 0.5, 1))), numbers]:
+			var got: Variant = subject.same(list)
+			if typeof(got) != typeof(list) or got != list or list.size() != count:
+				wrong.append([type_string(typeof(list)), count])
+	if not wrong.is_empty(): print(wrong)
+	check(wrong.is_empty(), "lists of any length come back as they were")
 	var inner := Node.new()
 	inner.name = "Inner"
 	subject.add_child(inner)

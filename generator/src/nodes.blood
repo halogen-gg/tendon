@@ -336,8 +336,9 @@ priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str) -> str f
         ty = if item == "" { "Vec<godot.Variant>" } else { "Vec<$item>" }
         empty = "[]"
     }
-    let get = "match $me.get(\"${p.name}\") { .$case { value } => value.clone(), _ => $empty }"
+    let get = "match move $me.get(\"${p.name}\") { .$case { value } => value, _ => $empty }"
     let set = "$me.set(\"${p.name}\", godot.Variant.$case { value: value.clone() })"
+    if item != "" { set = "$me.set_${packed_name(p.ty)}(\"${p.name}\", value)" }
     if kind == "OBJECT" {
         ty = "Option<godot.${p.ty}>"
         get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"

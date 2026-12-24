@@ -2,17 +2,17 @@
 namespace switchboard
 
 pub fn Puzzle.title(me: godot.Resource) -> str needs { godot.Godot } {
-    match me.as_object().get("title") { .Text { value } => value.clone(), _ => "" }
+    match move me.as_object().get("title") { .Text { value } => value, _ => "" }
 }
 pub fn Puzzle.set_title(me: godot.Resource, value: str) needs { godot.Godot } {
     me.as_object().set("title", godot.Variant.Text { value: value.clone() })
 }
 
 pub fn Puzzle.rows(me: godot.Resource) -> Vec<str> needs { godot.Godot } {
-    match me.as_object().get("rows") { .PackedStringArray { value } => value.clone(), _ => [] }
+    match move me.as_object().get("rows") { .PackedStringArray { value } => value, _ => [] }
 }
 pub fn Puzzle.set_rows(me: godot.Resource, value: Vec<str>) needs { godot.Godot } {
-    me.as_object().set("rows", godot.Variant.PackedStringArray { value: value.clone() })
+    me.as_object().set_packed_string_array("rows", value)
 }
 
 pub fn Puzzle.next(me: godot.Resource) -> Option<godot.Resource> needs { godot.Godot } {
@@ -23,7 +23,7 @@ pub fn Puzzle.set_next(me: godot.Resource, value: Option<godot.Resource>) needs 
 }
 
 pub fn Scores.best(me: godot.Resource) -> godot.Dictionary needs { godot.Godot } {
-    match me.as_object().get("best") { .Dictionary { value } => value.clone(), _ => godot.Dictionary.new() }
+    match move me.as_object().get("best") { .Dictionary { value } => value, _ => godot.Dictionary.new() }
 }
 pub fn Scores.set_best(me: godot.Resource, value: godot.Dictionary) needs { godot.Godot } {
     me.as_object().set("best", godot.Variant.Dictionary { value: value.clone() })
@@ -44,7 +44,7 @@ pub fn Lamp.set_dark_look(me: godot.Button, value: Option<godot.StyleBox>) needs
 }
 
 pub fn Board.first(me: godot.Control) -> str needs { godot.Godot } {
-    match me.as_object().get("first") { .Text { value } => value.clone(), _ => "" }
+    match move me.as_object().get("first") { .Text { value } => value, _ => "" }
 }
 pub fn Board.set_first(me: godot.Control, value: str) needs { godot.Godot } {
     me.as_object().set("first", godot.Variant.Text { value: value.clone() })
@@ -58,7 +58,7 @@ pub fn Board.set_lamp(me: godot.Control, value: Option<godot.PackedScene>) needs
 }
 
 pub fn Board.save_to(me: godot.Control) -> str needs { godot.Godot } {
-    match me.as_object().get("save_to") { .Text { value } => value.clone(), _ => "" }
+    match move me.as_object().get("save_to") { .Text { value } => value, _ => "" }
 }
 pub fn Board.set_save_to(me: godot.Control, value: str) needs { godot.Godot } {
     me.as_object().set("save_to", godot.Variant.Text { value: value.clone() })

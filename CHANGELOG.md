@@ -2,6 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Passing arrays between Godot and Blood is faster, most of all large packed arrays
+
 ## 1.2.0
 
 Build your game again with this version. Nothing in it has to change.

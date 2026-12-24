@@ -243,6 +243,9 @@ priv fn packed_operations(containers: Vec<Container>, mut service: str, mut laye
         service.push("    priv fn put_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>);\n    priv fn get_$name(at: u64) -> Vec<${c.item}>;\n")
         layer.push("    fn put_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>) { point(frame, slot, at); write_$how(base, $kind, frame + at, value) }\n")
         layer.push("    fn get_$name(at: u64) -> Vec<${c.item}> { read_$how(base, $kind, at) }\n")
+        // A Variant made from a list that somebody else keeps.
+        service.push("    priv fn put_variant_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>);\n")
+        layer.push("    fn put_variant_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_$how(base, $kind, b, value); wrap(base, frame + at, b, $kind) }\n")
         first.push("    if kind == $kind { return if write { t.${name}_operator_index(at, 0) } else { t.${name}_operator_index_const(at, 0) } }\n")
     }
 }
@@ -270,6 +273,25 @@ priv fn emit_item(ty: Ty, mut out: str) {
     }
     out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } {\n    let out: Vec<${ty.blood}> = []\n    for x in Godot.get_array(at) {\n")
     out.push("        out.push(match x {\n            $case,\n            _ => { assert false; continue }\n        })\n    }\n    out\n}\n")
+}
+
+/// `Object.set` for each kind of packed array, without a `Variant` that would need a copy of the list.
+priv fn emit_list_setters(containers: Vec<Container>, class: str, mut out: str) {
+    let head = "pub fn Object.set(this: Object, property: str, value: Variant)"
+    let body = ""
+    let inside = false
+    for line in class.split("\n") {
+        if line.starts_with(head) { inside = true }
+        if inside { body.push("$line\n") }
+        if line == "}" { inside = false }
+    }
+    if body == "" { return }
+    for c in containers {
+        if c.item == "" { continue }
+        let name = packed_name(c.name)
+        out.push("/// `set` with a list as it is.\n")
+        out.push(body.replace(head, "pub fn Object.set_$name(this: Object, property: str, value: Vec<${c.item}>)").replace("Godot.put_variant(", "Godot.put_variant_$name("))
+    }
 }
 
 pub fn emit_typed(ir: Ir, engine: str) -> str {
@@ -321,12 +343,15 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
     let next: u64 = 0
     let number: u64 = 0
     for c in ir.classes {
-        emit_class(c, number, mut out)
+        let text = ""
+        emit_class(c, number, mut text)
         number += 1
         while next < ir.methods.len() && ir.methods[next].class == c.name {
-            emit_method(ir.methods[next], next, sizes, mut out)
+            emit_method(ir.methods[next], next, sizes, mut text)
             next += 1
         }
+        out.push(text)
+        if c.name == "Object" { emit_list_setters(ir.containers, text, mut out) }
     }
     out
 }

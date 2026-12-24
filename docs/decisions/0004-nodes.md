@@ -71,6 +71,7 @@ Text crosses as `str`. The strings Godot needs are made for one call and freed a
 
 They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<godot.Variant>`, a typed array a `Vec` of its type, and a `Dictionary` a list of entries in Godot's order. Nothing has to be freed, and changing a copy changes nothing in Godot until it is passed back. In Godot these are shared, so this differs from GDScript on purpose.
 
+- Packed arrays cross in blocks of 64 items, and a list goes into a property without a second copy. An `Array` crosses one item at a time, so it costs far more per item.
 - A null object in a typed array is a handle that is not alive.
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.

@@ -447,20 +447,32 @@ pub const SUPPORT: str = """
         // FIRST
         0
     }
+    /// Items are copied this many at a time.
+    const BLOCK: u64 = 64
     pub fn read_items<T: std.Copy>(base: u64, kind: i32, at: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
         let count = length(base, kind, at)
         if count == 0 { return [] }
         let from = std.ffi.Ptr.from_raw<T>(first_item(context(base).table, kind, at, false))
-        [from.read_at(i) for i in 0..count]
+        let out: Vec<T> = Vec.with_capacity(count)
+        let done: u64 = 0
+        while count - done >= BLOCK {
+            let block = std.ffi.Ptr.from_raw<[T; 64]>(from.add(done).raw()).read()
+            out.items.copy_from_slice(done, block, 0, BLOCK)
+            done += BLOCK
+        }
+        while done < count { out.push(from.read_at(done)); done += 1 }
+        out
     }
     pub fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
         make(base, at, kind)
         if list.len() == 0 { return }
         resize(base, kind, at, list.len())
-        let to = std.ffi.MutPtr.from_raw<T>(first_item(context(base).table, kind, at, true))
+        // The array has room for all of them, and plain addresses let the compiler write many at once.
+        let to = first_item(context(base).table, kind, at, true)
         for i in 0..list.len() {
             let item = list[i]
-            to.write_at(i, move item)
+            std.ffi.store_unchecked<T>(to, move item)
+            to = to.wrapping_add(std.mem.size_of<T>())
         }
     }
     pub fn read_texts(base: u64, kind: i32, at: u64) -> Vec<str> needs { std.Unsafe, raw.Calls } {
@@ -500,7 +512,7 @@ pub const SUPPORT: str = """
         if count == 0 { return [] }
         let note = step_into(base, at, above)
         let t = context(base).table
-        let out: Vec<Variant> = []
+        let out: Vec<Variant> = Vec.with_capacity(count)
         for i in 0..count { out.push(read_nested(base, t.array_operator_index_const(at, i.to_i64()), note)) }
         Context.give_back(base, note)
         out

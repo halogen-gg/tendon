@@ -184,24 +184,34 @@ pub service Godot {
     priv fn get_rid(at: u64) -> RID;
     priv fn put_packed_byte_array(frame: u64, slot: u64, at: u64, value: Vec<u8>);
     priv fn get_packed_byte_array(at: u64) -> Vec<u8>;
+    priv fn put_variant_packed_byte_array(frame: u64, slot: u64, at: u64, value: Vec<u8>);
     priv fn put_packed_int32_array(frame: u64, slot: u64, at: u64, value: Vec<i32>);
     priv fn get_packed_int32_array(at: u64) -> Vec<i32>;
+    priv fn put_variant_packed_int32_array(frame: u64, slot: u64, at: u64, value: Vec<i32>);
     priv fn put_packed_int64_array(frame: u64, slot: u64, at: u64, value: Vec<i64>);
     priv fn get_packed_int64_array(at: u64) -> Vec<i64>;
+    priv fn put_variant_packed_int64_array(frame: u64, slot: u64, at: u64, value: Vec<i64>);
     priv fn put_packed_float32_array(frame: u64, slot: u64, at: u64, value: Vec<f32>);
     priv fn get_packed_float32_array(at: u64) -> Vec<f32>;
+    priv fn put_variant_packed_float32_array(frame: u64, slot: u64, at: u64, value: Vec<f32>);
     priv fn put_packed_float64_array(frame: u64, slot: u64, at: u64, value: Vec<f64>);
     priv fn get_packed_float64_array(at: u64) -> Vec<f64>;
+    priv fn put_variant_packed_float64_array(frame: u64, slot: u64, at: u64, value: Vec<f64>);
     priv fn put_packed_string_array(frame: u64, slot: u64, at: u64, value: Vec<str>);
     priv fn get_packed_string_array(at: u64) -> Vec<str>;
+    priv fn put_variant_packed_string_array(frame: u64, slot: u64, at: u64, value: Vec<str>);
     priv fn put_packed_vector2_array(frame: u64, slot: u64, at: u64, value: Vec<Vector2>);
     priv fn get_packed_vector2_array(at: u64) -> Vec<Vector2>;
+    priv fn put_variant_packed_vector2_array(frame: u64, slot: u64, at: u64, value: Vec<Vector2>);
     priv fn put_packed_vector3_array(frame: u64, slot: u64, at: u64, value: Vec<Vector3>);
     priv fn get_packed_vector3_array(at: u64) -> Vec<Vector3>;
+    priv fn put_variant_packed_vector3_array(frame: u64, slot: u64, at: u64, value: Vec<Vector3>);
     priv fn put_packed_color_array(frame: u64, slot: u64, at: u64, value: Vec<Color>);
     priv fn get_packed_color_array(at: u64) -> Vec<Color>;
+    priv fn put_variant_packed_color_array(frame: u64, slot: u64, at: u64, value: Vec<Color>);
     priv fn put_packed_vector4_array(frame: u64, slot: u64, at: u64, value: Vec<Vector4>);
     priv fn get_packed_vector4_array(at: u64) -> Vec<Vector4>;
+    priv fn put_variant_packed_vector4_array(frame: u64, slot: u64, at: u64, value: Vec<Vector4>);
 }
 
 priv fn any_of(kinds: [i32], kind: i32) -> bool {
@@ -534,20 +544,32 @@ priv fn first_item(t: raw.Table, kind: i32, at: u64, write: bool) -> u64 needs {
     if kind == raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY { return if write { t.packed_vector4_array_operator_index(at, 0) } else { t.packed_vector4_array_operator_index_const(at, 0) } }
     0
 }
+/// Items are copied this many at a time.
+const BLOCK: u64 = 64
 pub fn read_items<T: std.Copy>(base: u64, kind: i32, at: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
     let count = length(base, kind, at)
     if count == 0 { return [] }
     let from = std.ffi.Ptr.from_raw<T>(first_item(context(base).table, kind, at, false))
-    [from.read_at(i) for i in 0..count]
+    let out: Vec<T> = Vec.with_capacity(count)
+    let done: u64 = 0
+    while count - done >= BLOCK {
+        let block = std.ffi.Ptr.from_raw<[T; 64]>(from.add(done).raw()).read()
+        out.items.copy_from_slice(done, block, 0, BLOCK)
+        done += BLOCK
+    }
+    while done < count { out.push(from.read_at(done)); done += 1 }
+    out
 }
 pub fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
     make(base, at, kind)
     if list.len() == 0 { return }
     resize(base, kind, at, list.len())
-    let to = std.ffi.MutPtr.from_raw<T>(first_item(context(base).table, kind, at, true))
+    // The array has room for all of them, and plain addresses let the compiler write many at once.
+    let to = first_item(context(base).table, kind, at, true)
     for i in 0..list.len() {
         let item = list[i]
-        to.write_at(i, move item)
+        std.ffi.store_unchecked<T>(to, move item)
+        to = to.wrapping_add(std.mem.size_of<T>())
     }
 }
 pub fn read_texts(base: u64, kind: i32, at: u64) -> Vec<str> needs { std.Unsafe, raw.Calls } {
@@ -587,7 +609,7 @@ pub fn read_array(base: u64, at: u64, above: u64) -> Vec<Variant> needs { std.Un
     if count == 0 { return [] }
     let note = step_into(base, at, above)
     let t = context(base).table
-    let out: Vec<Variant> = []
+    let out: Vec<Variant> = Vec.with_capacity(count)
     for i in 0..count { out.push(read_nested(base, t.array_operator_index_const(at, i.to_i64()), note)) }
     Context.give_back(base, note)
     out
@@ -949,24 +971,34 @@ pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
     fn get_rid(at: u64) -> RID { std.ffi.Ptr.from_raw<RID>(at).read() }
     fn put_packed_byte_array(frame: u64, slot: u64, at: u64, value: Vec<u8>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_BYTE_ARRAY, frame + at, value) }
     fn get_packed_byte_array(at: u64) -> Vec<u8> { read_items(base, raw.VARIANT_TYPE_PACKED_BYTE_ARRAY, at) }
+    fn put_variant_packed_byte_array(frame: u64, slot: u64, at: u64, value: Vec<u8>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_BYTE_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_BYTE_ARRAY) }
     fn put_packed_int32_array(frame: u64, slot: u64, at: u64, value: Vec<i32>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_INT32_ARRAY, frame + at, value) }
     fn get_packed_int32_array(at: u64) -> Vec<i32> { read_items(base, raw.VARIANT_TYPE_PACKED_INT32_ARRAY, at) }
+    fn put_variant_packed_int32_array(frame: u64, slot: u64, at: u64, value: Vec<i32>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_INT32_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_INT32_ARRAY) }
     fn put_packed_int64_array(frame: u64, slot: u64, at: u64, value: Vec<i64>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_INT64_ARRAY, frame + at, value) }
     fn get_packed_int64_array(at: u64) -> Vec<i64> { read_items(base, raw.VARIANT_TYPE_PACKED_INT64_ARRAY, at) }
+    fn put_variant_packed_int64_array(frame: u64, slot: u64, at: u64, value: Vec<i64>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_INT64_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_INT64_ARRAY) }
     fn put_packed_float32_array(frame: u64, slot: u64, at: u64, value: Vec<f32>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_FLOAT32_ARRAY, frame + at, value) }
     fn get_packed_float32_array(at: u64) -> Vec<f32> { read_items(base, raw.VARIANT_TYPE_PACKED_FLOAT32_ARRAY, at) }
+    fn put_variant_packed_float32_array(frame: u64, slot: u64, at: u64, value: Vec<f32>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_FLOAT32_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_FLOAT32_ARRAY) }
     fn put_packed_float64_array(frame: u64, slot: u64, at: u64, value: Vec<f64>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_FLOAT64_ARRAY, frame + at, value) }
     fn get_packed_float64_array(at: u64) -> Vec<f64> { read_items(base, raw.VARIANT_TYPE_PACKED_FLOAT64_ARRAY, at) }
+    fn put_variant_packed_float64_array(frame: u64, slot: u64, at: u64, value: Vec<f64>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_FLOAT64_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_FLOAT64_ARRAY) }
     fn put_packed_string_array(frame: u64, slot: u64, at: u64, value: Vec<str>) { point(frame, slot, at); write_texts(base, raw.VARIANT_TYPE_PACKED_STRING_ARRAY, frame + at, value) }
     fn get_packed_string_array(at: u64) -> Vec<str> { read_texts(base, raw.VARIANT_TYPE_PACKED_STRING_ARRAY, at) }
+    fn put_variant_packed_string_array(frame: u64, slot: u64, at: u64, value: Vec<str>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_texts(base, raw.VARIANT_TYPE_PACKED_STRING_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_STRING_ARRAY) }
     fn put_packed_vector2_array(frame: u64, slot: u64, at: u64, value: Vec<Vector2>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, frame + at, value) }
     fn get_packed_vector2_array(at: u64) -> Vec<Vector2> { read_items(base, raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, at) }
+    fn put_variant_packed_vector2_array(frame: u64, slot: u64, at: u64, value: Vec<Vector2>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY) }
     fn put_packed_vector3_array(frame: u64, slot: u64, at: u64, value: Vec<Vector3>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR3_ARRAY, frame + at, value) }
     fn get_packed_vector3_array(at: u64) -> Vec<Vector3> { read_items(base, raw.VARIANT_TYPE_PACKED_VECTOR3_ARRAY, at) }
+    fn put_variant_packed_vector3_array(frame: u64, slot: u64, at: u64, value: Vec<Vector3>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR3_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_VECTOR3_ARRAY) }
     fn put_packed_color_array(frame: u64, slot: u64, at: u64, value: Vec<Color>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_COLOR_ARRAY, frame + at, value) }
     fn get_packed_color_array(at: u64) -> Vec<Color> { read_items(base, raw.VARIANT_TYPE_PACKED_COLOR_ARRAY, at) }
+    fn put_variant_packed_color_array(frame: u64, slot: u64, at: u64, value: Vec<Color>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_COLOR_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_COLOR_ARRAY) }
     fn put_packed_vector4_array(frame: u64, slot: u64, at: u64, value: Vec<Vector4>) { point(frame, slot, at); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, frame + at, value) }
     fn get_packed_vector4_array(at: u64) -> Vec<Vector4> { read_items(base, raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, at) }
+    fn put_variant_packed_vector4_array(frame: u64, slot: u64, at: u64, value: Vec<Vector4>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_items(base, raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, b, value); wrap(base, frame + at, b, raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY) }
 }
 priv fn readable(kind: i32) -> bool { any_of([raw.VARIANT_TYPE_BOOL, raw.VARIANT_TYPE_INT, raw.VARIANT_TYPE_FLOAT, raw.VARIANT_TYPE_OBJECT, raw.VARIANT_TYPE_VECTOR2, raw.VARIANT_TYPE_VECTOR2I, raw.VARIANT_TYPE_RECT2, raw.VARIANT_TYPE_RECT2I, raw.VARIANT_TYPE_VECTOR3, raw.VARIANT_TYPE_VECTOR3I, raw.VARIANT_TYPE_TRANSFORM2D, raw.VARIANT_TYPE_VECTOR4, raw.VARIANT_TYPE_VECTOR4I, raw.VARIANT_TYPE_PLANE, raw.VARIANT_TYPE_QUATERNION, raw.VARIANT_TYPE_AABB, raw.VARIANT_TYPE_BASIS, raw.VARIANT_TYPE_TRANSFORM3D, raw.VARIANT_TYPE_PROJECTION, raw.VARIANT_TYPE_COLOR, raw.VARIANT_TYPE_RID], kind) }
 
@@ -80701,6 +80733,116 @@ pub fn Object.is_queued_for_deletion(this: Object) -> bool needs { Godot } {
 pub fn Object.cancel_free(this: Object) needs { Godot } {
     let frame = Godot.open(0)
     Godot.call(8363, c"Object", c"cancel_free", 3218959716, this.id, frame, 0)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_byte_array(this: Object, property: str, value: Vec<u8>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_byte_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_int32_array(this: Object, property: str, value: Vec<i32>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_int32_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_int64_array(this: Object, property: str, value: Vec<i64>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_int64_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_float32_array(this: Object, property: str, value: Vec<f32>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_float32_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_float64_array(this: Object, property: str, value: Vec<f64>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_float64_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_string_array(this: Object, property: str, value: Vec<str>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_string_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_vector2_array(this: Object, property: str, value: Vec<Vector2>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_vector2_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_vector3_array(this: Object, property: str, value: Vec<Vector3>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_vector3_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_color_array(this: Object, property: str, value: Vec<Color>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_color_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
+    Godot.close(frame)
+}
+/// `set` with a list as it is.
+pub fn Object.set_packed_vector4_array(this: Object, property: str, value: Vec<Vector4>) needs { Godot } {
+    let callee = Godot.receiver(this.id, c"set")
+    let frame = Godot.open(48)
+    Godot.put_string_name(frame, 0, 16, property)
+    Godot.put_variant_packed_vector4_array(frame, 1, 24, value)
+    Godot.call_on(8317, c"Object", c"set", 3776071444, callee, frame, 0)
+    Godot.end_string_name(frame + 16)
+    Godot.end_variant(frame + 24)
     Godot.close(frame)
 }
 
