@@ -1,0 +1,251 @@
+/// Writes `api.blood`, the typed half of the bindings, from the normalized API.
+namespace tendon
+
+/// Types the generated file adds to the namespace itself. No Godot type may take these names.
+pub const RESERVED: [str; 2] = ["Godot", "Context"]
+
+/// How a value sits in a typed call: the suffix of its `put_` and `get_` operations.
+priv fn wire(ty: Ty) -> str {
+    match ty.kind {
+        .Bool => "bool",
+        .Int | .Enum => "i64",
+        .Float => "f64",
+        .Object => "object",
+        .Value => lower(ty.blood),
+    }
+}
+
+/// The type as written in a signature.
+priv fn shown(ty: Ty) -> str { if ty.nullable { "Option<${ty.blood}>" } else { ty.blood.clone() } }
+
+/// An argument on its way to the engine.
+priv fn widen(ty: Ty, name: str) -> str {
+    match ty.kind {
+        .Bool | .Value => name.clone(),
+        .Int => if ty.blood == "i64" { name.clone() } else { "$name.to_i64()" },
+        .Float => if ty.blood == "f64" { name.clone() } else { "$name.to_f64()" },
+        .Enum => "$name.value",
+        .Object => if ty.nullable { "match $name { .Some(o) => o.id, .None => 0 }" } else { "$name.id" },
+    }
+}
+
+/// A result on its way back. `got` reads it from the frame.
+priv fn narrow(ty: Ty, got: str) -> str {
+    match ty.kind {
+        .Bool | .Value => got.clone(),
+        .Int => if ty.blood == "i64" { got.clone() } else { "$got.to_${ty.blood}()" },
+        .Float => if ty.blood == "f64" { got.clone() } else { "$got.to_f32()" },
+        .Enum => "${ty.blood} { value: $got }",
+        .Object => "${ty.blood} { id: $got }",
+    }
+}
+
+priv fn round_up(bytes: u64) -> u64 { (bytes + 7) / 8 * 8 }
+
+priv fn size_of(ty: Ty, sizes: Map<str, u64>) -> u64 {
+    if ty.kind == .Value { round_up(sizes.lookup(ty.blood) ?? 0) } else { 8 }
+}
+
+/// The frame holds the argument addresses, then the arguments, then the result.
+pub fn emit_method(m: MethodIr, index: u64, sizes: Map<str, u64>, mut out: str) {
+    let signature = if m.is_static { "" } else { "this: ${m.class}" }
+    let puts = ""
+    let at = m.params.len() * 8
+    for i in 0..m.params.len() {
+        let p = m.params[i]
+        if signature.len() > 0 { signature.push(", ") }
+        signature.push("${p.name}: ${shown(p.ty)}")
+        puts.push("    Godot.put_${wire(p.ty)}(frame, $i, $at, ${widen(p.ty, p.name)})\n")
+        at += size_of(p.ty, sizes)
+    }
+    let ret = match m.ret { .Some(ty) => " -> ${shown(ty)}", .None => "" }
+    let bytes = at + match m.ret { .Some(ty) => size_of(ty, sizes), .None => 0 }
+    out.push("pub fn ${m.class}.${m.name}($signature)$ret needs { Godot } {\n")
+    out.push("    let frame = Godot.open($bytes)\n$puts")
+    let into = match m.ret { .Some(_) => "frame + $at", .None => "0" }
+    let target = if m.is_static { "" } else { ", this.id" }
+    let call = if m.is_static { "call_static" } else { "call" }
+    out.push("    Godot.$call($index, c\"${m.class}\", c\"${m.source}\", ${m.hash}$target, frame, $into)\n")
+    match m.ret {
+        .None => out.push("    Godot.close(frame)\n"),
+        .Some(ty) => {
+            out.push("    let out = Godot.get_${wire(ty)}(frame + $at)\n    Godot.close(frame)\n")
+            if ty.nullable {
+                out.push("    if out == 0 { .None } else { .Some(${narrow(ty, "out")}) }\n")
+            } else {
+                out.push("    ${narrow(ty, "out")}\n")
+            }
+        }
+    }
+    out.push("}\n")
+}
+
+pub fn emit_values(values: Vec<Value>, mut out: str) {
+    for v in values {
+        out.push("\n/// ${v.size} bytes, laid out like Godot's.\n@repr(C)\n@derive(Copy)\npub struct ${v.name} {\n")
+        for f in v.fields { out.push("    ${f.name}: ${f.ty}\n") }
+        out.push("}\n")
+    }
+}
+
+pub fn emit_enums(enums: Vec<Enumeration>, mut out: str) {
+    for e in enums {
+        let what = if e.flags { "Flags" } else { "Enum" }
+        // A struct, not a Blood enum: a later engine may return values this list lacks.
+        out.push("\n/// $what `${e.source}`\n@derive(Copy)\npub struct ${e.name} { value: i64 }\n")
+        for v in e.values { out.push("pub const ${e.name}.${ident(v.name)}: ${e.name} = ${e.name} { value: ${v.value} }\n") }
+        if e.flags {
+            out.push("pub fn ${e.name}.with(this: ${e.name}, more: ${e.name}) -> ${e.name} { ${e.name} { value: this.value | more.value } }\n")
+            out.push("pub fn ${e.name}.has(this: ${e.name}, all: ${e.name}) -> bool { (this.value & all.value) == all.value }\n")
+        }
+    }
+}
+
+priv fn emit_class(c: ClassIr, mut out: str) {
+    out.push("\n@derive(Copy)\npub struct ${c.name} { priv id: u64 }\n")
+    out.push("pub fn ${c.name}.instance_id(this: ${c.name}) -> u64 { this.id }\n")
+    out.push("pub fn ${c.name}.is_alive(this: ${c.name}) -> bool needs { Godot } { Godot.alive(this.id) }\n")
+    for a in c.ancestors { out.push("pub fn ${c.name}.${cast_name(a)}(this: ${c.name}) -> $a { $a { id: this.id } }\n") }
+    for k in c.constants { out.push("pub const ${c.name}.${ident(k.name)}: i64 = ${k.value}\n") }
+}
+
+/// The service's operations for each plain value, and the layer's side of them.
+priv fn value_operations(values: Vec<Value>, mut service: str, mut layer: str) {
+    for v in values {
+        let name = lower(v.name)
+        service.push("    priv fn put_$name(frame: u64, slot: u64, at: u64, value: ${v.name});\n    priv fn get_$name(at: u64) -> ${v.name};\n")
+        layer.push("    fn put_$name(frame: u64, slot: u64, at: u64, value: ${v.name}) { point(frame, slot, at); std.ffi.MutPtr.from_raw<${v.name}>(frame + at).write(value) }\n")
+        layer.push("    fn get_$name(at: u64) -> ${v.name} { std.ffi.Ptr.from_raw<${v.name}>(at).read() }\n")
+    }
+}
+
+pub fn emit_typed(ir: Ir, engine: str) -> str {
+    let service = ""
+    let layer = ""
+    value_operations(ir.values, mut service, mut layer)
+    let out = NOTICE.clone()
+    out.push("//\n// Engine: $engine, single precision, 64-bit.\nnamespace godot\n")
+    out.push(SUPPORT.replace("    // PUTS\n", service).replace("    // LAYER\n", layer))
+    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${ir.methods.len()}\n")
+    emit_values(ir.values, mut out)
+    emit_enums(ir.enums, mut out)
+    let sizes: Map<str, u64> = Map.new()
+    for v in ir.values { sizes.insert(v.name.clone(), v.size) }
+    let next: u64 = 0
+    for c in ir.classes {
+        emit_class(c, mut out)
+        while next < ir.methods.len() && ir.methods[next].class == c.name {
+            emit_method(ir.methods[next], next, sizes, mut out)
+            next += 1
+        }
+    }
+    out
+}
+
+const SUPPORT: str = """
+
+    /// What typed calls need, in memory the runtime owns for as long as the extension is loaded.
+    @repr(C)
+    @derive(Copy)
+    pub struct Context {
+        table: raw.Table
+        /// `METHOD_COUNT` method binds, 0 until the first call.
+        binds: u64
+        /// Call frames are cut from here and given back in reverse.
+        top: u64
+        end: u64
+    }
+
+    /// The engine, on the main thread. The runtime provides it to every callback. Game code asks for
+    /// it with `needs { godot.Godot }` and calls the methods below; the operations are not for it.
+    pub service Godot {
+        fn alive(id: u64) -> bool;
+        priv fn open(bytes: u64) -> u64;
+        priv fn close(frame: u64);
+        priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
+        priv fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64);
+        priv fn put_bool(frame: u64, slot: u64, at: u64, value: bool);
+        priv fn get_bool(at: u64) -> bool;
+        priv fn put_i64(frame: u64, slot: u64, at: u64, value: i64);
+        priv fn get_i64(at: u64) -> i64;
+        priv fn put_f64(frame: u64, slot: u64, at: u64, value: f64);
+        priv fn get_f64(at: u64) -> f64;
+        priv fn put_object(frame: u64, slot: u64, at: u64, id: u64);
+        priv fn get_object(at: u64) -> u64;
+        // PUTS
+    }
+
+    priv fn word(address: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(address) }
+
+    /// Makes argument `slot` point at its value.
+    priv fn point(frame: u64, slot: u64, at: u64) needs { std.Unsafe } { word(frame).write_at(slot, frame + at) }
+
+    /// Reports a mistake in game code to Godot's error log, then ends the callback.
+    @inline(never)
+    priv fn refuse(t: raw.Table, why: std.ffi.CStr, name: std.ffi.CStr) needs { std.Unsafe, raw.Calls } {
+        t.print_error(why.as_ptr(), name.as_ptr(), c"api.blood".as_ptr(), 0, 0)
+        assert false
+    }
+
+    /// Looks a method up by name, once. The hash makes sure its signature is the one bound here.
+    @inline(never)
+    priv fn find(base: u64, method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = std.ffi.Ptr.from_raw<Context>(base).read()
+        // Both names are static, so Godot keeps them and nothing has to be freed.
+        let names = c.top
+        if names + 16 > c.end { refuse(c.table, c"Too many nested engine calls", name) }
+        c.table.string_name_new_with_latin1_chars(names, class.as_ptr(), 1)
+        c.table.string_name_new_with_latin1_chars(names + 8, name.as_ptr(), 1)
+        let bind = c.table.classdb_get_method_bind(names, names + 8, hash)
+        if bind == 0 { refuse(c.table, c"This engine lacks a method the bindings need", name) }
+        word(c.binds).write_at(method, bind)
+        bind
+    }
+
+    /// `base` is the address of a `Context`.
+    pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
+        fn alive(id: u64) -> bool { std.ffi.Ptr.from_raw<Context>(base).read().table.object_get_instance_from_id(id) != 0 }
+        fn open(bytes: u64) -> u64 {
+            let c = std.ffi.Ptr.from_raw<Context>(base).read()
+            if c.top + bytes > c.end { refuse(c.table, c"Too many nested engine calls", c"open") }
+            word(base).write_at(2, c.top + bytes)
+            c.top
+        }
+        fn close(frame: u64) { word(base).write_at(2, frame) }
+        fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64) {
+            let c = std.ffi.Ptr.from_raw<Context>(base).read()
+            let object = c.table.object_get_instance_from_id(id)
+            if object == 0 { refuse(c.table, c"Method called on a freed object", name) }
+            let known = word(c.binds).read_at(method)
+            let bind = if known != 0 { known } else { find(base, method, class, name, hash) }
+            if out != 0 { word(out).write(0) }
+            c.table.object_method_bind_ptrcall(bind, object, frame, out)
+        }
+        fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64) {
+            let c = std.ffi.Ptr.from_raw<Context>(base).read()
+            let known = word(c.binds).read_at(method)
+            let bind = if known != 0 { known } else { find(base, method, class, name, hash) }
+            if out != 0 { word(out).write(0) }
+            c.table.object_method_bind_ptrcall(bind, 0, frame, out)
+        }
+        fn put_bool(frame: u64, slot: u64, at: u64, value: bool) { point(frame, slot, at); word(frame + at).write(if value { 1 } else { 0 }) }
+        fn get_bool(at: u64) -> bool { std.ffi.Ptr.from_raw<u8>(at).read() != 0 }
+        fn put_i64(frame: u64, slot: u64, at: u64, value: i64) { point(frame, slot, at); std.ffi.MutPtr.from_raw<i64>(frame + at).write(value) }
+        fn get_i64(at: u64) -> i64 { std.ffi.Ptr.from_raw<i64>(at).read() }
+        fn put_f64(frame: u64, slot: u64, at: u64, value: f64) { point(frame, slot, at); std.ffi.MutPtr.from_raw<f64>(frame + at).write(value) }
+        fn get_f64(at: u64) -> f64 { std.ffi.Ptr.from_raw<f64>(at).read() }
+        fn put_object(frame: u64, slot: u64, at: u64, id: u64) {
+            point(frame, slot, at)
+            let t = std.ffi.Ptr.from_raw<Context>(base).read().table
+            let object = if id == 0 { 0 } else { t.object_get_instance_from_id(id) }
+            if id != 0 && object == 0 { refuse(t, c"A freed object was passed to a method", c"put_object") }
+            word(frame + at).write(object)
+        }
+        /// The id of the object the engine returned, or 0.
+        fn get_object(at: u64) -> u64 {
+            let object = word(at).read()
+            if object == 0 { 0 } else { std.ffi.Ptr.from_raw<Context>(base).read().table.object_get_instance_id(object) }
+        }
+        // LAYER
+    }
+    """

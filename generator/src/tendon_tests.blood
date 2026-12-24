@@ -2,11 +2,33 @@ namespace tendon
 
 const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patch":0,"version_status":"stable",
 "version_full_name":"Godot Engine v4.8.stable.official","precision":"single"},
-"builtin_class_sizes":[{"build_configuration":"float_64","sizes":[{"name":"String","size":8},{"name":"StringName","size":8},{"name":"Variant","size":24}]}],
+"builtin_class_sizes":[{"build_configuration":"double_64","sizes":[{"name":"Vector2","size":16}]},
+{"build_configuration":"float_64","sizes":[{"name":"String","size":8},{"name":"StringName","size":8},{"name":"Variant","size":24},
+{"name":"Vector2","size":8},{"name":"Rect2","size":16},{"name":"RID","size":8}]}],
+"builtin_class_member_offsets":[{"build_configuration":"float_64","classes":[
+{"name":"Vector2","members":[{"member":"x","offset":0,"meta":"float"},{"member":"y","offset":4,"meta":"float"}]},
+{"name":"Rect2","members":[{"member":"position","offset":0,"meta":"Vector2"},{"member":"size","offset":8,"meta":"Vector2"}]}]}],
+"global_enums":[{"name":"Side","is_bitfield":false,"values":[{"name":"SIDE_LEFT","value":0},{"name":"SIDE_TOP","value":1}]}],
 "utility_functions":[{"name":"print","hash":1}],
-"classes":[{"name":"Node","methods":[{"name":"_process","is_virtual":true,"hash":4},{"name":"_ready","is_virtual":true,"hash":2}]},
-{"name":"Node2D","methods":[{"name":"set_position","is_virtual":false,"hash":5}]},
-{"name":"Object","constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"notification","is_virtual":false,"hash":3}]}]}"#
+"builtin_classes":[{"name":"Vector2","enums":[{"name":"Axis","values":[{"name":"AXIS_X","value":0}]}]}],
+"classes":[
+{"name":"Node","is_refcounted":false,"is_instantiable":true,"inherits":"Object",
+"enums":[{"name":"ProcessFlags","is_bitfield":true,"values":[{"name":"FLAG_A","value":1},{"name":"FLAG_B","value":2}]}],
+"methods":[{"name":"_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":4},
+{"name":"_ready","is_static":false,"is_vararg":false,"is_virtual":true,"hash":2},
+{"name":"match","is_static":false,"is_vararg":false,"is_virtual":false,"hash":6,
+"arguments":[{"name":"this","type":"int","meta":"int32"},{"name":"for","type":"enum::Side"},{"name":"node","type":"Node","meta":"required"}],
+"return_value":{"type":"bitfield::Node.ProcessFlags"}},
+{"name":"as_object","is_static":false,"is_vararg":false,"is_virtual":false,"hash":7,"return_value":{"type":"Node"}},
+{"name":"total","is_static":true,"is_vararg":false,"is_virtual":false,"hash":8,"arguments":[{"name":"scale","type":"float","meta":"float"},{"name":"on","type":"bool"}],"return_value":{"type":"float","meta":"float"}},
+{"name":"rename","is_static":false,"is_vararg":false,"is_virtual":false,"hash":9,"arguments":[{"name":"name","type":"String"}]},
+{"name":"load","is_static":false,"is_vararg":false,"is_virtual":false,"hash":10,"return_value":{"type":"Resource"}},
+{"name":"emit","is_static":false,"is_vararg":true,"is_virtual":false,"hash":11},
+{"name":"poke","is_static":false,"is_vararg":false,"is_virtual":false,"hash":12,"arguments":[{"name":"at","type":"uint8_t*"}]}]},
+{"name":"Node2D","is_refcounted":false,"is_instantiable":true,"inherits":"Node","methods":[{"name":"set_position","is_static":false,"is_vararg":false,"is_virtual":false,"hash":5,"arguments":[{"name":"position","type":"Vector2"}]},
+{"name":"get_rect","is_static":false,"is_vararg":false,"is_virtual":false,"hash":13,"return_value":{"type":"Rect2"}}]},
+{"name":"Object","is_refcounted":false,"is_instantiable":true,"constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"notification","is_static":false,"is_vararg":false,"is_virtual":false,"hash":3}]},
+{"name":"Resource","is_refcounted":true,"is_instantiable":true,"inherits":"Object"}]}"#
 
 const TYPES: str = r#"{"name":"GDExtensionBool","kind":"alias","type":"uint8_t"},
 {"name":"GDExtensionObjectPtr","kind":"handle"},
@@ -67,4 +89,159 @@ test "a dump missing something the runtime needs is refused" {
 
 test "names become snake case" {
     assert call_name("GDExtensionPtrDestructor") == "call_ptr_destructor"
+}
+
+/// Everything the generator writes after the fixed support code for the API above.
+const GOLDEN: str = r#"
+pub const METHOD_COUNT: u64 = 6
+
+/// 8 bytes, laid out like Godot's.
+@repr(C)
+@derive(Copy)
+pub struct Vector2 {
+    x: f32
+    y: f32
+}
+
+/// 16 bytes, laid out like Godot's.
+@repr(C)
+@derive(Copy)
+pub struct Rect2 {
+    position: Vector2
+    size: Vector2
+}
+
+/// 8 bytes, laid out like Godot's.
+@repr(C)
+@derive(Copy)
+pub struct RID {
+    id: u64
+}
+
+/// Enum `Side`
+@derive(Copy)
+pub struct Side { value: i64 }
+pub const Side.SIDE_LEFT: Side = Side { value: 0 }
+pub const Side.SIDE_TOP: Side = Side { value: 1 }
+
+/// Enum `Vector2.Axis`
+@derive(Copy)
+pub struct Vector2Axis { value: i64 }
+pub const Vector2Axis.AXIS_X: Vector2Axis = Vector2Axis { value: 0 }
+
+/// Flags `Node.ProcessFlags`
+@derive(Copy)
+pub struct NodeProcessFlags { value: i64 }
+pub const NodeProcessFlags.FLAG_A: NodeProcessFlags = NodeProcessFlags { value: 1 }
+pub const NodeProcessFlags.FLAG_B: NodeProcessFlags = NodeProcessFlags { value: 2 }
+pub fn NodeProcessFlags.with(this: NodeProcessFlags, more: NodeProcessFlags) -> NodeProcessFlags { NodeProcessFlags { value: this.value | more.value } }
+pub fn NodeProcessFlags.has(this: NodeProcessFlags, all: NodeProcessFlags) -> bool { (this.value & all.value) == all.value }
+
+@derive(Copy)
+pub struct Node { priv id: u64 }
+pub fn Node.instance_id(this: Node) -> u64 { this.id }
+pub fn Node.is_alive(this: Node) -> bool needs { Godot } { Godot.alive(this.id) }
+pub fn Node.as_object(this: Node) -> Object { Object { id: this.id } }
+pub fn Node.r#match(this: Node, this_: i32, r#for: Side, node: Node) -> NodeProcessFlags needs { Godot } {
+    let frame = Godot.open(56)
+    Godot.put_i64(frame, 0, 24, this_.to_i64())
+    Godot.put_i64(frame, 1, 32, r#for.value)
+    Godot.put_object(frame, 2, 40, node.id)
+    Godot.call(0, c"Node", c"match", 6, this.id, frame, frame + 48)
+    let out = Godot.get_i64(frame + 48)
+    Godot.close(frame)
+    NodeProcessFlags { value: out }
+}
+pub fn Node.as_object_(this: Node) -> Option<Node> needs { Godot } {
+    let frame = Godot.open(8)
+    Godot.call(1, c"Node", c"as_object", 7, this.id, frame, frame + 0)
+    let out = Godot.get_object(frame + 0)
+    Godot.close(frame)
+    if out == 0 { .None } else { .Some(Node { id: out }) }
+}
+pub fn Node.total(scale: f32, on: bool) -> f32 needs { Godot } {
+    let frame = Godot.open(40)
+    Godot.put_f64(frame, 0, 16, scale.to_f64())
+    Godot.put_bool(frame, 1, 24, on)
+    Godot.call_static(2, c"Node", c"total", 8, frame, frame + 32)
+    let out = Godot.get_f64(frame + 32)
+    Godot.close(frame)
+    out.to_f32()
+}
+
+@derive(Copy)
+pub struct Node2D { priv id: u64 }
+pub fn Node2D.instance_id(this: Node2D) -> u64 { this.id }
+pub fn Node2D.is_alive(this: Node2D) -> bool needs { Godot } { Godot.alive(this.id) }
+pub fn Node2D.as_node(this: Node2D) -> Node { Node { id: this.id } }
+pub fn Node2D.as_object(this: Node2D) -> Object { Object { id: this.id } }
+pub fn Node2D.set_position(this: Node2D, position: Vector2) needs { Godot } {
+    let frame = Godot.open(16)
+    Godot.put_vector2(frame, 0, 8, position)
+    Godot.call(3, c"Node2D", c"set_position", 5, this.id, frame, 0)
+    Godot.close(frame)
+}
+pub fn Node2D.get_rect(this: Node2D) -> Rect2 needs { Godot } {
+    let frame = Godot.open(16)
+    Godot.call(4, c"Node2D", c"get_rect", 13, this.id, frame, frame + 0)
+    let out = Godot.get_rect2(frame + 0)
+    Godot.close(frame)
+    out
+}
+
+@derive(Copy)
+pub struct Object { priv id: u64 }
+pub fn Object.instance_id(this: Object) -> u64 { this.id }
+pub fn Object.is_alive(this: Object) -> bool needs { Godot } { Godot.alive(this.id) }
+pub const Object.NOTIFICATION_POSTINITIALIZE: i64 = 0
+pub fn Object.notification(this: Object) needs { Godot } {
+    let frame = Godot.open(0)
+    Godot.call(5, c"Object", c"notification", 3, this.id, frame, 0)
+    Godot.close(frame)
+}
+
+@derive(Copy)
+pub struct Resource { priv id: u64 }
+pub fn Resource.instance_id(this: Resource) -> u64 { this.id }
+pub fn Resource.is_alive(this: Resource) -> bool needs { Godot } { Godot.alive(this.id) }
+pub fn Resource.as_object(this: Resource) -> Object { Object { id: this.id } }
+"#
+
+priv fn typed(api: str) -> str {
+    try { emit_typed(normalize(std.json.decode(api)?)?, "test") } catch {
+        GenError.Unsupported { why } => "refused: $why"
+        std.json.Bad { at, .. } => "bad JSON at $at"
+    }
+}
+
+test "values, enums, flags, classes and methods match the golden text" {
+    let all = typed(API)
+    let at = all.find("\npub const METHOD_COUNT") ?? 0
+    assert at > 0
+    assert all[at..all.len()] == GOLDEN
+}
+
+test "what can't be bound is listed with its reason" {
+    let ir = normalize(std.json.decode(API)?)?
+    let list = ""
+    for u in ir.unsupported { list.push("${u.name}: ${u.why}\n") }
+    assert list == "Node._process: virtual\nNode._ready: virtual\nNode.rename: type String\nNode.load: reference-counted object\nNode.emit: variable arguments\nNode.poke: raw pointer\n"
+}
+
+test "colliding names stay apart" {
+    let names = Names.new()
+    assert names.claim("a") == "a" && names.claim("a") == "a_" && names.claim("a_") == "a__"
+    assert names.claim("match") == "r#match" && names.claim("match") == "match_"
+    assert typed(API.replace("\"Resource\"", "\"Godot\"")) == "refused: two types are called Godot"
+    assert typed(API.replace("\"Resource\"", "\"Vector2\"")) == "refused: two types are called Vector2"
+}
+
+test "a layout that doesn't add up is refused" {
+    assert typed(API.replace("\"offset\":8", "\"offset\":12")) == "refused: Rect2.size is at 12, not 8"
+    assert typed(API.replace("\"name\":\"Rect2\",\"size\":16", "\"name\":\"Rect2\",\"size\":24")) == "refused: the fields of Rect2 don't add up to its size"
+    assert typed(API.replace("\"offset\":4,\"meta\":\"float\"", "\"offset\":4,\"meta\":\"half\"")) == "refused: Vector2.y has unknown type half"
+}
+
+test "an unknown parent is refused" {
+    assert typed(API.replace("\"inherits\":\"Object\"", "\"inherits\":\"Thing\"")) == "refused: Node inherits unknown class Thing"
 }

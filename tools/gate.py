@@ -37,7 +37,7 @@ LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures")
-MIN_TESTS = 10
+MIN_TESTS = 15
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -265,14 +265,23 @@ class Gate:
                     "--interface", self.api / "gdextension_interface.json", "--engine", LOCK["godot"]["version"],
                     "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
             made[run] = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-        require(len(made["first"]) == 4 and made["first"] == made["second"], "two runs differ")
+        require(len(made["first"]) == 5 and made["first"] == made["second"], "two runs differ")
         for name, data in made["first"].items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
         code, _, _ = self.run("generate", tool, "generate", "--api", self.api / "extension_api.json",
                               "--interface", self.api / "gdextension_interface.json", "--engine", "4.7-stable",
                               "--output", self.work / "wrong", "--layout", self.work / "wrong")
         require(code == 1 and not (self.work / "wrong").exists(), "a dump of another version was accepted")
-        return "4 files, same as committed"
+        # Counted here from the dump, so a method the generator drops silently shows up.
+        dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
+        manifest = json.loads(made["first"]["sdk/generated/manifest.json"])
+        wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
+        calls = re.findall(rb'    Godot\.call(?:_static)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
+        bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
+        skipped = [name for names in manifest["unsupported"].values() for name in names]
+        require(sorted(bound + skipped) == wanted, "some methods are neither bound nor listed as unsupported")
+        require(manifest["typed"]["methods"] == len(bound), "the manifest counts methods wrongly")
+        return f"5 files, same as committed; {len(bound)} methods bound, {len(skipped)} listed as unsupported"
 
     def layout(self):
         folder = self.work / "build-layout"

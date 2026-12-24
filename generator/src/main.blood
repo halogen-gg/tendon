@@ -43,6 +43,7 @@ priv fn generate(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio }
     std.sys.Fs.make_dir_all(output)?
     std.sys.Fs.make_dir_all(layout)?
     std.sys.write_text(std.path.join(output, "raw.blood"), made.raw)?
+    std.sys.write_text(std.path.join(output, "api.blood"), made.typed)?
     std.sys.write_text(std.path.join(output, "manifest.json"), made.manifest)?
     std.sys.write_text(std.path.join(layout, "layout.blood"), made.layout)?
     std.sys.write_text(std.path.join(layout, "check.c"), made.layout_check)?

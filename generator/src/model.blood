@@ -51,7 +51,10 @@ pub struct Function {
 pub struct Api {
     header: Header
     builtin_class_sizes: Vec<SizeTable>
+    builtin_class_member_offsets: Vec<OffsetTable>
+    global_enums: Vec<EnumDef>
     utility_functions: Vec<Utility>
+    builtin_classes: Vec<Builtin>
     classes: Vec<Class>
 }
 
@@ -84,15 +87,65 @@ pub struct Utility {
 }
 
 @derive(std.Json)
+pub struct OffsetTable {
+    build_configuration: str
+    classes: Vec<BuiltinLayout>
+}
+
+@derive(std.Json)
+pub struct BuiltinLayout {
+    name: str
+    members: Vec<Member>
+}
+
+@derive(std.Json)
+pub struct Member {
+    member: str
+    offset: u64
+    /// The type as stored, such as `float` or `Vector2`.
+    meta: str
+}
+
+@derive(std.Json)
+pub struct EnumDef {
+    name: str
+    is_bitfield: Option<bool>
+    values: Vec<EnumValue>
+}
+
+@derive(std.Json)
+pub struct Builtin {
+    name: str
+    enums: Option<Vec<EnumDef>>
+}
+
+@derive(std.Json)
 pub struct Class {
     name: str
-    methods: Option<Vec<Method>>
+    is_refcounted: bool
+    is_instantiable: bool
+    inherits: Option<str>
+    enums: Option<Vec<EnumDef>>
     constants: Option<Vec<EnumValue>>
+    methods: Option<Vec<Method>>
 }
 
 @derive(std.Json)
 pub struct Method {
     name: str
+    is_static: bool
+    is_vararg: bool
     is_virtual: bool
     hash: Option<u64>
+    arguments: Option<Vec<Argument>>
+    return_value: Option<Argument>
+}
+
+/// A method's argument, or its return value, which has no name.
+@derive(std.Json)
+pub struct Argument {
+    name: Option<str>
+    @std.Json(rename: "type") ty: str
+    /// How wide a number is, or `required` for an object that is never null.
+    meta: Option<str>
 }

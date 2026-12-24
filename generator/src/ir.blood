@@ -1,0 +1,262 @@
+/// Godot's API with every name and type settled, before any Blood is written. Entries stay in the
+/// dump's order. What can't be bound yet is kept in `unsupported`, with the reason.
+namespace tendon
+
+pub struct Ir {
+    values: Vec<Value>
+    enums: Vec<Enumeration>
+    classes: Vec<ClassIr>
+    methods: Vec<MethodIr>
+    unsupported: Vec<Skipped>
+}
+
+/// A builtin type that is plain numbers, such as `Vector2`.
+pub struct Value {
+    name: str
+    size: u64
+    fields: Vec<Field>
+}
+
+pub struct Field {
+    name: str
+    ty: str
+}
+
+pub struct Enumeration {
+    name: str
+    /// The name in Godot, such as `Timer.TimerProcessCallback`.
+    source: str
+    flags: bool
+    values: Vec<EnumValue>
+}
+
+pub struct ClassIr {
+    name: str
+    /// Nearest first.
+    ancestors: Vec<str>
+    constants: Vec<EnumValue>
+}
+
+pub struct MethodIr {
+    class: str
+    /// As Godot knows it. `name` is the same made safe for Blood.
+    source: str
+    name: str
+    hash: u64
+    is_static: bool
+    params: Vec<Param>
+    ret: Option<Ty>
+}
+
+pub struct Param {
+    name: str
+    ty: Ty
+}
+
+/// How a value travels in a typed call. Godot widens every number to 64 bits there.
+@derive(Copy, Eq)
+pub enum Kind { Bool, Int, Float, Enum, Value, Object }
+
+pub struct Ty {
+    kind: Kind
+    /// The Blood type. For `Object` it is the class.
+    blood: str
+    nullable: bool
+}
+
+/// Why one method can't be bound yet.
+priv struct Unbound { why: str }
+
+/// Hands out identifiers, each at most once.
+pub struct Names { taken: Set<str> }
+
+pub fn Names.new() -> Names { Names { taken: Set.new() } }
+
+/// A valid Blood identifier for `name`. A second taker gets `_` on the end.
+pub fn Names.claim(mut names: Names, name: str) -> str {
+    let free = name.clone()
+    while !names.taken.insert(free.clone()) { free.push("_") }
+    ident(free)
+}
+
+/// `Timer.TimerProcessCallback` becomes `TimerTimerProcessCallback`.
+priv fn flat(name: str) -> str { name.replace(".", "") }
+
+priv struct Known {
+    enums: Map<str, str>
+    values: Set<str>
+    /// Every class, and whether it is reference-counted.
+    counted: Map<str, bool>
+    parents: Map<str, str>
+}
+
+const BUILD: str = "float_64"
+
+priv fn field_type(meta: str, values: Map<str, u64>) -> Option<(str, u64)> {
+    match meta {
+        "float" => .Some(("f32", 4)),
+        "int32" => .Some(("i32", 4)),
+        _ => match values.lookup(meta) { .Some(size) => .Some((meta.clone(), size)), .None => .None },
+    }
+}
+
+/// Every plain builtin, laid out exactly as the dump says or refused.
+priv fn plain_values(api: Api) -> Vec<Value> fails { GenError } {
+    let sizes: Map<str, u64> = Map.new()
+    for table in api.builtin_class_sizes {
+        if table.build_configuration != BUILD { continue }
+        for s in table.sizes { sizes.insert(s.name.clone(), s.size) }
+    }
+    let done: Map<str, u64> = Map.new()
+    let out: Vec<Value> = []
+    for table in api.builtin_class_member_offsets {
+        if table.build_configuration != BUILD { continue }
+        for c in table.classes {
+            let fields: Vec<Field> = []
+            let at: u64 = 0
+            for m in c.members {
+                let .Some((ty, size)) = field_type(m.meta, done) else {
+                    fail GenError.Unsupported { why: "${c.name}.${m.member} has unknown type ${m.meta}" }
+                }
+                if m.offset != at { fail GenError.Unsupported { why: "${c.name}.${m.member} is at ${m.offset}, not $at" } }
+                fields.push(Field { name: ident(m.member), ty })
+                at += size
+            }
+            if (sizes.lookup(c.name) ?? 0) != at { fail GenError.Unsupported { why: "the fields of ${c.name} don't add up to its size" } }
+            done.insert(c.name.clone(), at)
+            out.push(Value { name: c.name.clone(), size: at, fields })
+        }
+    }
+    // The dump lists no fields for RID: it is an opaque number.
+    if sizes.lookup("RID") is .Some(size) {
+        if size != 8 { fail GenError.Unsupported { why: "RID is $size bytes, expected 8" } }
+        out.push(Value { name: "RID", size, fields: [Field { name: "id", ty: "u64" }] })
+    }
+    out
+}
+
+priv fn add_enums(owner: str, list: Vec<EnumDef>, mut names: Names, mut known: Known, mut out: Vec<Enumeration>) {
+    for e in list {
+        let source = if owner == "" { e.name.clone() } else { "$owner.${e.name}" }
+        let name = names.claim(flat(source))
+        known.enums.insert(source.clone(), name.clone())
+        out.push(Enumeration { name, source, flags: e.is_bitfield ?? false, values: e.values.clone() })
+    }
+}
+
+priv fn reason(ty: str) -> str {
+    if ty.ends_with("*") { return "raw pointer" }
+    if ty.starts_with("typedarray::") { return "type Array" }
+    if ty.starts_with("typeddictionary::") { return "type Dictionary" }
+    "type $ty"
+}
+
+priv fn plain(kind: Kind, blood: str) -> Ty { Ty { kind, blood: blood.clone(), nullable: false } }
+
+priv fn integer(meta: str) -> str fails { Unbound } {
+    match meta {
+        "int8" => "i8", "int16" => "i16", "int32" => "i32", "" | "int64" => "i64",
+        "uint8" => "u8", "uint16" => "u16", "uint32" | "char32" => "u32", "uint64" => "u64",
+        _ => fail Unbound { why: "integer $meta" },
+    }
+}
+
+/// The type of one argument or result.
+priv fn settle(a: Argument, known: Known) -> Ty fails { Unbound } {
+    let meta = match a.meta { .Some(m) => m.clone(), .None => "" }
+    if a.ty == "bool" { return plain(.Bool, "bool") }
+    if a.ty == "int" { return plain(.Int, integer(meta)?) }
+    if a.ty == "float" { return plain(.Float, if meta == "float" { "f32" } else { "f64" }) }
+    for prefix in ["enum::", "bitfield::"] {
+        if !a.ty.starts_with(prefix) { continue }
+        let .Some(name) = known.enums.lookup(a.ty[prefix.len()..a.ty.len()]) else { fail Unbound { why: "unknown ${a.ty}" } }
+        return plain(.Enum, name)
+    }
+    if known.values.contains(a.ty) { return plain(.Value, a.ty) }
+    if known.counted.lookup(a.ty) is .Some(counted) {
+        if counted { fail Unbound { why: "reference-counted object" } }
+        return Ty { kind: .Object, blood: a.ty.clone(), nullable: meta != "required" }
+    }
+    fail Unbound { why: reason(a.ty) }
+}
+
+/// Names the generated code uses inside every method.
+const LOCALS: [str; 3] = ["this", "frame", "out"]
+
+priv fn method(class: str, m: Method, known: Known, mut names: Names) -> MethodIr fails { Unbound } {
+    if m.is_virtual { fail Unbound { why: "virtual" } }
+    if m.is_vararg { fail Unbound { why: "variable arguments" } }
+    let .Some(hash) = m.hash else { fail Unbound { why: "no hash" } }
+    let params: Vec<Param> = []
+    let inner = Names.new()
+    for l in LOCALS { let _ = inner.claim(l) }
+    if m.arguments is .Some(list) {
+        for i in 0..list.len() {
+            let name = match list[i].name { .Some(n) => n.clone(), .None => "arg$i" }
+            params.push(Param { name: inner.claim(name), ty: settle(list[i], known)? })
+        }
+    }
+    let ret: Option<Ty> = match m.return_value { .Some(r) => .Some(settle(r, known)?), .None => .None }
+    MethodIr {
+        class: class.clone(), source: m.name.clone(), name: names.claim(m.name), hash,
+        is_static: m.is_static, params, ret,
+    }
+}
+
+/// `Node2D` becomes `node2d`, for `as_node2d`.
+pub fn cast_name(class: str) -> str { "as_${lower(class)}" }
+
+priv fn ancestors(class: str, known: Known) -> Vec<str> fails { GenError } {
+    let out: Vec<str> = []
+    let at = class.clone()
+    while known.parents.lookup(at) is .Some(parent) {
+        if !known.counted.contains(parent) { fail GenError.Unsupported { why: "$at inherits unknown class $parent" } }
+        if out.len() > known.counted.len() { fail GenError.Unsupported { why: "$class inherits itself" } }
+        out.push(parent.clone())
+        at = parent
+    }
+    out
+}
+
+pub fn normalize(api: Api) -> Ir fails { GenError } {
+    let names = Names.new()
+    // Types this library adds to the namespace itself.
+    for own in RESERVED { let _ = names.claim(own) }
+    let known = Known { enums: Map.new(), values: Set.new(), counted: Map.new(), parents: Map.new() }
+    let values = plain_values(api)?
+    for v in values {
+        if names.claim(v.name) != v.name { fail GenError.Unsupported { why: "two types are called ${v.name}" } }
+        known.values.insert(v.name.clone())
+    }
+    for c in api.classes {
+        if names.claim(c.name) != c.name { fail GenError.Unsupported { why: "two types are called ${c.name}" } }
+        known.counted.insert(c.name.clone(), c.is_refcounted)
+        if c.inherits is .Some(parent) { known.parents.insert(c.name.clone(), parent.clone()) }
+    }
+    let enums: Vec<Enumeration> = []
+    add_enums("", api.global_enums, mut names, mut known, mut enums)
+    for b in api.builtin_classes { if b.enums is .Some(list) { add_enums(b.name, list, mut names, mut known, mut enums) } }
+    for c in api.classes { if c.enums is .Some(list) { add_enums(c.name, list, mut names, mut known, mut enums) } }
+
+    let classes: Vec<ClassIr> = []
+    let methods: Vec<MethodIr> = []
+    let unsupported: Vec<Skipped> = []
+    for c in api.classes {
+        let above = ancestors(c.name, known)?
+        let constants: Vec<EnumValue> = match c.constants { .Some(list) => list.clone(), .None => [] }
+        classes.push(ClassIr { name: c.name.clone(), ancestors: above.clone(), constants })
+        let inside = Names.new()
+        // Blood keeps `copy` and `clone` for itself.
+        for own in ["copy", "clone", "is_alive", "instance_id"] { let _ = inside.claim(own) }
+        // Each ancestor gets a cast, so its methods are one call away.
+        for a in above { let _ = inside.claim(cast_name(a)) }
+        if c.methods is .Some(list) {
+            for m in list {
+                try { methods.push(method(c.name, m, known, mut inside)?) } catch {
+                    Unbound { why } => unsupported.push(Skipped { name: "${c.name}.${m.name}", why }),
+                }
+            }
+        }
+    }
+    Ir { values, enums, classes, methods, unsupported }
+}
