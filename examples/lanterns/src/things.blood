@@ -70,7 +70,7 @@ pub fn Lift.physics_process(mut l: Lift, me: godot.AnimatableBody3D, delta: f64)
     if l.passed >= l.seconds { l.passed -= l.seconds }
     // Slows down at both ends, which gives time to get on.
     let part = 0.5 - 0.5 * std.f32.cos((l.passed / l.seconds).to_f32() * 6.2831855)
-    me.as_node_3d().set_position(vec3(l.home.x + l.travel.x * part, l.home.y + l.travel.y * part, l.home.z + l.travel.z * part))
+    me.as_node_3d().set_position(l.home.plus(l.travel.times(part)))
 }
 
 /// A camera that keeps its distance to `target`. The target itself is a property Godot keeps.
@@ -89,5 +89,5 @@ pub fn Follow.process(mut f: Follow, me: godot.Camera3D, delta: f64) needs { god
     let to = target.get_global_position()
     let part = (f.stiffness * delta).to_f32()
     if part > 1.0 { part = 1.0 }
-    node.set_global_position(vec3(at.x + (to.x + f.offset.x - at.x) * part, at.y + (to.y + f.offset.y - at.y) * part, at.z + (to.z + f.offset.z - at.z) * part))
+    node.set_global_position(at.lerp(to.plus(f.offset), part))
 }

@@ -1,0 +1,11 @@
+/// The moving nodes of `probes/swarm`, written the way a game is: with the typed SDK and nothing else.
+Package {
+    name: "crowd"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

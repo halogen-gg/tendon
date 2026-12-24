@@ -1,0 +1,81 @@
+/// Same arithmetic as swarm.blood, comparator.c and scripted.gd, so all of them end with the same bits.
+namespace crowd
+
+const WIDTH: f32 = 1280.0
+const HEIGHT: f32 = 720.0
+const PULL: f64 = 300.0
+const DRAG: f32 = 0.995
+
+/// A node that moves itself.
+@derive(Copy)
+pub struct Mover { speed: godot.Vector2 = godot.Vector2.zero() }
+
+pub fn Mover.new() -> Mover { Mover { } }
+
+pub fn Mover.process(mut m: Mover, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    let (place, speed) = step(me.get_position(), m.speed, delta)
+    m.speed = speed
+    me.set_position(place)
+}
+
+pub fn Mover.restart(mut m: Mover, me: godot.Node2D, n: i64) needs { godot.Godot } {
+    m.speed = first_speed(n)
+    me.set_position(first_place(n))
+}
+
+/// Moves every node under another one.
+@derive(Copy)
+pub struct Crowd { }
+
+pub fn Crowd.new() -> Crowd { Crowd { } }
+
+pub fn Crowd.restart(mut c: Crowd, me: godot.Node, count: i64) needs { godot.Godot } {
+    let places: Vec<godot.Vector2> = []
+    let speeds: Vec<godot.Vector2> = []
+    for n in 0..count { places.push(first_place(n)); speeds.push(first_speed(n)) }
+    Crowd.set_places(me, places)
+    Crowd.set_speeds(me, speeds)
+}
+
+pub fn Crowd.move_all(mut c: Crowd, me: godot.Node, field: Option<godot.Node2D>, delta: f64) -> i64 needs { godot.Godot } {
+    let _ = Crowd.update_all(mut c, me, delta)
+    Crowd.publish(mut c, me, field)
+}
+
+pub fn Crowd.update_all(mut c: Crowd, me: godot.Node, delta: f64) -> i64 needs { godot.Godot } {
+    let places = Crowd.places(me)
+    let speeds = Crowd.speeds(me)
+    for i in 0..places.len() {
+        let (place, speed) = step(places[i], speeds[i], delta)
+        places[i] = place
+        speeds[i] = speed
+    }
+    Crowd.set_places(me, places)
+    Crowd.set_speeds(me, speeds)
+    places.len().to_i64()
+}
+
+pub fn Crowd.publish(mut c: Crowd, me: godot.Node, field: Option<godot.Node2D>) -> i64 needs { godot.Godot } {
+    let .Some(parent) = field else { return 0 }
+    let places = Crowd.places(me)
+    let i: u64 = 0
+    for child in parent.as_node().get_children() {
+        if i >= places.len() { break }
+        if godot.Node2D.cast(child.as_object()) is .Some(node) { node.set_position(places[i]) }
+        i += 1
+    }
+    i.to_i64()
+}
+
+priv fn first_place(n: i64) -> godot.Vector2 { godot.Vector2 { x: (n * 7919 % 1280).to_f32(), y: (n * 104729 % 720).to_f32() } }
+priv fn first_speed(n: i64) -> godot.Vector2 { godot.Vector2 { x: (n * 31 % 201 - 100).to_f32(), y: (n * 17 % 201 - 100).to_f32() } }
+
+/// One step: accelerate towards the middle, slow down a little, move, bounce off the edges.
+priv fn step(at: godot.Vector2, speed: godot.Vector2, delta: f64) -> (godot.Vector2, godot.Vector2) {
+    let middle = godot.Vector2.new(WIDTH * 0.5, HEIGHT * 0.5)
+    let v = speed.plus(at.direction_to(middle).times((PULL * delta).to_f32())).times(DRAG)
+    let p = at.plus(v.times(delta.to_f32()))
+    if p.x < 0.0 { p.x = 0.0; v.x = -v.x } else if p.x > WIDTH { p.x = WIDTH; v.x = -v.x }
+    if p.y < 0.0 { p.y = 0.0; v.y = -v.y } else if p.y > HEIGHT { p.y = HEIGHT; v.y = -v.y }
+    (p, v)
+}

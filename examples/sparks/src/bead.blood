@@ -47,7 +47,7 @@ pub fn Bead.physics_process(mut b: Bead, me: godot.CharacterBody2D, delta: f64) 
 
 /// Puts the bead at `at`, as good as new.
 pub fn Bead.start(mut b: Bead, me: godot.CharacterBody2D, at: godot.Vector2) needs { godot.Godot } {
-    b = Bead { left: b.health, safe: 0.0, playing: true, push: godot.Vector2 { x: 0.0, y: 0.0 }, ..b }
+    b = Bead { left: b.health, safe: 0.0, playing: true, push: godot.Vector2.zero(), ..b }
     me.as_node_2d().set_position(at)
     me.as_canvas_item().set_modulate(godot.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 })
 }
@@ -59,9 +59,6 @@ pub fn Bead.hit(mut b: Bead, me: godot.CharacterBody2D, from: godot.Vector2) nee
     if !b.playing || b.safe > 0.0 { return }
     b.safe = SAFE_SECONDS
     b.left = b.left - 1
-    let at = me.as_node_2d().get_position()
-    let (x, y) = (at.x - from.x, at.y - from.y)
-    let far = std.f32.sqrt(x * x + y * y)
-    if far > 0.0 { b.push = godot.Vector2 { x: x / far * PUSH, y: y / far * PUSH } }
+    b.push = from.direction_to(me.as_node_2d().get_position()).times(PUSH)
     let _ = me.as_object().emit_signal("was_hit", [godot.Variant.Int { value: b.left }])
 }

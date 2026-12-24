@@ -76,7 +76,7 @@ static void print_error(const char *d, const char *f, const char *file, int32_t 
 }
 
 /* A StringName here is an index into `interned`, so equal names are equal words, as in Godot. */
-static char interned[64][32];
+static char interned[512][64];
 static void new_name(GDExtensionUninitializedStringNamePtr out, const char *text, GDExtensionBool is_static) {
     (void)is_static;
     size_t i = 1;

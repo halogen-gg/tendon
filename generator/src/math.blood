@@ -1,0 +1,74 @@
+namespace tendon
+
+// Vector math that never leaves Blood. Results have the same bits as Godot's, except for the functions
+// that use a sine, cosine or arc tangent, which are close.
+
+const VECTOR2: str = """
+    pub fn Vector2.new(x: f32, y: f32) -> Vector2 { Vector2 { x, y } }
+    pub fn Vector2.zero() -> Vector2 { Vector2 { x: 0.0, y: 0.0 } }
+    pub fn Vector2.plus(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x + b.x, y: a.y + b.y } }
+    pub fn Vector2.minus(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x - b.x, y: a.y - b.y } }
+    pub fn Vector2.times(a: Vector2, by: f32) -> Vector2 { Vector2 { x: a.x * by, y: a.y * by } }
+    pub fn Vector2.over(a: Vector2, by: f32) -> Vector2 { Vector2 { x: a.x / by, y: a.y / by } }
+    pub fn Vector2.dot(a: Vector2, b: Vector2) -> f32 { a.x * b.x + a.y * b.y }
+    pub fn Vector2.length_squared(a: Vector2) -> f32 { a.dot(a) }
+    pub fn Vector2.length(a: Vector2) -> f32 { std.f32.sqrt(a.length_squared()) }
+    /// Length 1 in the same direction. A vector without a length stays as it is.
+    pub fn Vector2.normalized(a: Vector2) -> Vector2 {
+        let length = a.length()
+        if length == 0.0 { a } else { a.over(length) }
+    }
+    pub fn Vector2.distance_to(a: Vector2, b: Vector2) -> f32 { b.minus(a).length() }
+    pub fn Vector2.direction_to(a: Vector2, b: Vector2) -> Vector2 { b.minus(a).normalized() }
+    pub fn Vector2.lerp(a: Vector2, b: Vector2, weight: f32) -> Vector2 { Vector2 { x: a.x + (b.x - a.x) * weight, y: a.y + (b.y - a.y) * weight } }
+    pub fn Vector2.limit_length(a: Vector2, most: f32) -> Vector2 {
+        let length = a.length()
+        if length > 0.0 && most < length { a.over(length).times(most) } else { a }
+    }
+    /// Goes `step` closer to `b`, but not past it.
+    pub fn Vector2.move_toward(a: Vector2, b: Vector2, step: f32) -> Vector2 {
+        let way = b.minus(a)
+        let length = way.length()
+        if length <= step || length < 0.00001 { b } else { a.plus(way.over(length).times(step)) }
+    }
+    pub fn Vector2.cross(a: Vector2, b: Vector2) -> f32 { a.x * b.y - a.y * b.x }
+    pub fn Vector2.angle(a: Vector2) -> f32 { std.f32.atan2(a.y, a.x) }
+    pub fn Vector2.from_angle(angle: f32) -> Vector2 { Vector2 { x: std.f32.cos(angle), y: std.f32.sin(angle) } }
+    pub fn Vector2.rotated(a: Vector2, angle: f32) -> Vector2 {
+        let (sin, cos) = (std.f32.sin(angle), std.f32.cos(angle))
+        Vector2 { x: a.x * cos - a.y * sin, y: a.x * sin + a.y * cos }
+    }
+    """
+
+const VECTOR3: str = """
+    pub fn Vector3.new(x: f32, y: f32, z: f32) -> Vector3 { Vector3 { x, y, z } }
+    pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+    pub fn Vector3.plus(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+    pub fn Vector3.minus(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+    pub fn Vector3.times(a: Vector3, by: f32) -> Vector3 { Vector3 { x: a.x * by, y: a.y * by, z: a.z * by } }
+    pub fn Vector3.over(a: Vector3, by: f32) -> Vector3 { Vector3 { x: a.x / by, y: a.y / by, z: a.z / by } }
+    pub fn Vector3.dot(a: Vector3, b: Vector3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+    pub fn Vector3.length_squared(a: Vector3) -> f32 { a.dot(a) }
+    pub fn Vector3.length(a: Vector3) -> f32 { std.f32.sqrt(a.length_squared()) }
+    /// Length 1 in the same direction. A vector without a length stays as it is.
+    pub fn Vector3.normalized(a: Vector3) -> Vector3 {
+        let length = a.length()
+        if length == 0.0 { a } else { a.over(length) }
+    }
+    pub fn Vector3.distance_to(a: Vector3, b: Vector3) -> f32 { b.minus(a).length() }
+    pub fn Vector3.direction_to(a: Vector3, b: Vector3) -> Vector3 { b.minus(a).normalized() }
+    pub fn Vector3.lerp(a: Vector3, b: Vector3, weight: f32) -> Vector3 { Vector3 { x: a.x + (b.x - a.x) * weight, y: a.y + (b.y - a.y) * weight, z: a.z + (b.z - a.z) * weight } }
+    pub fn Vector3.limit_length(a: Vector3, most: f32) -> Vector3 {
+        let length = a.length()
+        if length > 0.0 && most < length { a.over(length).times(most) } else { a }
+    }
+    /// Goes `step` closer to `b`, but not past it.
+    pub fn Vector3.move_toward(a: Vector3, b: Vector3, step: f32) -> Vector3 {
+        let way = b.minus(a)
+        let length = way.length()
+        if length <= step || length < 0.00001 { b } else { a.plus(way.over(length).times(step)) }
+    }
+    pub fn Vector3.cross(a: Vector3, b: Vector3) -> Vector3 {
+        Vector3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+    }
+    """

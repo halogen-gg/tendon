@@ -71,6 +71,8 @@ pub const SUPPORT: str = """
     /// it with `needs { godot.Godot }` and calls the methods below.
     pub service Godot {
         priv fn alive(id: u64) -> bool;
+        /// Whether an object is of the class with this number, or one that extends it.
+        priv fn is_kind(id: u64, number: u64, class: std.ffi.CStr) -> bool;
         priv fn open(bytes: u64) -> u64;
         priv fn close(frame: u64);
         priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
@@ -80,6 +82,8 @@ pub const SUPPORT: str = """
         priv fn end_container(at: u64, kind: i32);
         priv fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>);
         priv fn get_array(at: u64) -> Vec<Variant>;
+        /// The ids in an array of objects. One that is missing is 0.
+        priv fn get_objects(at: u64) -> Vec<u64>;
         priv fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary);
         priv fn get_dictionary(at: u64) -> Dictionary;
         priv fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant;
@@ -160,6 +164,9 @@ pub const SUPPORT: str = """
     pub fn Context.stop(base: u64) needs { std.Unsafe, raw.Calls } {
         Context.drain(base)
         let c = context(base)
+        for i in CLASS_NAMES..METHOD_COUNT {
+            if word(c.binds).read_at(i) != 0 { raw.Calls.call_ptr_destructor(c.free_string_name, word(c.binds).add(i).raw()) }
+        }
         if c.held != 0 { c.table.mem_free2(c.held, 0) }
     }
 
@@ -221,15 +228,43 @@ pub const SUPPORT: str = """
 
     /// Whether an object is of this class or one that extends it. `class` is the address of its name in C.
     pub fn is_a(base: u64, object: u64, class: u64) -> bool needs { std.Unsafe, raw.Calls } {
+        let name = Context.reserve(base, 8)
+        context(base).table.string_name_new_with_latin1_chars(name, class, 0)
+        let out = extends(base, object, name)
+        raw.Calls.call_ptr_destructor(context(base).free_string_name, name)
+        Context.give_back(base, name)
+        out
+    }
+
+    /// The same, with the address of a `StringName`.
+    priv fn extends(base: u64, object: u64, name: u64) -> bool needs { std.Unsafe, raw.Calls } {
         let b = bind(base, METHOD_IS_CLASS, c"Object", c"is_class", raw.HASH_OBJECT_IS_CLASS.to_i64())
-        let frame = Context.reserve(base, 24)
-        context(base).table.string_name_new_with_latin1_chars(frame + 8, class, 0)
-        point(frame, 0, 8)
-        word(frame).write_at(2, 0)
-        send(base, b, object, frame, frame + 16)
-        let out = std.ffi.Ptr.from_raw<u8>(frame + 16).read() != 0
-        raw.Calls.call_ptr_destructor(context(base).free_string_name, frame + 8)
+        let frame = Context.reserve(base, 16)
+        word(frame).write(name)
+        word(frame).write_at(1, 0)
+        send(base, b, object, frame, frame + 8)
         Context.give_back(base, frame)
+        std.ffi.Ptr.from_raw<u8>(frame + 8).read() != 0
+    }
+
+    /// Makes the name of a class once. Casting is common, and making a name each time costs more than the check.
+    priv fn class_name(base: u64, number: u64, class: std.ffi.CStr) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let at = word(c.binds).add(CLASS_NAMES + number)
+        if at.read() == 0 { c.table.string_name_new_with_latin1_chars(at.raw(), class.as_ptr(), 0) }
+        at.raw()
+    }
+
+    /// The ids of the objects in the array at `at`.
+    priv fn read_objects(base: u64, at: u64) -> Vec<u64> needs { std.Unsafe, raw.Calls } {
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        let t = context(base).table
+        let out: Vec<u64> = Vec.with_capacity(count)
+        for i in 0..count {
+            let id = t.variant_get_object_instance_id(t.array_operator_index_const(at, i.to_i64()))
+            // A reference-counted one has to be held, like any other result.
+            out.push(if is_counted(id) { adopt(base, t.object_get_instance_from_id(id), false) } else { id })
+        }
         out
     }
 
@@ -555,6 +590,7 @@ pub const SUPPORT: str = """
     /// `base` is the address of a `Context`.
     pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
         fn alive(id: u64) -> bool { id != 0 && context(base).table.object_get_instance_from_id(id) != 0 }
+        fn is_kind(id: u64, number: u64, class: std.ffi.CStr) -> bool { extends(base, live(base, id, c"is_class"), class_name(base, number, class)) }
         fn open(bytes: u64) -> u64 { Context.reserve(base, bytes) }
         fn close(frame: u64) { Context.give_back(base, frame) }
         fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64) {
@@ -575,6 +611,7 @@ pub const SUPPORT: str = """
         fn end_container(at: u64, kind: i32) { end(base, at, kind) }
         fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>) { point(frame, slot, at); write_array(base, frame + at, value) }
         fn get_array(at: u64) -> Vec<Variant> { read_array(base, at, 0) }
+        fn get_objects(at: u64) -> Vec<u64> { read_objects(base, at) }
         fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary) { point(frame, slot, at); write_dictionary(base, frame + at, value) }
         fn get_dictionary(at: u64) -> Dictionary { read_dictionary(base, at, 0) }
         fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant {

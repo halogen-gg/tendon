@@ -116,6 +116,27 @@ pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) ne
 }
 ```
 
+### Vectors
+
+`godot.Vector2` and `godot.Vector3` have the usual math. It runs in Blood without asking Godot, and gives the
+same results. Blood has no operators for your own types, so they are functions:
+
+```blood
+let way = from.direction_to(to)
+let next = at.plus(way.times(speed * delta.to_f32()))
+```
+
+There are `new`, `zero`, `plus`, `minus`, `times`, `over`, `dot`, `cross`, `length`, `length_squared`, `normalized`,
+`distance_to`, `direction_to`, `lerp`, `limit_length` and `move_toward`, and for `Vector2` also `angle`,
+`from_angle` and `rotated`.
+
+### Many nodes
+
+Giving each node its own `_process` is fine. With 10,000 nodes, moving them all from one place took as long on
+Windows and 18% less on Linux, because most of the time goes to Godot moving the node. What does help is
+calling Godot less: arithmetic alone takes 5 to 8 ns per node, and a node that moves takes 50 to 150 ns.
+[The benchmarks](benchmarks/README.md) have the details.
+
 ### Things to know
 
 - `new()` runs when Godot makes the node, before it is in a scene. It can't use the engine; do that in

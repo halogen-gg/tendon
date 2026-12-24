@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -41,7 +42,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 104
+NODE_CHECKS = 107
 CALLBACK_CHECKS = 26
 RESOURCE_CHECKS = 35
 MIN_TESTS = 25
@@ -53,9 +54,9 @@ LTO = ("--lto", "thin")
 GUARD_FRAME = 0x80
 # What Blood compiles with. Any C we compare against gets the same.
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
-SWARM = ("blood", "c", "unchecked", "gdscript")
+SWARM = ("sdk", "blood", "c", "unchecked", "gdscript")
 # Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
-NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
               ("lanterns", "lanterns.entry", "examples/lanterns"),
               ("switchboard", "switchboard.entry", "examples/switchboard"))
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
@@ -93,6 +94,7 @@ def source_hash():
 class Gate:
     def __init__(self, work, logs="gate"):
         self.work = work
+        self.building = threading.Lock()
         self.logs = REPO / "build" / logs / SYSTEM
         shutil.rmtree(self.logs, ignore_errors=True)
         self.logs.mkdir(parents=True)
@@ -211,7 +213,9 @@ class Gate:
         folder.mkdir(parents=True, exist_ok=True)
         lib = folder / (f"{package}.dll" if WINDOWS else f"lib{package}.so")
         extra = ["--emit-header", folder / f"{package}.h"] if header else []
-        self.ok(package, self.blood, "build", package, "--emit", "cdylib", *LTO, *extra, "-o", lib)
+        # A second build in the same folder would make Blood give up on the first.
+        with self.building:
+            self.ok(package, self.blood, "build", package, "--emit", "cdylib", *LTO, *extra, "-o", lib)
         return lib
 
     def guarded(self, lib, name):
@@ -425,7 +429,7 @@ class Gate:
         exe = self.work / f"nodes_harness{tendon.EXE}"
         self.cc("shutdown", "-Wno-cast-function-type", self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
         out, _ = self.ok("shutdown", exe, lib)
-        self.checks(out, 8)
+        self.checks(out, 11)
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
         for _ in range(LAUNCHES):
             text = self.play("shutdown", "--quit-after", "2000", project=project)
@@ -439,7 +443,7 @@ class Gate:
         self.blood_library("nodes", project / "bin", header=False)
         _, out, err = self.run("shutdown", self.godot, "--headless", "--path", project, "--quit-after", "2000")
         require("This engine lacks a method the bindings need" in out + err and "set_text" in out + err, "a changed method went unnoticed")
-        return f"8 checks, {LAUNCHES} clean runs, changed method refused"
+        return f"11 checks, {LAUNCHES} clean runs, changed method refused"
 
     def tendon(self, log, *args, **kw):
         return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)
@@ -554,6 +558,7 @@ class Gate:
 
         def run_group(number):
             twin = copy.copy(self)
+            twin.building = threading.Lock()
             twin.work = self.work / f"group{number}"
             twin.project = twin.work / "probes" / "node" / "project"
             copy_sources(twin.work)
@@ -605,8 +610,16 @@ def build_swarm(gate, variant):
     source = gate.work / "probes" / "swarm"
     project = gate.work / f"swarm-{variant}"
     shutil.copytree(source / "project", project)
+    # The SDK's movers have a script of their own, which the others can't load.
+    if variant == "sdk":
+        (project / "sdk.gd").replace(project / "native.gd")
+    else:
+        (project / "sdk.gd").unlink()
     if variant == "blood":
         gate.blood_library("swarm", project / "bin", header=False)
+    elif variant == "sdk":
+        lib = gate.blood_library("crowd", project / "bin", header=False)
+        lib.rename(lib.with_name(lib.name.replace("crowd", "swarm")))
     elif variant == "gdscript":
         (project / "tendon.gdextension").unlink()
         (project / "native.gd").unlink()

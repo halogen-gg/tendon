@@ -73,6 +73,37 @@ func _ready() -> void:
 	var turned := Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9))
 	check(subject.axis_x(turned) == turned.x and subject.from_axes(turned.x, turned.y, turned.z) == turned, "Basis has the axes GDScript has")
 
+	# Vector math in Blood against Godot's, to the last bit except where a sine or an arc tangent is involved
+	var wrong_2d := 0
+	var wrong_3d := 0
+	var far := 0
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 48
+	for i in 2000:
+		var size := pow(10.0, dice.randf_range(-6, 6))
+		var v: Array[float] = []
+		for n in 6:
+			# Many zeros, because those are the special cases.
+			v.append(0.0 if dice.randf() < 0.2 else dice.randf_range(-size, size))
+		var k := dice.randf_range(0.001, 2.0) * (size if i % 2 else 1.0)
+		var a := Vector2(v[0], v[1])
+		var b := a if i % 10 == 0 else Vector2(v[2], v[3])
+		var got: PackedVector2Array = subject.math_2d(a, b, k)
+		var want := PackedVector2Array([a + b, a - b, a * k, a / k, a.normalized(), a.direction_to(b), a.lerp(b, k), a.limit_length(k),
+			a.move_toward(b, k), Vector2(a.length(), a.length_squared()), Vector2(a.distance_to(b), a.dot(b)), Vector2(a.cross(b), 0)])
+		wrong_2d += int(got.slice(0, 12).to_byte_array() != want.to_byte_array())
+		far += int(got.size() != 15 or absf(got[12].x - a.angle()) > 1e-6 or got[13].distance_to(a.rotated(k)) > 1e-6 * a.length()
+			or got[14].distance_to(Vector2.from_angle(k)) > 1e-6)
+		var c := Vector3(v[0], v[1], v[2])
+		var d := c if i % 10 == 0 else Vector3(v[3], v[4], v[5])
+		var got_3d: PackedVector3Array = subject.math_3d(c, d, k)
+		var want_3d := PackedVector3Array([c + d, c - d, c * k, c / k, c.normalized(), c.direction_to(d), c.lerp(d, k), c.limit_length(k),
+			c.move_toward(d, k), c.cross(d), Vector3(c.length(), c.length_squared(), 0), Vector3(c.distance_to(d), c.dot(d), 0)])
+		wrong_3d += int(got_3d.to_byte_array() != want_3d.to_byte_array())
+	check(wrong_2d == 0, "Vector2 math has Godot's bits")
+	check(wrong_3d == 0, "Vector3 math has Godot's bits")
+	check(far == 0, "angles are as close as they can be")
+
 	# Arrays and dictionaries
 	for line in subject.copies().split("\n", false):
 		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))

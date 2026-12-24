@@ -60,8 +60,13 @@ priv fn narrow(ty: Ty, got: str) -> str {
         .Enum => "${ty.blood} { value: $got }",
         .Object => "${ty.blood} { id: $got }",
         .Dictionary | .Packed => got.clone(),
-        .Array => if ty.source == "" { got.clone() } else { "unpack_${lower(ty.source)}($got)" },
+        .Array => got.clone(),
     }
+}
+
+/// Reads a result from the address `at`.
+priv fn get(ty: Ty, at: str) -> str {
+    if ty.kind is .Array && ty.source != "" { "unpack_${lower(ty.source)}($at)" } else { "Godot.get_${wire(ty)}($at)" }
 }
 
 priv fn round_up(bytes: u64) -> u64 { (bytes + 7) / 8 * 8 }
@@ -141,7 +146,7 @@ pub fn emit_method(m: MethodIr, index: u64, sizes: Map<str, u64>, mut out: str) 
         .Some(ty) => {
             if is_container(ty) { ends.push("    Godot.end_container(frame + $at, ${kind_of(ty)})\n") }
             if owns(ty) { ends.push("    Godot.end_${wire(ty)}(frame + $at)\n") }
-            out.push("    let out = Godot.get_${wire(ty)}(frame + $at)\n$ends    Godot.close(frame)\n")
+            out.push("    let out = ${get(ty, "frame + $at")}\n$ends    Godot.close(frame)\n")
             if ty.nullable {
                 out.push("    if out == 0 { .None } else { .Some(${narrow(ty, "out")}) }\n")
             } else {
@@ -170,6 +175,8 @@ pub fn emit_values(values: Vec<Value>, mut out: str) {
         for f in v.fields { out.push("    ${f.name}: ${f.ty}\n") }
         out.push("}\n")
         if v.name == "Basis" { out.push("\n$BASIS\n") }
+        if v.name == "Vector2" { out.push("\n$VECTOR2\n") }
+        if v.name == "Vector3" { out.push("\n$VECTOR3\n") }
     }
 }
 
@@ -186,7 +193,7 @@ pub fn emit_enums(enums: Vec<Enumeration>, mut out: str) {
     }
 }
 
-priv fn emit_class(c: ClassIr, mut out: str) {
+priv fn emit_class(c: ClassIr, number: u64, mut out: str) {
     out.push("\n@derive(Copy)\npub struct ${c.name} { priv id: u64 }\n")
     out.push("pub fn ${c.name}.instance_id(this: ${c.name}) -> u64 { this.id }\n")
     out.push("pub fn ${c.name}.is_alive(this: ${c.name}) -> bool needs { Godot } { Godot.alive(this.id) }\n")
@@ -198,7 +205,7 @@ priv fn emit_class(c: ClassIr, mut out: str) {
         out.push("pub fn Object.callable(this: Object, method: str) -> Callable { Callable { object: this.id, method: method.clone() } }\n")
     } else {
         out.push("pub fn ${c.name}.cast(from: Object) -> Option<${c.name}> needs { Godot } {\n")
-        out.push("    if from.is_class(\"${c.name}\") { .Some(${c.name} { id: from.id }) } else { .None }\n}\n")
+        out.push("    if Godot.is_kind(from.id, $number, c\"${c.name}\") { .Some(${c.name} { id: from.id }) } else { .None }\n}\n")
     }
     if c.counted {
         out.push("/// Keeps the object after this callback, until `release`.\n")
@@ -249,12 +256,16 @@ priv fn emit_item(ty: Ty, mut out: str) {
         .Text => ("Variant.Text { value: x.clone() }", ".Text { value } => value.clone()"),
         .Variant | .Callable => ("x.clone()", "_ => x.clone()"),
         // A missing object is a handle that is not alive.
-        .Object => ("Variant.Object { value: Object { id: x.id } }", ".Object { value } => ${ty.blood} { id: value.id },\n            .Nil => ${ty.blood} { id: 0 }"),
+        .Object => ("Variant.Object { value: Object { id: x.id } }", ""),
         .Array => ("Variant.Array { value: x.clone() }", ".Array { value } => value.clone()"),
         .Dictionary | .Packed => ("Variant.${ty.source} { value: x.clone() }", ".${ty.source} { value } => value.clone()"),
     }
     out.push("\npriv fn pack_$name(list: Vec<${ty.blood}>) -> Vec<Variant> { [$into for x in list] }\n")
-    out.push("priv fn unpack_$name(list: Vec<Variant>) -> Vec<${ty.blood}> {\n    let out: Vec<${ty.blood}> = []\n    for x in list {\n")
+    if ty.kind is .Object {
+        out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } { [${ty.blood} { id: x } for x in Godot.get_objects(at)] }\n")
+        return
+    }
+    out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } {\n    let out: Vec<${ty.blood}> = []\n    for x in Godot.get_array(at) {\n")
     out.push("        out.push(match x {\n            $case,\n            _ => { assert false; continue }\n        })\n    }\n    out\n}\n")
 }
 
@@ -296,8 +307,8 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
     let own = ir.methods.len()
     out.push("const METHOD_REFERENCE: u64 = $own\nconst METHOD_UNREFERENCE: u64 = ${own + 1}\nconst METHOD_NOTIFICATION: u64 = ${own + 2}\n")
     // Then the builtin methods of containers, by Variant type. There are fewer than 64 types.
-    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\nconst METHOD_IS_CLASS: u64 = ${own + 133}\n")
-    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 134}\n")
+    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\nconst METHOD_IS_CLASS: u64 = ${own + 133}\n// The names of the classes, for `cast`.\nconst CLASS_NAMES: u64 = ${own + 134}\n")
+    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 134 + ir.classes.len()}\n")
     emit_values(ir.values, mut out)
     emit_enums(ir.enums, mut out)
     for ty in ir.items { emit_item(ty, mut out) }
@@ -305,8 +316,10 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
     for c in ir.containers { sizes.insert(c.name.clone(), c.size) }
     for v in ir.values { sizes.insert(v.name.clone(), v.size) }
     let next: u64 = 0
+    let number: u64 = 0
     for c in ir.classes {
-        emit_class(c, mut out)
+        emit_class(c, number, mut out)
+        number += 1
         while next < ir.methods.len() && ir.methods[next].class == c.name {
             emit_method(ir.methods[next], next, sizes, mut out)
             next += 1

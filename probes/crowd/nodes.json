@@ -1,0 +1,26 @@
+{
+  "classes": [
+    {
+      "name": "TendonMover",
+      "parent": "Node2D",
+      "state": "crowd.Mover",
+      "callbacks": ["process"],
+      "methods": [{ "name": "restart", "arguments": [{ "name": "n", "type": "int" }] }]
+    },
+    {
+      "name": "TendonCrowd",
+      "parent": "Node",
+      "state": "crowd.Crowd",
+      "properties": [
+        { "name": "places", "type": "PackedVector2Array" },
+        { "name": "speeds", "type": "PackedVector2Array" }
+      ],
+      "methods": [
+        { "name": "restart", "arguments": [{ "name": "count", "type": "int" }] },
+        { "name": "move_all", "arguments": [{ "name": "field", "type": "Node2D" }, { "name": "delta", "type": "float" }], "returns": "int" },
+        { "name": "update_all", "arguments": [{ "name": "delta", "type": "float" }], "returns": "int" },
+        { "name": "publish", "arguments": [{ "name": "field", "type": "Node2D" }], "returns": "int" }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,35 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## P2.04: the typed SDK
+
+Until now the Blood in these tables was written by hand against Godot's raw interface. A game uses the typed
+SDK, so `P2.04` adds the same work written that way (`probes/crowd`). Every version still ends with the same
+bits. Median time to move one node once:
+
+| | System | Blood SDK | Blood by hand | C by hand | GDScript | SDK / C |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 143 ns | 104 ns | 98 ns | 301 ns | 1.45× |
+|  | Linux | 60 ns | 32 ns | 27 ns | 148 ns | 2.21× |
+| One call per frame moves every node | Windows | 149 ns | 86 ns | 87 ns | 197 ns | 1.72× |
+|  | Linux | 49 ns | 23 ns | 22 ns | 116 ns | 2.22× |
+| Only the arithmetic, one call per frame | Windows | 8.2 ns | 4.3 ns | 2.8 ns | 70 ns | 2.90× |
+|  | Linux | 5.3 ns | 4.6 ns | 3.0 ns | 73 ns | 1.75× |
+
+**With the SDK, Blood is 1.3 to 2.5 times as fast as GDScript when it moves nodes, and still behind C.** The
+comparison with C isn't quite even: the SDK version asks Godot for each position and looks every node up
+by id, so a freed node is an error and not a crash. The C version keeps the positions and trusts its pointers.
+
+The first run on Windows took 240 ns for the second row. Two changes made the difference, measured on
+their own per node:
+
+| | Before | After |
+|---|---|---|
+| `get_children()` | 61 ns | 18 ns |
+| `Node2D.cast(...)` | 59 ns | 11 ns |
+
+Lists of objects were read as general Variants first, and each cast made the name of the class again.
+
 ## P1.09: cheaper crash protection
 
 After patching Blood to leave its guard off callbacks it can prove safe, in `P1.09`. Same machine,

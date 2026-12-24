@@ -42,7 +42,7 @@ pub fn Round.ready(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
 priv fn begin(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
     r = Round { left: r.seconds.to_f64(), lit: 0, falls: 0, playing: true, ..r }
     if me.as_node().get_node("Walker") is .Some(walker) {
-        let _ = walker.as_object().call("start", [godot.Variant.Vector3 { value: vec3(0.0, 0.7, 1.5) }])
+        let _ = walker.as_object().call("start", [godot.Variant.Vector3 { value: godot.Vector3.new(0.0, 0.7, 1.5) }])
     }
     for lantern in lanterns(me) { let _ = lantern.as_object().call("put_out") }
     write(me, "Lit", "0 of ${lanterns(me).len()}")

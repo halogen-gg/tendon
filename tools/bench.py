@@ -35,7 +35,7 @@ import tendon
 SUITES = {"calls": ("blood", "c"), "swarm": g.SWARM}
 ROUNDS = 4
 STARTS = 20
-TITLES = {"blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript"}
+TITLES = {"sdk": "Blood SDK", "blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript"}
 
 
 def fast_cores():

@@ -5,11 +5,18 @@
 #undef main
 
 static int classes, properties, signals;
+static GDExtensionClassCreationInfo6 subject;
+static GDExtensionClassMethodInfo label_index;
 static void add_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr n, GDExtensionConstStringNamePtr p,
-                      const GDExtensionClassCreationInfo6 *info) { (void)l, (void)n, (void)p, (void)info; classes++; }
+                      const GDExtensionClassCreationInfo6 *info) {
+    (void)l, (void)p;
+    if (!strcmp(text_of(n), "TendonSubject")) subject = *info;
+    classes++;
+}
 static void remove_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr n) { (void)l, (void)n; classes--; }
 static void add_method(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionClassMethodInfo *m) {
-    (void)l, (void)c, (void)m;
+    (void)l, (void)c;
+    if (!strcmp(text_of(m->name), "label_index")) label_index = *m;
 }
 static void add_property(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionPropertyInfo *info,
                          GDExtensionConstStringNamePtr s, GDExtensionConstStringNamePtr g) {
@@ -22,7 +29,50 @@ static void add_signal(GDExtensionClassLibraryPtr l, GDExtensionConstStringNameP
     signals++;
 }
 
+/* A method looked up in one life of the extension is no good in the next: Godot may have freed it. */
+static uintptr_t life = 1;
+static int lookups, stale;
+static GDExtensionMethodBindPtr look_up(GDExtensionConstStringNamePtr c, GDExtensionConstStringNamePtr m, GDExtensionInt h) {
+    (void)c, (void)h;
+    lookups++;
+    return (GDExtensionMethodBindPtr)(life * 16 + (!strcmp(text_of(m), "is_class") ? 1 : !strcmp(text_of(m), "get_index") ? 2 : 3));
+}
+static void engine_call(GDExtensionMethodBindPtr bind, GDExtensionObjectPtr o, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    uintptr_t b = (uintptr_t)bind;
+    (void)o;
+    stale += b / 16 != life;
+    if (b % 16 == 1) *(uint8_t *)ret = !strcmp(text_of(args[0]), "Label");
+    if (b % 16 == 2) *(int64_t *)ret = 7;
+}
+static GDObjectInstanceID id_of(GDExtensionConstObjectPtr o) { return (GDObjectInstanceID)(uintptr_t)o; }
+static GDExtensionObjectPtr by_id(GDObjectInstanceID id) { return (GDExtensionObjectPtr)(uintptr_t)id; }
+
+/* One life in which a method casts a node and calls it, twice. */
+static bool live_and_die(GDExtensionInitializationFunction entry, GDExtensionInterfaceGetProcAddress proc, int token) {
+    GDExtensionInitialization init = {0};
+    life++, lookups = 0;
+    if (!entry(proc, &token, &init)) return false;
+    for (int i = 0; i <= 3; i++) init.initialize(init.userdata, (GDExtensionInitializationLevel)i);
+    subject.create_instance_func(subject.class_userdata, 0);
+    GDExtensionClassInstancePtr on = last_instance;
+    void *node = (void *)(uintptr_t)0x5000;
+    GDExtensionConstTypePtr args[] = {&node};
+    int64_t first = 0, second = 0;
+    int before = lookups;
+    label_index.ptrcall_func(label_index.method_userdata, on, args, &first);
+    int fresh = lookups - before;
+    label_index.ptrcall_func(label_index.method_userdata, on, args, &second);
+    bool kept = lookups == before + fresh;
+    subject.free_instance_func(subject.class_userdata, on);
+    for (int i = 3; i >= 0; i--) init.deinitialize(init.userdata, (GDExtensionInitializationLevel)i);
+    return first == 7 && second == 7 && fresh == 2 && kept;
+}
+
 static GDExtensionInterfaceFunctionPtr find(const char *name) {
+    if (!strcmp(name, "classdb_get_method_bind")) return (GDExtensionInterfaceFunctionPtr)look_up;
+    if (!strcmp(name, "object_method_bind_ptrcall")) return (GDExtensionInterfaceFunctionPtr)engine_call;
+    if (!strcmp(name, "object_get_instance_id")) return (GDExtensionInterfaceFunctionPtr)id_of;
+    if (!strcmp(name, "object_get_instance_from_id")) return (GDExtensionInterfaceFunctionPtr)by_id;
     if (!strcmp(name, "classdb_register_extension_class6")) return (GDExtensionInterfaceFunctionPtr)add_class;
     if (!strcmp(name, "classdb_unregister_extension_class")) return (GDExtensionInterfaceFunctionPtr)remove_class;
     if (!strcmp(name, "classdb_register_extension_class_method")) return (GDExtensionInterfaceFunctionPtr)add_method;
@@ -64,6 +114,9 @@ int main(int argc, char **argv) {
         levels(&init, false);
     }
     check(classes == 0 && blocks == 1001 && names == 0 && errors == 0, "1000 more starts and stops leave nothing else behind");
+    check(live_and_die(entry, find, token), "methods and class names are looked up once");
+    check(live_and_die(entry, find, token) && stale == 0, "and again after a restart, never kept from before");
+    check(classes == 0 && blocks == 1003 && names == 0 && errors == 0, "and those names are released too");
     printf("done: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

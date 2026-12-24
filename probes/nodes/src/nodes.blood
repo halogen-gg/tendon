@@ -330,3 +330,26 @@ pub fn Broken.new() -> Broken {
     let none: Vec<u64> = []
     Broken { size: none[7] }
 }
+
+/// What the vector functions make of two vectors, in the order main.gd expects.
+pub fn Subject.math_2d(mut s: Subject, me: godot.Node2D, a: godot.Vector2, b: godot.Vector2, k: f64) -> Vec<godot.Vector2> {
+    let w = k.to_f32()
+    [
+        a.plus(b), a.minus(b), a.times(w), a.over(w), a.normalized(), a.direction_to(b), a.lerp(b, w), a.limit_length(w), a.move_toward(b, w),
+        godot.Vector2.new(a.length(), a.length_squared()), godot.Vector2.new(a.distance_to(b), a.dot(b)), godot.Vector2.new(a.cross(b), 0.0),
+        godot.Vector2.new(a.angle(), 0.0), a.rotated(w), godot.Vector2.from_angle(w),
+    ]
+}
+pub fn Subject.math_3d(mut s: Subject, me: godot.Node2D, a: godot.Vector3, b: godot.Vector3, k: f64) -> Vec<godot.Vector3> {
+    let w = k.to_f32()
+    [
+        a.plus(b), a.minus(b), a.times(w), a.over(w), a.normalized(), a.direction_to(b), a.lerp(b, w), a.limit_length(w), a.move_toward(b, w),
+        a.cross(b), godot.Vector3.new(a.length(), a.length_squared(), 0.0), godot.Vector3.new(a.distance_to(b), a.dot(b), 0.0),
+    ]
+}
+
+/// The index of a node if it is a `Label`, or -1. The harness uses it to see lookups being kept.
+pub fn Subject.label_index(mut s: Subject, me: godot.Node2D, node: Option<godot.Node>) -> i64 needs { godot.Godot } {
+    let .Some(n) = node else { return -1 }
+    if godot.Label.cast(n.as_object()) is .Some(_) { n.get_index().to_i64() } else { -1 }
+}

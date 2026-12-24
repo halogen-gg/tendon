@@ -48,6 +48,19 @@ would write a game that way.
 On Windows we also turned on `--lto thin`, which Blood already uses by default on Linux. It saves about
 3 ns per call.
 
+## No bulk calls
+
+Date: 2026-12-23
+
+We planned functions that send many changes to Godot at once, such as setting the position of a whole list
+of nodes. We measured first and left them out. Godot has no such call for nodes, so a bulk function could only
+save our part of each call. A whole typed call that does little in Godot takes about 12 ns on Windows, out of
+149 ns to move a node. What did cost time was reading lists of nodes and casting them, and that is fixed for
+all code.
+
+Vector math is in Blood, because asking Godot for it would cost a call each time. It gives the same bits as
+Godot, checked with 2,000 random vectors. Functions with a sine or arc tangent are close, not identical.
+
 ## Where we started
 
 A typed call costs 2.2 to 2.6 times the C version, without the loop around it
