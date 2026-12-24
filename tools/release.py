@@ -50,10 +50,15 @@ def git(*args):
 def notices(folder):
     """Writes the license texts of Tendon, Blood and Godot."""
     folder.mkdir()
-    source = tendon.TOOLCHAIN / "blood-src"
     shutil.copy(tendon.REPO / "LICENSE", folder / "Tendon.txt")
-    texts = [source / "LICENSE", source / "THIRD-PARTY-NOTICES.md", source / "UNICODE-LICENSE.txt"]
-    (folder / "Blood.txt").write_bytes(b"\n\n".join(p.read_bytes() for p in texts if p.is_file()))
+    # Blood's source isn't there if the compiler came from a cache. If it is, the copy has to be current.
+    blood = (tendon.REPO / "docs" / "licenses" / "Blood.txt").read_bytes().replace(b"\r\n", b"\n")
+    source = tendon.TOOLCHAIN / "blood-src"
+    if source.is_dir():
+        now = b"\n\n".join((source / name).read_bytes() for name in ("LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"))
+        if now.replace(b"\r\n", b"\n") != blood:
+            raise tendon.Failed("docs/licenses/Blood.txt differs from the texts in Blood's source")
+    (folder / "Blood.txt").write_bytes(blood)
     with tempfile.TemporaryDirectory(prefix="tendon-") as tmp:
         script = Path(tmp).resolve() / "notices.gd"
         script.write_text(GODOT_NOTICES, encoding="utf-8")
