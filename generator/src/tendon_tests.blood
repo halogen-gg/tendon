@@ -21,7 +21,8 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 "classes":[
 {"name":"Node","is_refcounted":false,"is_instantiable":true,"inherits":"Object",
 "enums":[{"name":"ProcessFlags","is_bitfield":true,"values":[{"name":"FLAG_A","value":1},{"name":"FLAG_B","value":2}]}],
-"methods":[{"name":"_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":4},
+"methods":[{"name":"_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":4,"arguments":[{"name":"delta","type":"float"}]},
+{"name":"_get_warnings","is_static":false,"is_vararg":false,"is_virtual":true,"hash":23,"return_value":{"type":"PackedStringArray"}},
 {"name":"_enter_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":20},
 {"name":"_exit_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":21},
 {"name":"_physics_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":22},
@@ -360,7 +361,8 @@ test "what can't be bound is listed with its reason" {
     let ir = normalize(std.json.decode(API)?)?
     let list = ""
     for u in ir.unsupported { list.push("${u.name}: ${u.why}\n") }
-    assert list == "Node._process: virtual\nNode._enter_tree: virtual\nNode._exit_tree: virtual\nNode._physics_process: virtual\nNode._ready: virtual\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
+    assert ir.callbacks == ["Node._process", "Node._enter_tree", "Node._exit_tree", "Node._physics_process", "Node._ready"]
+    assert list == "Node._get_warnings: virtual\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
 }
 
 test "colliding names stay apart" {
@@ -402,13 +404,18 @@ test "a double precision or malformed dump is refused" {
     assert typed(API.replace("\"is_vararg\":true,", "")).starts_with("bad JSON at ")
 }
 
+const KNOWN: str = r#"{"engine":"4.8-stable","classes":[{"name":"Object","parent":""},{"name":"Node","parent":"Object"},{"name":"Node2D","parent":"Node"},{"name":"Control","parent":"Node"},{"name":"StyleBox","parent":"Object"}],
+"callbacks":[{"class":"Node","name":"_ready","hash":2,"arguments":[],"returns":""},{"class":"Node","name":"_process","hash":4,"arguments":[{"type":"float","required":false}],"returns":""},
+{"class":"Control","name":"_drop","hash":5,"arguments":[{"type":"Variant","required":false},{"type":"Node","required":true},{"type":"Node","required":false}],"returns":"Variant"},
+{"class":"Control","name":"_draw","hash":6,"arguments":[],"returns":""},{"class":"StyleBox","name":"_draw","hash":7,"arguments":[],"returns":"Object"}]}"#
+
 const NODES: str = r#"{"classes":[{"name":"Player","parent":"Node2D","state":"game.Player","callbacks":["ready","process"],
 "properties":[{"name":"speed","type":"float","range":"0,10,0.5"}],
 "methods":[{"name":"match","arguments":[{"name":"by","type":"int"},{"name":"other","type":"Node"}],"returns":"String"}],
 "signals":[{"name":"hit","arguments":[{"name":"at","type":"Vector2"}]}]}]}"#
 
 priv fn nodes_of(text: str) -> str {
-    try { emit_nodes(std.json.decode(text)?, "game.entry")? } catch {
+    try { emit_nodes(std.json.decode(text)?, std.json.decode(KNOWN)?, "game.entry")? } catch {
         GenError.Unsupported { why } => "refused: $why"
         std.json.Bad { .. } => "bad JSON"
     }
@@ -416,14 +423,40 @@ priv fn nodes_of(text: str) -> str {
 
 test "node classes are registered and dispatched with exact types" {
     let out = nodes_of(NODES)
-    assert out.contains("rt.begin_classes(1, 3)")
-    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", std.mem.size_of<game.Player>(), 6, functions)")
+    assert out.contains("rt.begin_classes(1, 3, 2)")
+    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", std.mem.size_of<game.Player>(), functions)")
+    assert out.contains("rt.add_callback(1, 0, c\"_process\", c\"Player._process\", 4, functions)")
     assert out.contains("rt.add_argument(c\"at\", godot.raw.VARIANT_TYPE_VECTOR2, c\"\")\n    rt.add_signal(0, c\"hit\")")
     assert out.contains("rt.add_argument(c\"other\", godot.raw.VARIANT_TYPE_OBJECT, c\"Node\")")
     assert out.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))")
     assert out.contains("godot_runtime.ret_text(e, ret, game.Player.r#match(mut s, me, godot_runtime.arg_plain<i64>(args, 0), object_Node(godot_runtime.arg_object(e, args, 1))))")
     assert out.contains("rt.add_property(0, c\"speed\", godot.raw.VARIANT_TYPE_FLOAT, 1, c\"0,10,0.5\", c\"set_speed\", c\"get_speed\")")
     assert out.contains("write(game.Player { speed: godot_runtime.arg_plain<f64>(args, 0), ..")
+}
+
+test "a callback is looked up in what the class extends" {
+    let control = nodes_of(NODES.replace("Node2D", "Control").replace("\"ready\"", "\"draw\",\"drop\""))
+    assert control.contains("c\"Player._draw\", 6, functions)")
+    assert control.contains("godot_runtime.ret_variant(e, ret, game.Player.drop(mut s, me, godot_runtime.arg_variant(e, args, 0), godot.Node.from_id(godot_runtime.arg_object(e, args, 1)), object_Node(godot_runtime.arg_object(e, args, 2))))")
+    let style = nodes_of(NODES.replace("Node2D", "StyleBox").replace("\"ready\",\"process\"", "\"draw\""))
+    assert style.contains("c\"Player._draw\", 7, functions)") && style.contains("godot_runtime.ret_object(e, ret, match game.Player.draw(mut s, me)")
+    assert nodes_of(NODES.replace("\"ready\"", "\"drop\"")) == "refused: Player can't have the callback \"drop\", which needs a Control"
+    assert nodes_of(NODES.replace("\"ready\"", "\"draw\"")) == "refused: Player can't have the callback \"draw\", which needs a Control or StyleBox"
+    assert nodes_of(NODES.replace("Node2D", "Nod2D")) == "refused: Player extends Nod2D, which Godot 4.8-stable doesn't have"
+}
+
+test "callbacks come from the dump or not at all" {
+    let api: Api = std.json.decode(API)?
+    let text = write_callbacks(callbacks(api, "4.8-stable", ["Node._process"])?)
+    assert text.contains("{ \"name\": \"Node2D\", \"parent\": \"Node\" },\n")
+    assert text.contains("{ \"class\": \"Node\", \"name\": \"_process\", \"hash\": 4, \"arguments\": [{ \"type\": \"float\", \"required\": false }], \"returns\": \"\" }\n")
+    let again: CallbackFile = std.json.decode(text)?
+    assert again.above("Node2D") == ["Node2D", "Node", "Object"] && again.callbacks[0].hash == 4
+    let why = ""
+    for one in ["Node._gone", "Node._get_warnings"] {
+        why.push(try { let _ = callbacks(api, "", [one.clone()])?; "accepted;" } catch { GenError.Unsupported { why } => "$why;" })
+    }
+    assert why == "extension_api.json lacks a callback;Node._get_warnings returns a PackedStringArray;"
 }
 
 test "mistakes in the list of nodes are explained" {

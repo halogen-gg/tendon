@@ -17,14 +17,8 @@ pub const MAX_ARGUMENTS: u64 = 8
 /// Room for one argument or result of any type.
 const CELL: u64 = 64
 
-pub const ENTER_TREE: u64 = 0
-pub const READY: u64 = 1
-pub const PROCESS: u64 = 2
-pub const PHYSICS_PROCESS: u64 = 3
-pub const EXIT_TREE: u64 = 4
-const CALLBACKS: u64 = 5
-/// Name number of the empty name, after the callbacks' names.
-const EMPTY: u64 = 5
+/// Name number of the empty name.
+const EMPTY: u64 = 0
 
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 64
@@ -40,6 +34,8 @@ priv struct Extension {
     class_count: u64
     methods: u64
     method_count: u64
+    callbacks: u64
+    callback_count: u64
     /// Arguments described so far for the next method or signal.
     arguments: u64
     argument_count: u64
@@ -85,9 +81,9 @@ pub struct ClassRecord {
     parent: u64
     /// Bytes of game state.
     size: u64
-    /// Bit `1 << READY` and so on for the callbacks the class has.
+    /// Address of the class's first `VirtualRecord`. The others follow.
     callbacks: u64
-    virtuals: [VirtualRecord; 5]
+    callback_count: u64
 }
 
 @repr(C)
@@ -97,7 +93,11 @@ pub struct VirtualRecord {
     calls: Guarded
     runtime: u64
     class: u64
-    which: u64
+    id: u64
+    /// A `StringName`, held here until the extension stops.
+    name: u64
+    /// Says which signature Godot uses.
+    hash: u64
 }
 
 @repr(C)
@@ -185,44 +185,38 @@ priv fn cleared(rt: Runtime, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Ca
 
 // Registration
 
-/// Makes room for the classes and methods that follow.
-pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
+/// Makes room for the classes, methods and callbacks that follow.
+pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64, callbacks: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() != 0 { return false }
-    rt.set_name(ENTER_TREE, c"_enter_tree")
-    rt.set_name(READY, c"_ready")
-    rt.set_name(PROCESS, c"_process")
-    rt.set_name(PHYSICS_PROCESS, c"_physics_process")
-    rt.set_name(EXIT_TREE, c"_exit_tree")
     rt.set_name(EMPTY, c"")
-    // One block, in this order: Extension, running callbacks, classes, methods, arguments, binds, stack.
+    // One block, in this order: Extension, running callbacks, classes, methods, callbacks, arguments, binds, stack.
     let head = std.mem.size_of<Extension>() + RUNNING_WORDS * 8
     let class_bytes = classes * std.mem.size_of<ClassRecord>()
     let method_bytes = methods * std.mem.size_of<MethodRecord>()
+    let callback_bytes = callbacks * std.mem.size_of<VirtualRecord>()
     let argument_bytes = MAX_ARGUMENTS * std.mem.size_of<Argument>()
-    let base = cleared(rt, head + class_bytes + method_bytes + argument_bytes + godot.METHOD_COUNT * 8 + STACK_BYTES)
+    let base = cleared(rt, head + class_bytes + method_bytes + callback_bytes + argument_bytes + godot.METHOD_COUNT * 8 + STACK_BYTES)
     if base == 0 { return false }
     rt.set_user(base)
-    let binds = base + head + class_bytes + method_bytes + argument_bytes
+    let binds = base + head + class_bytes + method_bytes + callback_bytes + argument_bytes
     let stack = binds + godot.METHOD_COUNT * 8
     godot.Context.start(base, rt.table(), binds, stack, STACK_BYTES)
     save(rt, Extension {
         stack, classes: base + head, class_count: classes, methods: base + head + class_bytes, method_count: methods,
-        arguments: base + head + class_bytes + method_bytes, ..extension(rt)
+        callbacks: base + head + class_bytes + method_bytes, callback_count: callbacks,
+        arguments: base + head + class_bytes + method_bytes + callback_bytes, ..extension(rt)
     })
     true
 }
 
-pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, size: u64, callbacks: u64, functions: Callbacks)
+pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, size: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let at = class_at(extension(rt), id)
     let print_error = t.address(godot.raw.AT_PRINT_ERROR)
-    let calls = Guarded { first: functions.guarded_call_virtual, second: 0, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message }
-    let virtuals: [VirtualRecord; 5] = [VirtualRecord { calls, runtime: rt.userdata(), class: id, which: 0 }; 5]
-    for i in 0..CALLBACKS { virtuals[i] = VirtualRecord { which: i, ..virtuals[i] } }
     at.write(ClassRecord {
         calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), id, name: 0, parent: 0, size, callbacks, virtuals })
+        runtime: rt.userdata(), id, name: 0, parent: 0, size, callbacks: 0, callback_count: 0 })
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 8, parent.as_ptr(), 0)
 
@@ -244,6 +238,22 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     })
     t.classdb_register_extension_class6(rt.library(), at.raw() + NAME_AT, at.raw() + NAME_AT + 8, std.ffi.Ptr.as_const(info))
     rt.release(block)
+}
+
+/// Adds a callback to the class that was added last. `name` is Godot's, such as `_ready`.
+pub fn Runtime.add_callback(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, functions: Callbacks)
+    needs { std.Unsafe, godot.raw.Calls } {
+    let t = rt.table()
+    let e = extension(rt)
+    let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(id)
+    at.write(VirtualRecord {
+        calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
+        runtime: rt.userdata(), class, id, name: 0, hash })
+    // The name comes before the hash, at the end of the record.
+    t.string_name_new_with_latin1_chars(at.raw() + std.mem.size_of<VirtualRecord>() - 16, name.as_ptr(), 0)
+    let owner = class_at(e, class)
+    let c = owner.read()
+    owner.write(ClassRecord { callbacks: if c.callback_count == 0 { at.raw() } else { c.callbacks }, callback_count: c.callback_count + 1, ..c })
 }
 
 /// Describes the next argument of the method or signal that is about to be added.
@@ -389,6 +399,10 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         free_name(rt, at + NAME_AT)
         free_name(rt, at + NAME_AT + 8)
     }
+    for i in 0..e.callback_count {
+        let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(i).raw()
+        if std.ffi.Ptr.from_raw<VirtualRecord>(at).read().name != 0 { free_name(rt, at + std.mem.size_of<VirtualRecord>() - 16) }
+    }
     godot.Context.stop(rt.user())
     // Also frees the block, in case Godot asks twice.
     rt.release(rt.user())
@@ -447,18 +461,13 @@ pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls }
 /// What Godot gets back when it asks whether the class has the callback `name`: a `VirtualRecord`, or 0.
 pub fn find_virtual(record: u64, name: u64, hash: u32) -> u64 needs { std.Unsafe } {
     let class = std.ffi.Ptr.from_raw<ClassRecord>(record).read()
-    let rt = Runtime.from_userdata(class.runtime)
-    for which in 0..CALLBACKS {
-        if (class.callbacks >> which) & 1 == 0 || !rt.is_name(which, name) { continue }
-        let known = match which {
-            0 => godot.raw.HASH_NODE_ENTER_TREE,
-            1 => godot.raw.HASH_NODE_READY,
-            2 => godot.raw.HASH_NODE_PROCESS,
-            3 => godot.raw.HASH_NODE_PHYSICS_PROCESS,
-            _ => godot.raw.HASH_NODE_EXIT_TREE,
-        }
-        if hash != known { return 0 }
-        return record + std.mem.size_of<ClassRecord>() - (CALLBACKS - which) * std.mem.size_of<VirtualRecord>()
+    if class.callback_count == 0 || name == 0 { return 0 }
+    // Godot interns names, so equal names hold the same pointer.
+    let wanted = std.ffi.Ptr.from_raw<u64>(name).read()
+    for i in 0..class.callback_count {
+        let at = std.ffi.Ptr.from_raw<VirtualRecord>(class.callbacks).add(i)
+        let v = at.read()
+        if v.name == wanted { return if v.hash == hash.to_u64() { at.raw() } else { 0 } }
     }
     0
 }
@@ -592,6 +601,10 @@ pub fn arg_object(e: Entered, args: u64, i: u64) -> u64 needs { std.Unsafe, godo
     godot.Context.hold(e.context, std.ffi.Ptr.from_raw<u64>(address(args, i)).read())
 }
 
+pub fn arg_variant(e: Entered, args: u64, i: u64) -> godot.Variant needs { std.Unsafe, godot.raw.Calls } {
+    godot.read_variant(e.context, address(args, i))
+}
+
 pub fn ret_bool(ret: u64, value: bool) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u8>(ret).write(if value { 1 } else { 0 }) }
 pub fn ret_plain<T: std.Copy>(ret: u64, move value: T) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<T>(ret).write(move value) }
 /// Replaces the `String` the engine put there.
@@ -599,4 +612,13 @@ pub fn ret_text(e: Entered, ret: u64, value: str) needs { std.Unsafe, godot.raw.
     let c = std.ffi.Ptr.from_raw<godot.Context>(e.context).read()
     godot.raw.Calls.call_ptr_destructor(c.free_string, ret)
     godot.write_text(c.table, ret, value)
+}
+/// Replaces the Variant the engine put there.
+pub fn ret_variant(e: Entered, ret: u64, value: godot.Variant) needs { std.Unsafe, godot.raw.Calls } {
+    Runtime.from_userdata(e.runtime).table().variant_destroy(ret)
+    godot.write_variant(e.context, ret, value)
+}
+/// Gives the engine an object that isn't reference-counted, or nothing for 0 or one that is gone.
+pub fn ret_object(e: Entered, ret: u64, id: u64) needs { std.Unsafe, godot.raw.Calls } {
+    std.ffi.MutPtr.from_raw<u64>(ret).write(if id == 0 { 0 } else { Runtime.from_userdata(e.runtime).table().object_get_instance_from_id(id) })
 }

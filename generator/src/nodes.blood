@@ -50,11 +50,10 @@ pub struct NodeArgument {
     @std.Json(rename: "type") ty: str
 }
 
-const PLAIN: [str; 17] = [
+pub const PLAIN: [str; 17] = [
     "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i",
     "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "RID",
 ]
-const CALLBACK_NAMES: [str; 5] = ["enter_tree", "ready", "process", "physics_process", "exit_tree"]
 const MAX_ARGUMENTS: u64 = 8
 
 priv fn is_identifier(name: str) -> bool {
@@ -105,6 +104,31 @@ priv fn write_result(ty: str, value: str) -> str {
     }
 }
 
+/// The arguments of a callback, as the game's function gets them.
+priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
+    let out = ""
+    for i in 0..c.arguments.len() {
+        let a = c.arguments[i]
+        if a.ty == "Variant" {
+            out.push(", godot_runtime.arg_variant(e, args, $i)")
+        } else if a.required {
+            out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, $i))")
+        } else {
+            if !any(["bool", "int", "float", "String"], a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+            out.push(", ${read_argument(a.ty, i)}")
+        }
+    }
+    out
+}
+
+/// A callback's result, or just the call if it has none.
+priv fn return_callback(c: Callback, call: str) -> str {
+    if c.returns == "" { return call.clone() }
+    if c.returns == "Variant" { return "godot_runtime.ret_variant(e, ret, $call)" }
+    if any(["bool", "int", "float", "String"], c.returns) || any(PLAIN, c.returns) { return write_result(c.returns, call) }
+    "godot_runtime.ret_object(e, ret, match $call { .Some(o) => o.instance_id(), .None => 0 })"
+}
+
 priv fn arguments_of(list: Option<Vec<NodeArgument>>, what: str, mut register: str, mut read: str, mut objects: Vec<str>) fails { GenError } {
     let .Some(args) = list else { return }
     if args.len() > MAX_ARGUMENTS { fail GenError.Unsupported { why: "$what has more than $MAX_ARGUMENTS arguments" } }
@@ -131,7 +155,7 @@ priv fn arm(label: str, c: NodeClass, body: str) -> str {
     "        $label => {\n            let s = std.ffi.Ptr.from_raw<${c.state}>(e.state).read()\n            let me = godot.${c.parent}.from_id(e.object_id)\n$body            if e.is_alive() { std.ffi.MutPtr.from_raw<${c.state}>(e.state).write(s) }\n        }\n"
 }
 
-pub fn emit_nodes(file: NodeFile, namespace_: str) -> str fails { GenError } {
+pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str fails { GenError } {
     if file.classes.len() == 0 { fail GenError.Unsupported { why: "the file lists no classes" } }
     let register = ""
     let create = ""
@@ -140,6 +164,7 @@ pub fn emit_nodes(file: NodeFile, namespace_: str) -> str fails { GenError } {
     let objects: Vec<str> = []
     let class_names: Set<str> = Set.new()
     let next: u64 = 0
+    let next_callback: u64 = 0
     for id in 0..file.classes.len() {
         let c = file.classes[id]
         if !is_class(c.name) || !is_class(c.parent) { fail GenError.Unsupported { why: "class \"${c.name}\" or its parent \"${c.parent}\" is not a valid class name" } }
@@ -147,20 +172,20 @@ pub fn emit_nodes(file: NodeFile, namespace_: str) -> str fails { GenError } {
         for part in std.text.split(c.state, ".") { check_name(part, "state of ${c.name}")? }
         // Every kind of member shares one set of names in Godot.
         let members: Set<str> = Set.new()
-        let mask: u64 = 0
+        let above = known.above(c.parent)
+        if above.is_empty() { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which Godot ${known.engine} doesn't have" } }
+        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), functions)\n")
         if c.callbacks is .Some(list) {
+            let listed: Set<str> = Set.new()
             for name in list {
-                let which = CALLBACK_NAMES.len()
-                for i in 0..CALLBACK_NAMES.len() { if CALLBACK_NAMES[i] == name { which = i } }
-                if which == CALLBACK_NAMES.len() { fail GenError.Unsupported { why: "${c.name} has unknown callback \"$name\"" } }
-                let bit: u64 = 1 << which
-                if mask & bit != 0 { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
-                mask = mask | bit
-                let delta = if which == 2 || which == 3 { ", godot_runtime.arg_plain<f64>(args, 0)" } else { "" }
-                virtuals.push(arm("${id * CALLBACK_NAMES.len() + which}", c, "            ${c.state}.$name(mut s, me$delta)\n"))
+                let callback = known.find(name, above, c.name)?
+                if !listed.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
+                let call = "${c.state}.${ident(name)}(mut s, me${read_callback(callback, mut objects)})"
+                virtuals.push(arm("$next_callback", c, "            ${return_callback(callback, call)}\n"))
+                register.push("    rt.add_callback($next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, functions)\n")
+                next_callback += 1
             }
         }
-        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), $mask, functions)\n")
         create.push("            $id => std.ffi.MutPtr.from_raw<${c.state}>(made.state).write(${c.state}.new()),\n")
         if c.signals is .Some(list) {
             for sig in list {
@@ -219,7 +244,7 @@ pub fn emit_nodes(file: NodeFile, namespace_: str) -> str fails { GenError } {
         }
     }
     let out = "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $namespace_\n"
-    out.push(ENTRY.replace("    // REGISTER\n", register).replace("COUNTS", "${file.classes.len()}, $next").replace("            // CREATE\n", create)
+    out.push(ENTRY.replace("    // REGISTER\n", register).replace("COUNTS", "${file.classes.len()}, $next, $next_callback").replace("            // CREATE\n", create)
         .replace("        // VIRTUALS\n", virtuals).replace("        // METHODS\n", methods))
     for name in objects {
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
@@ -396,7 +421,7 @@ const ENTRY: str = """
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             let v = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata).read()
             if godot_runtime.enter(v.runtime, v.class, handle) is .Some(e) {
-                provide { godot.Godot.At(e.context) } { run_callback(e, v.class * 5 + v.which, args) }
+                provide { godot.Godot.At(e.context) } { run_callback(e, v.id, args, ret) }
                 e.leave()
             }
         } }
@@ -468,7 +493,7 @@ const ENTRY: str = """
         } }
     }
 
-    priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+    priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
         match which {
             // VIRTUALS
             _ => {}

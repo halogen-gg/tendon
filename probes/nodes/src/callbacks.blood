@@ -1,0 +1,109 @@
+/// One class for each kind of node with callbacks of its own. Every callback writes what it got into
+/// the node's metadata, where `callbacks.gd` looks for it.
+namespace nodes
+
+priv fn log(o: godot.Object, what: str) needs { godot.Godot } {
+    let before = match o.get_meta("log", godot.Variant.Text { value: "" }) { .Text { value } => value.clone(), _ => "" }
+    o.set_meta("log", godot.Variant.Text { value: "$before$what " })
+}
+priv fn kind(event: godot.InputEvent) -> str needs { godot.Godot } { event.as_object().get_class() }
+
+@derive(Copy)
+pub struct Keys { last: i64 = 0 }
+pub fn Keys.new() -> Keys { Keys { } }
+pub fn Keys.input(mut s: Keys, me: godot.Node, event: godot.InputEvent) needs { godot.Godot } { log(me.as_object(), "input:${kind(event)}") }
+pub fn Keys.shortcut_input(mut s: Keys, me: godot.Node, event: godot.InputEvent) needs { godot.Godot } { log(me.as_object(), "shortcut") }
+pub fn Keys.unhandled_key_input(mut s: Keys, me: godot.Node, event: godot.InputEvent) needs { godot.Godot } {
+    let code = match godot.InputEventKey.cast(event.as_object()) { .Some(k) => k.get_keycode().value, .None => 0 }
+    log(me.as_object(), "key:$code")
+}
+pub fn Keys.unhandled_input(mut s: Keys, me: godot.Node, event: godot.InputEvent) needs { godot.Godot } { log(me.as_object(), "unhandled") }
+
+@derive(Copy)
+pub struct Board { drawn: i64 = 0 }
+pub fn Board.new() -> Board { Board { } }
+pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
+    s.drawn += 1
+    me.as_canvas_item().draw_rect(godot.Rect2 { position: godot.Vector2 { x: 0.0, y: 0.0 }, size: me.get_size() }, godot.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 })
+}
+pub fn Board.gui_input(mut s: Board, me: godot.Control, event: godot.InputEvent) needs { godot.Godot } { log(me.as_object(), "gui:${kind(event)}") }
+pub fn Board.has_point(mut s: Board, me: godot.Control, at: godot.Vector2) -> bool { at.x >= 0.0 && at.y >= 0.0 && at.x < 50.0 && at.y < 50.0 }
+pub fn Board.get_minimum_size(mut s: Board, me: godot.Control) -> godot.Vector2 { godot.Vector2 { x: 70.0, y: 60.0 } }
+pub fn Board.get_maximum_size(mut s: Board, me: godot.Control) -> godot.Vector2 { godot.Vector2 { x: 300.0, y: 200.0 } }
+pub fn Board.get_tooltip(mut s: Board, me: godot.Control, at: godot.Vector2) -> str { "tip at ${at.x.to_i64()}" }
+pub fn Board.make_custom_tooltip(mut s: Board, me: godot.Control, text: str) -> Option<godot.Object> needs { godot.Godot } {
+    log(me.as_object(), "tooltip:${text.replace(" ", "_")}")
+    let label = godot.Label.new()
+    label.set_text(text)
+    label.as_node().set_name("BloodTip")
+    .Some(label.as_object())
+}
+pub fn Board.get_cursor_shape(mut s: Board, me: godot.Control, at: godot.Vector2) -> i64 { if at.x < 10.0 { 2 } else { 3 } }
+pub fn Board.get_drag_data(mut s: Board, me: godot.Control, at: godot.Vector2) -> godot.Variant { godot.Variant.Array { value: [godot.Variant.Text { value: "card" }, godot.Variant.Int { value: 7 }] } }
+pub fn Board.can_drop_data(mut s: Board, me: godot.Control, at: godot.Vector2, data: godot.Variant) -> bool { data is .Array { .. } }
+pub fn Board.drop_data(mut s: Board, me: godot.Control, at: godot.Vector2, data: godot.Variant) needs { godot.Godot } { log(me.as_object(), "drop:${text_of(data)}") }
+
+@derive(Copy)
+pub struct Push { times: i64 = 0 }
+pub fn Push.new() -> Push { Push { } }
+pub fn Push.pressed(mut s: Push, me: godot.Button) needs { godot.Godot } { log(me.as_object(), "pressed") }
+pub fn Push.toggled(mut s: Push, me: godot.Button, on: bool) needs { godot.Godot } { log(me.as_object(), "toggled:$on") }
+
+@derive(Copy)
+pub struct Slide { value: f64 = 0.0 }
+pub fn Slide.new() -> Slide { Slide { } }
+pub fn Slide.value_changed(mut s: Slide, me: godot.HSlider, now: f64) needs { godot.Godot } { log(me.as_object(), "value:${now.to_i64()}") }
+
+@derive(Copy)
+pub struct Pane { asked: i64 = 0 }
+pub fn Pane.new() -> Pane { Pane { } }
+pub fn Pane.get_contents_minimum_size(mut s: Pane, me: godot.Window) -> godot.Vector2 { godot.Vector2 { x: 321.0, y: 123.0 } }
+
+@derive(Copy)
+pub struct Ball { moved: bool = false }
+pub fn Ball.new() -> Ball { Ball { } }
+pub fn Ball.integrate_forces(mut s: Ball, me: godot.RigidBody2D, state: godot.PhysicsDirectBodyState2D) needs { godot.Godot } {
+    state.set_linear_velocity(godot.Vector2 { x: 0.0, y: 0.0 })
+    if !s.moved { log(me.as_object(), "forces:${state.get_contact_count()}") }
+    s.moved = true
+}
+pub fn Ball.input_event(mut s: Ball, me: godot.RigidBody2D, viewport: godot.Viewport, event: godot.InputEvent, shape: i64) needs { godot.Godot } {
+    if godot.InputEventMouseButton.cast(event.as_object()) is .Some(_) { log(me.as_object(), "event:$shape:${viewport.as_node().is_inside_tree()}") }
+}
+pub fn Ball.mouse_enter(mut s: Ball, me: godot.RigidBody2D) needs { godot.Godot } { log(me.as_object(), "enter") }
+pub fn Ball.mouse_exit(mut s: Ball, me: godot.RigidBody2D) needs { godot.Godot } { log(me.as_object(), "exit") }
+pub fn Ball.mouse_shape_enter(mut s: Ball, me: godot.RigidBody2D, shape: i64) needs { godot.Godot } { log(me.as_object(), "shape_enter:$shape") }
+pub fn Ball.mouse_shape_exit(mut s: Ball, me: godot.RigidBody2D, shape: i64) needs { godot.Godot } { log(me.as_object(), "shape_exit:$shape") }
+
+@derive(Copy)
+pub struct Crate { moved: bool = false }
+pub fn Crate.new() -> Crate { Crate { } }
+pub fn Crate.integrate_forces(mut s: Crate, me: godot.RigidBody3D, state: godot.PhysicsDirectBodyState3D) needs { godot.Godot } {
+    state.set_linear_velocity(godot.Vector3 { x: 0.0, y: 0.0, z: 0.0 })
+    if !s.moved { log(me.as_object(), "forces") }
+    s.moved = true
+}
+pub fn Crate.input_event(mut s: Crate, me: godot.RigidBody3D, camera: godot.Camera3D, event: godot.InputEvent, at: godot.Vector3, normal: godot.Vector3, shape: i64) needs { godot.Godot } {
+    if godot.InputEventMouseButton.cast(event.as_object()) is .Some(_) { log(me.as_object(), "event:$shape:${normal.z.to_i64()}:${camera.is_current()}") }
+}
+pub fn Crate.mouse_enter(mut s: Crate, me: godot.RigidBody3D) needs { godot.Godot } { log(me.as_object(), "enter") }
+pub fn Crate.mouse_exit(mut s: Crate, me: godot.RigidBody3D) needs { godot.Godot } { log(me.as_object(), "exit") }
+
+@derive(Copy)
+pub struct Ground { cells: i64 = 0 }
+pub fn Ground.new() -> Ground { Ground { } }
+pub fn Ground.use_tile_data_runtime_update(mut s: Ground, me: godot.TileMapLayer, at: godot.Vector2i) -> bool { at.x == 2 }
+pub fn Ground.tile_data_runtime_update(mut s: Ground, me: godot.TileMapLayer, at: godot.Vector2i, data: Option<godot.TileData>) needs { godot.Godot } {
+    if data is .Some(d) {
+        d.set_modulate(godot.Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 })
+        log(me.as_object(), "tile:${at.x},${at.y}")
+    }
+}
+
+@derive(Copy)
+pub struct Bend { times: i64 = 0 }
+pub fn Bend.new() -> Bend { Bend { } }
+pub fn Bend.process_modification_with_delta(mut s: Bend, me: godot.SkeletonModifier3D, delta: f64) needs { godot.Godot } {
+    if s.times == 0 { log(me.as_object(), "bend:${me.get_skeleton() is .Some(_)}") }
+    s.times += 1
+}

@@ -182,7 +182,7 @@ def build(folder):
     with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp).resolve()
         entry = tmp / "entry.blood"
-        run(generator(root), "nodes", "--input", folder / "nodes.json", "--namespace", f"{name}.entry", "--output", entry)
+        run(generator(root), "nodes", "--input", folder / "nodes.json", "--callbacks", root / "sdk" / "generated" / "callbacks.json", "--namespace", f"{name}.entry", "--output", entry)
         write_if_changed(folder / "src" / "entry.blood", entry.read_text(encoding="utf-8"))
         file = f"{name}.dll" if WINDOWS else f"lib{name}.so"
         run(BLOOD, "build", name, "--emit", "cdylib", "--lto", "thin", "-o", tmp / file, cwd=root)

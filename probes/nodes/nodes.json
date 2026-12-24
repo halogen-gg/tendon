@@ -40,6 +40,15 @@
         { "name": "died" }
       ]
     },
-    { "name": "TendonPlain", "parent": "Node", "state": "nodes.Plain", "properties": [{ "name": "size", "type": "int" }] }
+    { "name": "TendonPlain", "parent": "Node", "state": "nodes.Plain", "properties": [{ "name": "size", "type": "int" }] },
+    { "name": "TendonKeys", "parent": "Node", "state": "nodes.Keys", "callbacks": ["input", "shortcut_input", "unhandled_input", "unhandled_key_input"] },
+    { "name": "TendonBoard", "parent": "Control", "state": "nodes.Board", "callbacks": ["draw", "gui_input", "has_point", "get_minimum_size", "get_maximum_size", "get_tooltip", "make_custom_tooltip", "get_cursor_shape", "get_drag_data", "can_drop_data", "drop_data"], "properties": [{ "name": "drawn", "type": "int" }] },
+    { "name": "TendonPush", "parent": "Button", "state": "nodes.Push", "callbacks": ["pressed", "toggled"] },
+    { "name": "TendonSlide", "parent": "HSlider", "state": "nodes.Slide", "callbacks": ["value_changed"] },
+    { "name": "TendonPane", "parent": "Window", "state": "nodes.Pane", "callbacks": ["get_contents_minimum_size"] },
+    { "name": "TendonBall", "parent": "RigidBody2D", "state": "nodes.Ball", "callbacks": ["integrate_forces", "input_event", "mouse_enter", "mouse_exit", "mouse_shape_enter", "mouse_shape_exit"] },
+    { "name": "TendonCrate", "parent": "RigidBody3D", "state": "nodes.Crate", "callbacks": ["integrate_forces", "input_event", "mouse_enter", "mouse_exit"] },
+    { "name": "TendonGround", "parent": "TileMapLayer", "state": "nodes.Ground", "callbacks": ["use_tile_data_runtime_update", "tile_data_runtime_update"] },
+    { "name": "TendonBend", "parent": "SkeletonModifier3D", "state": "nodes.Bend", "callbacks": ["process_modification_with_delta"] }
   ]
 }

@@ -60,10 +60,33 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 |---|---|
 | `name`, `parent` | The class in Godot and what it extends |
 | `state` | The Blood struct, with its namespace |
-| `callbacks` | Any of `enter_tree`, `ready`, `process`, `physics_process`, `exit_tree` |
+| `callbacks` | Godot's overridable methods without the underscore, such as `ready`, `process`, `input` or `draw`. See below |
 | `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. Numbers can have a `range` |
 | `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, and a class name for objects |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
+
+### Callbacks
+
+The function gets what Godot passes, after the state and the node, and returns what Godot expects.
+
+| Extends | Callbacks |
+|---|---|
+| Any node | `enter_tree`, `ready`, `process`, `physics_process`, `exit_tree`, `input`, `shortcut_input`, `unhandled_input`, `unhandled_key_input` |
+| `CanvasItem` | `draw` |
+| `Control` | `gui_input`, `has_point`, `get_minimum_size`, `get_maximum_size`, `get_tooltip`, `make_custom_tooltip`, `get_cursor_shape`, `get_drag_data`, `can_drop_data`, `drop_data` |
+| `BaseButton`, `Range` | `pressed`, `toggled`; `value_changed` |
+| `Window` | `get_contents_minimum_size` |
+| `CollisionObject2D` | `input_event`, `mouse_enter`, `mouse_exit`, `mouse_shape_enter`, `mouse_shape_exit` |
+| `CollisionObject3D` | `input_event`, `mouse_enter`, `mouse_exit` |
+| `RigidBody2D`, `RigidBody3D` | `integrate_forces` |
+| `TileMapLayer` | `use_tile_data_runtime_update`, `tile_data_runtime_update` |
+| `SkeletonModifier3D` | `process_modification_with_delta` |
+
+```blood
+pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) needs { godot.Godot } {
+    if event.is_action_pressed("jump") { p.jumping = true }
+}
+```
 
 ### Things to know
 

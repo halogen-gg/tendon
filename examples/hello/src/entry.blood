@@ -69,7 +69,7 @@ pub fn guarded_register(userdata: u64) {
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(1, 3) { return }
+    if !rt.begin_classes(1, 3, 1) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(),
@@ -78,7 +78,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
     }
-    rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), 2, functions)
+    rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), functions)
+    rt.add_callback(0, 0, c"_ready", c"Greeter._ready", 3218959716, functions)
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_signal(0, c"greeted")
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
@@ -176,7 +177,7 @@ pub fn guarded_call_virtual(handle: u64, name: u64, userdata: u64, args: u64, re
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let v = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata).read()
         if godot_runtime.enter(v.runtime, v.class, handle) is .Some(e) {
-            provide { godot.Godot.At(e.context) } { run_callback(e, v.class * 5 + v.which, args) }
+            provide { godot.Godot.At(e.context) } { run_callback(e, v.id, args, ret) }
             e.leave()
         }
     } }
@@ -248,9 +249,9 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
     } }
 }
 
-priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     match which {
-        1 => {
+        0 => {
             let s = std.ffi.Ptr.from_raw<hello.Greeter>(e.state).read()
             let me = godot.Label.from_id(e.object_id)
             hello.Greeter.ready(mut s, me)

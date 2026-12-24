@@ -2,7 +2,7 @@
 /// for a game's own node classes.
 namespace tendon
 
-const USAGE: str = "usage: tendon generate --api FILE --interface FILE --engine VERSION --output DIR --layout DIR\n       tendon nodes --input FILE --namespace NAME --output FILE\n"
+const USAGE: str = "usage: tendon generate --api FILE --interface FILE --engine VERSION --output DIR --layout DIR\n       tendon nodes --input FILE --callbacks FILE --namespace NAME --output FILE\n"
 
 priv fn option(args: Vec<str>, name: str) -> str fails { GenError } {
     for i in 0..args.len() {
@@ -41,11 +41,13 @@ priv fn generate(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio }
         api_sha256: hex(std.crypto.sha256(api_text)),
         interface_sha256: hex(std.crypto.sha256(interface_text)),
     })?
+    let overrides = write_callbacks(callbacks(api, engine, CALLBACKS)?)
     std.sys.Fs.make_dir_all(output)?
     std.sys.Fs.make_dir_all(layout)?
     std.sys.write_text(std.path.join(output, "raw.blood"), made.raw)?
     std.sys.write_text(std.path.join(output, "api.blood"), made.typed)?
     std.sys.write_text(std.path.join(output, "manifest.json"), made.manifest)?
+    std.sys.write_text(std.path.join(output, "callbacks.json"), overrides)?
     std.sys.write_text(std.path.join(layout, "layout.blood"), made.layout)?
     std.sys.write_text(std.path.join(layout, "check.c"), made.layout_check)?
     std.sys.Stdio.write_out("tendon: wrote bindings for Godot $engine\n")?
@@ -53,8 +55,9 @@ priv fn generate(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio }
 
 priv fn nodes(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { GenError, std.sys.IoError, std.Malformed, std.json.Bad } {
     let file: NodeFile = std.json.decode(std.sys.Fs.read_text(option(args, "--input")?)?)?
+    let known: CallbackFile = std.json.decode(std.sys.Fs.read_text(option(args, "--callbacks")?)?)?
     let output = option(args, "--output")?
-    let made = emit_nodes(file, option(args, "--namespace")?)?
+    let made = emit_nodes(file, known, option(args, "--namespace")?)?
     std.sys.write_text(output, made)?
     std.sys.Stdio.write_out("tendon: wrote $output\n")?
 }

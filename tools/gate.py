@@ -41,7 +41,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-MIN_TESTS = 20
+MIN_TESTS = 22
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -270,11 +270,11 @@ class Gate:
                     "--interface", self.api / "gdextension_interface.json", "--engine", LOCK["godot"]["version"],
                     "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
             made[run] = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-        require(len(made["first"]) == 5 and made["first"] == made["second"], "two runs differ")
+        require(len(made["first"]) == 6 and made["first"] == made["second"], "two runs differ")
         for name, data in made["first"].items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
         for name, namespace, folder in NODE_LISTS:
-            self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--namespace", namespace, "--output", self.work / "entry.blood")
+            self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--callbacks", self.work / "sdk" / "generated" / "callbacks.json", "--namespace", namespace, "--output", self.work / "entry.blood")
             require((self.work / folder / "src" / "entry.blood").read_bytes().replace(b"\r\n", b"\n") == (self.work / "entry.blood").read_bytes(),
                     f"the callbacks of {name} are stale or were edited")
         code, _, _ = self.run("generate", tool, "generate", "--api", self.api / "extension_api.json",
@@ -288,9 +288,9 @@ class Gate:
         calls = re.findall(rb'Godot\.call(?:_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
-        require(sorted(bound + skipped) == wanted, "some methods are neither bound nor listed as unsupported")
+        require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
         require(manifest["typed"]["methods"] == len(bound), "the manifest counts methods wrongly")
-        return f"5 files, same as committed; {len(bound)} methods bound, {len(skipped)} listed as unsupported"
+        return f"6 files, same as committed; {len(bound)} methods bound, {len(manifest['callbacks'])} overridable, {len(skipped)} listed as unsupported"
 
     def layout(self):
         folder = self.work / "build-layout"
@@ -396,7 +396,14 @@ class Gate:
         for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "contains itself", "Cannot convert argument 1 from String to int",
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
-        return "68 checks from GDScript and Blood"
+        text = self.play("nodes", "--quit-after", "5000", "res://callbacks.tscn", project=project)
+        self.checks(text, 26)
+        require("ERROR" not in text and "leaked" not in text, "Godot reported an error during the callbacks")
+        # Each callback that is offered has to be in a class of that scene, and each one there is checked.
+        listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
+        offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
+        require(listed == offered, f"callbacks without a test: {offered - listed}")
+        return "94 checks from GDScript and Blood"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""

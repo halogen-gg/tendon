@@ -11,6 +11,8 @@ pub struct Ir {
     classes: Vec<ClassIr>
     methods: Vec<MethodIr>
     unsupported: Vec<Skipped>
+    /// Overridable methods a Blood class can have, such as `Node._ready`.
+    callbacks: Vec<str>
     /// Which constructor turns one text type into another, such as `STRING_FROM_STRINGNAME`.
     constructors: Vec<EnumValue>
     /// Hashes of the builtin container methods, such as `HASH_SIZE`.
@@ -447,6 +449,7 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     let classes: Vec<ClassIr> = []
     let methods: Vec<MethodIr> = []
     let unsupported: Vec<Skipped> = []
+    let callbacks: Vec<str> = []
     for c in api.classes {
         let above = ancestors(c.name, known)?
         let constants: Vec<EnumValue> = match c.constants { .Some(list) => list.clone(), .None => [] }
@@ -463,6 +466,10 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
         for a in above { let _ = inside.claim(cast_name(a)) }
         if c.methods is .Some(list) {
             for m in list {
+                if m.is_virtual && any(CALLBACKS, "${c.name}.${m.name}") {
+                    callbacks.push("${c.name}.${m.name}")
+                    continue
+                }
                 try { methods.push(method(c.name, m, known, mut inside)?) } catch {
                     Unbound { why } => unsupported.push(Skipped { name: "${c.name}.${m.name}", why }),
                 }
@@ -471,5 +478,5 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     }
     let items = items(methods, known)?
     let hashes = container_hashes(api)?
-    Ir { values, containers, items, enums, classes, methods, unsupported, constructors: text_constructors(api)?, hashes }
+    Ir { values, containers, items, enums, classes, methods, unsupported, callbacks, constructors: text_constructors(api)?, hashes }
 }

@@ -1,0 +1,127 @@
+/// The overridable methods a Blood class can have. `generate` writes their signatures to
+/// `callbacks.json`, together with what every class inherits, and `tendon nodes` reads that.
+namespace tendon
+
+/// The ones games use. The others are listed as unsupported in the manifest.
+pub const CALLBACKS: [str; 37] = [
+    "Node._enter_tree", "Node._ready", "Node._process", "Node._physics_process", "Node._exit_tree",
+    "Node._input", "Node._shortcut_input", "Node._unhandled_input", "Node._unhandled_key_input",
+    "CanvasItem._draw",
+    "Control._gui_input", "Control._has_point", "Control._get_minimum_size", "Control._get_maximum_size", "Control._get_tooltip",
+    "Control._make_custom_tooltip", "Control._get_cursor_shape", "Control._get_drag_data", "Control._can_drop_data", "Control._drop_data",
+    "BaseButton._pressed", "BaseButton._toggled", "Range._value_changed", "Window._get_contents_minimum_size",
+    "CollisionObject2D._input_event", "CollisionObject2D._mouse_enter", "CollisionObject2D._mouse_exit",
+    "CollisionObject2D._mouse_shape_enter", "CollisionObject2D._mouse_shape_exit",
+    "CollisionObject3D._input_event", "CollisionObject3D._mouse_enter", "CollisionObject3D._mouse_exit",
+    "RigidBody2D._integrate_forces", "RigidBody3D._integrate_forces",
+    "TileMapLayer._use_tile_data_runtime_update", "TileMapLayer._tile_data_runtime_update",
+    "SkeletonModifier3D._process_modification_with_delta",
+]
+
+@derive(std.Json)
+pub struct CallbackFile {
+    engine: str
+    classes: Vec<Inherits>
+    callbacks: Vec<Callback>
+}
+
+@derive(std.Json)
+pub struct Inherits {
+    name: str
+    parent: str
+}
+
+@derive(std.Json)
+pub struct Callback {
+    class: str
+    /// As Godot knows it, with the underscore.
+    name: str
+    hash: u64
+    arguments: Vec<CallbackArgument>
+    returns: str
+}
+
+@derive(std.Json)
+pub struct CallbackArgument {
+    @std.Json(rename: "type") ty: str
+    /// An object that is never null.
+    required: bool
+}
+
+/// Types `tendon nodes` knows how to pass to and from a callback.
+priv fn is_passed(ty: str, classes: Set<str>) -> bool {
+    any(["bool", "int", "float", "String", "Variant"], ty) || any(PLAIN, ty) || classes.contains(ty)
+}
+
+pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { GenError } {
+    let classes: Vec<Inherits> = []
+    let names: Set<str> = Set.new()
+    for c in api.classes {
+        names.insert(c.name.clone())
+        classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" } })
+    }
+    let found: Vec<Callback> = []
+    for c in api.classes {
+        let .Some(methods) = c.methods else { continue }
+        for m in methods {
+            let name = "${c.name}.${m.name}"
+            if !m.is_virtual || !any(wanted, name) { continue }
+            let .Some(hash) = m.hash else { fail GenError.Unsupported { why: "$name has no hash" } }
+            let arguments: Vec<CallbackArgument> = []
+            if m.arguments is .Some(list) {
+                for a in list {
+                    if !is_passed(a.ty, names) { fail GenError.Unsupported { why: "$name takes a ${a.ty}" } }
+                    arguments.push(CallbackArgument { ty: a.ty.clone(), required: match a.meta { .Some(m) => m == "required", .None => false } })
+                }
+            }
+            let returns = match m.return_value { .Some(r) => r.ty.clone(), .None => "" }
+            if returns != "" && !is_passed(returns, names) { fail GenError.Unsupported { why: "$name returns a $returns" } }
+            found.push(Callback { class: c.name.clone(), name: m.name.clone(), hash, arguments, returns })
+        }
+    }
+    if found.len() != wanted.len() { fail GenError.Unsupported { why: "extension_api.json lacks a callback" } }
+    CallbackFile { engine: engine.clone(), classes, callbacks: found }
+}
+
+pub fn write_callbacks(file: CallbackFile) -> str {
+    let out = "{\n  \"engine\": \"${file.engine}\",\n  \"classes\": [\n"
+    for i in 0..file.classes.len() {
+        let c = file.classes[i]
+        out.push("    { \"name\": \"${c.name}\", \"parent\": \"${c.parent}\" }${if i + 1 < file.classes.len() { "," } else { "" }}\n")
+    }
+    out.push("  ],\n  \"callbacks\": [\n")
+    for i in 0..file.callbacks.len() {
+        let c = file.callbacks[i]
+        let args = ""
+        for a in c.arguments { args.push("${if args == "" { "" } else { ", " }}{ \"type\": \"${a.ty}\", \"required\": ${a.required} }") }
+        out.push("    { \"class\": \"${c.class}\", \"name\": \"${c.name}\", \"hash\": ${c.hash}, \"arguments\": [$args], \"returns\": \"${c.returns}\" }")
+        out.push(if i + 1 < file.callbacks.len() { ",\n" } else { "\n" })
+    }
+    out.push("  ]\n}\n")
+    out
+}
+
+/// What the class extends, nearest first, starting with the parent itself.
+pub fn CallbackFile.above(file: CallbackFile, parent: str) -> Vec<str> {
+    let parents: Map<str, str> = Map.new()
+    for c in file.classes { parents.insert(c.name.clone(), c.parent.clone()) }
+    let out: Vec<str> = []
+    let at = parent.clone()
+    while parents.lookup(at) is .Some(next) {
+        if out.len() > file.classes.len() { return out }
+        out.push(at.clone())
+        at = next
+    }
+    out
+}
+
+/// The callback `name` (without underscore) of a class that extends `above`.
+pub fn CallbackFile.find(file: CallbackFile, name: str, above: Vec<str>, whose: str) -> Callback fails { GenError } {
+    for class in above {
+        for c in file.callbacks { if c.class == class && c.name == "_$name" { return c.clone() } }
+    }
+    let owner = ""
+    for c in file.callbacks { if c.name == "_$name" { owner.push("${if owner == "" { "" } else { " or " }}${c.class}") } }
+    if owner == "" { fail GenError.Unsupported { why: "$whose has unknown callback \"$name\"" } }
+    fail GenError.Unsupported { why: "$whose can't have the callback \"$name\", which needs a $owner" }
+}

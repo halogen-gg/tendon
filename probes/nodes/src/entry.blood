@@ -69,7 +69,7 @@ pub fn guarded_register(userdata: u64) {
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(2, 33) { return }
+    if !rt.begin_classes(11, 35, 37) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(),
@@ -78,7 +78,12 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(),
     }
-    rt.add_class(0, c"TendonSubject", c"Node2D", std.mem.size_of<nodes.Subject>(), 31, functions)
+    rt.add_class(0, c"TendonSubject", c"Node2D", std.mem.size_of<nodes.Subject>(), functions)
+    rt.add_callback(0, 0, c"_enter_tree", c"TendonSubject._enter_tree", 3218959716, functions)
+    rt.add_callback(1, 0, c"_ready", c"TendonSubject._ready", 3218959716, functions)
+    rt.add_callback(2, 0, c"_process", c"TendonSubject._process", 373806689, functions)
+    rt.add_callback(3, 0, c"_physics_process", c"TendonSubject._physics_process", 373806689, functions)
+    rt.add_callback(4, 0, c"_exit_tree", c"TendonSubject._exit_tree", 3218959716, functions)
     rt.add_argument(c"left", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(0, c"was_hurt")
     rt.add_signal(0, c"died")
@@ -136,11 +141,56 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_COLOR, c"")
     rt.add_method(30, 0, c"set_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_NIL, functions)
     rt.add_property(0, c"tint", godot.raw.VARIANT_TYPE_COLOR, 0, c"", c"set_tint", c"get_tint")
-    rt.add_class(1, c"TendonPlain", c"Node", std.mem.size_of<nodes.Plain>(), 0, functions)
+    rt.add_class(1, c"TendonPlain", c"Node", std.mem.size_of<nodes.Plain>(), functions)
     rt.add_method(31, 1, c"get_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_INT, functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(32, 1, c"set_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_NIL, functions)
     rt.add_property(1, c"size", godot.raw.VARIANT_TYPE_INT, 0, c"", c"set_size", c"get_size")
+    rt.add_class(2, c"TendonKeys", c"Node", std.mem.size_of<nodes.Keys>(), functions)
+    rt.add_callback(5, 2, c"_input", c"TendonKeys._input", 3754044979, functions)
+    rt.add_callback(6, 2, c"_shortcut_input", c"TendonKeys._shortcut_input", 3754044979, functions)
+    rt.add_callback(7, 2, c"_unhandled_input", c"TendonKeys._unhandled_input", 3754044979, functions)
+    rt.add_callback(8, 2, c"_unhandled_key_input", c"TendonKeys._unhandled_key_input", 3754044979, functions)
+    rt.add_class(3, c"TendonBoard", c"Control", std.mem.size_of<nodes.Board>(), functions)
+    rt.add_callback(9, 3, c"_draw", c"TendonBoard._draw", 3218959716, functions)
+    rt.add_callback(10, 3, c"_gui_input", c"TendonBoard._gui_input", 3754044979, functions)
+    rt.add_callback(11, 3, c"_has_point", c"TendonBoard._has_point", 556197845, functions)
+    rt.add_callback(12, 3, c"_get_minimum_size", c"TendonBoard._get_minimum_size", 3341600327, functions)
+    rt.add_callback(13, 3, c"_get_maximum_size", c"TendonBoard._get_maximum_size", 3341600327, functions)
+    rt.add_callback(14, 3, c"_get_tooltip", c"TendonBoard._get_tooltip", 3674420000, functions)
+    rt.add_callback(15, 3, c"_make_custom_tooltip", c"TendonBoard._make_custom_tooltip", 1976279298, functions)
+    rt.add_callback(16, 3, c"_get_cursor_shape", c"TendonBoard._get_cursor_shape", 3820158470, functions)
+    rt.add_callback(17, 3, c"_get_drag_data", c"TendonBoard._get_drag_data", 2233896889, functions)
+    rt.add_callback(18, 3, c"_can_drop_data", c"TendonBoard._can_drop_data", 2603004011, functions)
+    rt.add_callback(19, 3, c"_drop_data", c"TendonBoard._drop_data", 3699746064, functions)
+    rt.add_method(33, 3, c"get_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(34, 3, c"set_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_property(3, c"drawn", godot.raw.VARIANT_TYPE_INT, 0, c"", c"set_drawn", c"get_drawn")
+    rt.add_class(4, c"TendonPush", c"Button", std.mem.size_of<nodes.Push>(), functions)
+    rt.add_callback(20, 4, c"_pressed", c"TendonPush._pressed", 3218959716, functions)
+    rt.add_callback(21, 4, c"_toggled", c"TendonPush._toggled", 2586408642, functions)
+    rt.add_class(5, c"TendonSlide", c"HSlider", std.mem.size_of<nodes.Slide>(), functions)
+    rt.add_callback(22, 5, c"_value_changed", c"TendonSlide._value_changed", 373806689, functions)
+    rt.add_class(6, c"TendonPane", c"Window", std.mem.size_of<nodes.Pane>(), functions)
+    rt.add_callback(23, 6, c"_get_contents_minimum_size", c"TendonPane._get_contents_minimum_size", 3341600327, functions)
+    rt.add_class(7, c"TendonBall", c"RigidBody2D", std.mem.size_of<nodes.Ball>(), functions)
+    rt.add_callback(24, 7, c"_integrate_forces", c"TendonBall._integrate_forces", 370287496, functions)
+    rt.add_callback(25, 7, c"_input_event", c"TendonBall._input_event", 1847696837, functions)
+    rt.add_callback(26, 7, c"_mouse_enter", c"TendonBall._mouse_enter", 3218959716, functions)
+    rt.add_callback(27, 7, c"_mouse_exit", c"TendonBall._mouse_exit", 3218959716, functions)
+    rt.add_callback(28, 7, c"_mouse_shape_enter", c"TendonBall._mouse_shape_enter", 1286410249, functions)
+    rt.add_callback(29, 7, c"_mouse_shape_exit", c"TendonBall._mouse_shape_exit", 1286410249, functions)
+    rt.add_class(8, c"TendonCrate", c"RigidBody3D", std.mem.size_of<nodes.Crate>(), functions)
+    rt.add_callback(30, 8, c"_integrate_forces", c"TendonCrate._integrate_forces", 420958145, functions)
+    rt.add_callback(31, 8, c"_input_event", c"TendonCrate._input_event", 2310605070, functions)
+    rt.add_callback(32, 8, c"_mouse_enter", c"TendonCrate._mouse_enter", 3218959716, functions)
+    rt.add_callback(33, 8, c"_mouse_exit", c"TendonCrate._mouse_exit", 3218959716, functions)
+    rt.add_class(9, c"TendonGround", c"TileMapLayer", std.mem.size_of<nodes.Ground>(), functions)
+    rt.add_callback(34, 9, c"_use_tile_data_runtime_update", c"TendonGround._use_tile_data_runtime_update", 3715736492, functions)
+    rt.add_callback(35, 9, c"_tile_data_runtime_update", c"TendonGround._tile_data_runtime_update", 1627322126, functions)
+    rt.add_class(10, c"TendonBend", c"SkeletonModifier3D", std.mem.size_of<nodes.Bend>(), functions)
+    rt.add_callback(36, 10, c"_process_modification_with_delta", c"TendonBend._process_modification_with_delta", 373806689, functions)
 }
 
 @c_fn("tendon_create")
@@ -171,6 +221,15 @@ pub fn guarded_create(class: u64, notify: u8) -> u64 {
         match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
             0 => std.ffi.MutPtr.from_raw<nodes.Subject>(made.state).write(nodes.Subject.new()),
             1 => std.ffi.MutPtr.from_raw<nodes.Plain>(made.state).write(nodes.Plain.new()),
+            2 => std.ffi.MutPtr.from_raw<nodes.Keys>(made.state).write(nodes.Keys.new()),
+            3 => std.ffi.MutPtr.from_raw<nodes.Board>(made.state).write(nodes.Board.new()),
+            4 => std.ffi.MutPtr.from_raw<nodes.Push>(made.state).write(nodes.Push.new()),
+            5 => std.ffi.MutPtr.from_raw<nodes.Slide>(made.state).write(nodes.Slide.new()),
+            6 => std.ffi.MutPtr.from_raw<nodes.Pane>(made.state).write(nodes.Pane.new()),
+            7 => std.ffi.MutPtr.from_raw<nodes.Ball>(made.state).write(nodes.Ball.new()),
+            8 => std.ffi.MutPtr.from_raw<nodes.Crate>(made.state).write(nodes.Crate.new()),
+            9 => std.ffi.MutPtr.from_raw<nodes.Ground>(made.state).write(nodes.Ground.new()),
+            10 => std.ffi.MutPtr.from_raw<nodes.Bend>(made.state).write(nodes.Bend.new()),
             _ => {}
         }
         godot_runtime.finish_node(class, made, notify != 0)
@@ -231,7 +290,7 @@ pub fn guarded_call_virtual(handle: u64, name: u64, userdata: u64, args: u64, re
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let v = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata).read()
         if godot_runtime.enter(v.runtime, v.class, handle) is .Some(e) {
-            provide { godot.Godot.At(e.context) } { run_callback(e, v.class * 5 + v.which, args) }
+            provide { godot.Godot.At(e.context) } { run_callback(e, v.id, args, ret) }
             e.leave()
         }
     } }
@@ -303,7 +362,7 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
     } }
 }
 
-priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     match which {
         0 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
@@ -334,6 +393,198 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64) needs { st
             let me = godot.Node2D.from_id(e.object_id)
             nodes.Subject.exit_tree(mut s, me)
             if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
+        }
+        5 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Keys>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            nodes.Keys.input(mut s, me, godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Keys>(e.state).write(s) }
+        }
+        6 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Keys>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            nodes.Keys.shortcut_input(mut s, me, godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Keys>(e.state).write(s) }
+        }
+        7 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Keys>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            nodes.Keys.unhandled_input(mut s, me, godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Keys>(e.state).write(s) }
+        }
+        8 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Keys>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            nodes.Keys.unhandled_key_input(mut s, me, godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Keys>(e.state).write(s) }
+        }
+        9 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            nodes.Board.draw(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        10 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            nodes.Board.gui_input(mut s, me, godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        11 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, nodes.Board.has_point(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        12 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_plain<godot.Vector2>(ret, nodes.Board.get_minimum_size(mut s, me))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        13 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_plain<godot.Vector2>(ret, nodes.Board.get_maximum_size(mut s, me))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        14 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, nodes.Board.get_tooltip(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        15 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_object(e, ret, match nodes.Board.make_custom_tooltip(mut s, me, godot_runtime.arg_text(e, args, 0)) { .Some(o) => o.instance_id(), .None => 0 })
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        16 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, nodes.Board.get_cursor_shape(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        17 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_variant(e, ret, nodes.Board.get_drag_data(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        18 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, nodes.Board.can_drop_data(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0), godot_runtime.arg_variant(e, args, 1)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        19 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Board>(e.state).read()
+            let me = godot.Control.from_id(e.object_id)
+            nodes.Board.drop_data(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0), godot_runtime.arg_variant(e, args, 1))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(s) }
+        }
+        20 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Push>(e.state).read()
+            let me = godot.Button.from_id(e.object_id)
+            nodes.Push.pressed(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Push>(e.state).write(s) }
+        }
+        21 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Push>(e.state).read()
+            let me = godot.Button.from_id(e.object_id)
+            nodes.Push.toggled(mut s, me, godot_runtime.arg_bool(args, 0))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Push>(e.state).write(s) }
+        }
+        22 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Slide>(e.state).read()
+            let me = godot.HSlider.from_id(e.object_id)
+            nodes.Slide.value_changed(mut s, me, godot_runtime.arg_plain<f64>(args, 0))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Slide>(e.state).write(s) }
+        }
+        23 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Pane>(e.state).read()
+            let me = godot.Window.from_id(e.object_id)
+            godot_runtime.ret_plain<godot.Vector2>(ret, nodes.Pane.get_contents_minimum_size(mut s, me))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Pane>(e.state).write(s) }
+        }
+        24 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.integrate_forces(mut s, me, godot.PhysicsDirectBodyState2D.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        25 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.input_event(mut s, me, godot.Viewport.from_id(godot_runtime.arg_object(e, args, 0)), godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 1)), godot_runtime.arg_plain<i64>(args, 2))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        26 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.mouse_enter(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        27 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.mouse_exit(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        28 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.mouse_shape_enter(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        29 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ball>(e.state).read()
+            let me = godot.RigidBody2D.from_id(e.object_id)
+            nodes.Ball.mouse_shape_exit(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ball>(e.state).write(s) }
+        }
+        30 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Crate>(e.state).read()
+            let me = godot.RigidBody3D.from_id(e.object_id)
+            nodes.Crate.integrate_forces(mut s, me, godot.PhysicsDirectBodyState3D.from_id(godot_runtime.arg_object(e, args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Crate>(e.state).write(s) }
+        }
+        31 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Crate>(e.state).read()
+            let me = godot.RigidBody3D.from_id(e.object_id)
+            nodes.Crate.input_event(mut s, me, godot.Camera3D.from_id(godot_runtime.arg_object(e, args, 0)), godot.InputEvent.from_id(godot_runtime.arg_object(e, args, 1)), godot_runtime.arg_plain<godot.Vector3>(args, 2), godot_runtime.arg_plain<godot.Vector3>(args, 3), godot_runtime.arg_plain<i64>(args, 4))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Crate>(e.state).write(s) }
+        }
+        32 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Crate>(e.state).read()
+            let me = godot.RigidBody3D.from_id(e.object_id)
+            nodes.Crate.mouse_enter(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Crate>(e.state).write(s) }
+        }
+        33 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Crate>(e.state).read()
+            let me = godot.RigidBody3D.from_id(e.object_id)
+            nodes.Crate.mouse_exit(mut s, me)
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Crate>(e.state).write(s) }
+        }
+        34 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ground>(e.state).read()
+            let me = godot.TileMapLayer.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, nodes.Ground.use_tile_data_runtime_update(mut s, me, godot_runtime.arg_plain<godot.Vector2i>(args, 0)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ground>(e.state).write(s) }
+        }
+        35 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Ground>(e.state).read()
+            let me = godot.TileMapLayer.from_id(e.object_id)
+            nodes.Ground.tile_data_runtime_update(mut s, me, godot_runtime.arg_plain<godot.Vector2i>(args, 0), object_TileData(godot_runtime.arg_object(e, args, 1)))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Ground>(e.state).write(s) }
+        }
+        36 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Bend>(e.state).read()
+            let me = godot.SkeletonModifier3D.from_id(e.object_id)
+            nodes.Bend.process_modification_with_delta(mut s, me, godot_runtime.arg_plain<f64>(args, 0))
+            if e.is_alive() { std.ffi.MutPtr.from_raw<nodes.Bend>(e.state).write(s) }
         }
         _ => {}
     }
@@ -479,9 +730,13 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
         30 => std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { tint: godot_runtime.arg_plain<godot.Color>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() }),
         31 => godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).read().size),
         32 => std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).write(nodes.Plain { size: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).read() }),
+        33 => godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Board>(e.state).read().drawn),
+        34 => std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(nodes.Board { drawn: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Board>(e.state).read() }),
         _ => {}
     }
 }
 priv fn object_Node(id: u64) -> Option<godot.Node> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node.from_id(id)) } }
 
 priv fn object_RefCounted(id: u64) -> Option<godot.RefCounted> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.RefCounted.from_id(id)) } }
+
+priv fn object_TileData(id: u64) -> Option<godot.TileData> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.TileData.from_id(id)) } }

@@ -8,6 +8,8 @@ A node class is a `Copy` struct with a `new()`, plus functions that take the sta
 
 A list was chosen because Blood's traits can't use the engine (they are strictly pure), and a derive macro that did the same would be much more code. One could be added later on top of the same callbacks.
 
+Which callbacks a class can have depends on what it extends. `tendon generate` writes that from Godot's dump into `sdk/generated/callbacks.json`, so `draw` on a plain `Node` is refused with the class it needs.
+
 ## Handles are ids
 
 A `godot.Node2D` is the object's instance id, never an address. Every call looks the object up. Using a freed object logs `Method called on a freed object` and ends the callback, and nothing is read from freed memory.
@@ -47,5 +49,5 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
 - Text and objects as properties, and objects as the result of a Blood method.
-- Overriding virtual methods other than `_enter_tree`, `_ready`, `_process`, `_physics_process` and `_exit_tree`.
+- Most overridable methods. Godot has 1,449, and 37 can be written in Blood: the ones for input, drawing, controls, buttons, mouse picking, physics bodies, tiles and skeletons. Most others replace a part of the engine. `sdk/generated/manifest.json` has both lists.
 - Running in the editor. The editor shows placeholders with the right properties and defaults.
