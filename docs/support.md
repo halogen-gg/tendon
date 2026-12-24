@@ -4,7 +4,7 @@
 
 | Tendon | Godot | Blood | Windows | Linux |
 |---|---|---|---|---|
-| 1.2 | 4.8-stable or 4.7.2-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
+| 1.3 | 4.8-stable or 4.7.2-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 | 1.0 | 4.8-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 
 The CPU needs AVX2. Every release passes the same checks on both systems, and `docs/evidence` has the

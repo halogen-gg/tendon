@@ -3,6 +3,43 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.3: faster arrays and calls
+
+`1.3` repeats both suites, because lists now cross faster and a method is entered faster. Median (95th percentile), and
+the change since 1.2:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.2 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 293 (304) ns | 283 (310) ns | 1.04× | -8% |
+|  | Linux | 180 (186) ns | 166 (174) ns | 1.08× | -3% |
+| Read a property | Windows | 21.8 (23.2) ns | 21.7 (23.6) ns | 1.00× | -3% |
+|  | Linux | 22.5 (23.3) ns | 21.6 (22.3) ns | 1.04× | -1% |
+| Set a property | Windows | 31.4 (32.2) ns | 14.5 (16.0) ns | **2.16×** | +82% |
+|  | Linux | 16.9 (18.0) ns | 13.9 (14.3) ns | 1.22× | +1% |
+| Make and free a node | Windows | 288 (301) ns | 211 (232) ns | 1.37× | -1% |
+|  | Linux | 184 (189) ns | 121 (128) ns | 1.52× | -2% |
+| Script calls a method | Windows | 26.9 (27.6) ns | 12.4 (14.0) ns | **2.16×** | -8% |
+|  | Linux | 27.6 (28.6) ns | 12.6 (13.3) ns | **2.19×** | -12% |
+| The same, with an argument | Windows | 26.3 (27.9) ns | 11.4 (12.7) ns | **2.30×** | -8% |
+|  | Linux | 26.7 (27.5) ns | 11.7 (12.2) ns | **2.28×** | -13% |
+| The same, on an untyped variable | Windows | 36.1 (36.9) ns | 23.4 (25.1) ns | 1.54× | -16% |
+|  | Linux | 37.6 (48.5) ns | 23.4 (24.3) ns | 1.61× | -22% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.2 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 130 ns | 97 ns | 283 ns | 1.34× | -4% |
+|  | Linux | 45 ns | 28 ns | 144 ns | 1.65× | -5% |
+| One call per frame moves every node | Windows | 130 ns | 86 ns | 188 ns | 1.52× | -12% |
+|  | Linux | 45 ns | 22 ns | 112 ns | 2.04× | -8% |
+| Only the arithmetic, one call per frame | Windows | 6.9 ns | 2.8 ns | 70 ns | 2.42× | -15% |
+|  | Linux | 3.6 ns | 3.0 ns | 72 ns | 1.22× | -30% |
+
+Setting a property on Windows took 31 ns in all four sessions of this run, and we don't know why. It didn't come back:
+three more full runs of the same source gave 17.7, 17.2 and 18.0 ns, against 17.2 in 1.2. A call to a method on a typed
+variable is still above the target of twice the time of C.
+[What is left of it](../decisions/0003-performance.md#where-the-rest-of-a-method-call-goes) is mostly the guard.
+The goal of beating C is still not met.
+
 ## 1.2: classes that extend each other
 
 `1.2` repeats both suites, because every call now has to work for classes that extend the one it belongs to. Median

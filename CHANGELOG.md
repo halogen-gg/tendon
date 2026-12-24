@@ -2,7 +2,9 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.3.0
+
+Build your game again with this version. Nothing in it has to change.
 
 - Passing arrays between Godot and Blood is faster, most of all large packed arrays
 - `property_len`, `property_item` and `property_entry` read a part of a list or dictionary without copying the rest
