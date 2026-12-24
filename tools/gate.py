@@ -41,7 +41,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 85
+NODE_CHECKS = 104
 CALLBACK_CHECKS = 26
 MIN_TESTS = 23
 LEVELS = ("core", "servers", "scene", "editor")

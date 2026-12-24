@@ -101,6 +101,8 @@ pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) ne
 - While a node is running, nobody can call it, itself included. Use `call_deferred` for that.
 - Arrays and dictionaries are copies. Change one, then set it back, as with
   `let p = line.get_points()` and `line.set_points(p)`.
+- The axes of a `Basis` are `b.axis_x()`, `axis_y()` and `axis_z()`, and `Basis.from_axes(x, y, z)` makes one.
+  Its fields are rows, because that is how Godot stores it.
 - Keep a `RefCounted` object longer than one callback with `keep()`, and give it back with `release()`.
 
 [Decision 4](decisions/0004-nodes.md) explains why, and lists what isn't supported yet.

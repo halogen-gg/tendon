@@ -148,7 +148,8 @@ priv fn plain_values(api: Api) -> Vec<Value> fails { GenError } {
                     fail GenError.Unsupported { why: "${c.name}.${m.member} has unknown type ${m.meta}" }
                 }
                 if m.offset != at { fail GenError.Unsupported { why: "${c.name}.${m.member} is at ${m.offset}, not $at" } }
-                fields.push(Field { name: ident(m.member), ty })
+                // The dump calls these x, y and z, but what is stored there are rows, not the axes.
+                fields.push(Field { name: if c.name == "Basis" { "row_${m.member}" } else { ident(m.member) }, ty })
                 at += size
             }
             if (sizes.lookup(c.name) ?? 0) != at { fail GenError.Unsupported { why: "the fields of ${c.name} don't add up to its size" } }

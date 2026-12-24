@@ -152,11 +152,24 @@ pub fn emit_method(m: MethodIr, index: u64, sizes: Map<str, u64>, mut out: str) 
     out.push("}\n")
 }
 
+/// Godot keeps a `Basis` as rows, and scripts see its columns. These give what `basis.x` is in GDScript.
+const BASIS: str = """
+    /// Where the x axis points.
+    pub fn Basis.axis_x(b: Basis) -> Vector3 { Vector3 { x: b.row_x.x, y: b.row_y.x, z: b.row_z.x } }
+    pub fn Basis.axis_y(b: Basis) -> Vector3 { Vector3 { x: b.row_x.y, y: b.row_y.y, z: b.row_z.y } }
+    pub fn Basis.axis_z(b: Basis) -> Vector3 { Vector3 { x: b.row_x.z, y: b.row_y.z, z: b.row_z.z } }
+    /// Like `Basis(x, y, z)` in GDScript.
+    pub fn Basis.from_axes(x: Vector3, y: Vector3, z: Vector3) -> Basis {
+        Basis { row_x: Vector3 { x: x.x, y: y.x, z: z.x }, row_y: Vector3 { x: x.y, y: y.y, z: z.y }, row_z: Vector3 { x: x.z, y: y.z, z: z.z } }
+    }
+    """
+
 pub fn emit_values(values: Vec<Value>, mut out: str) {
     for v in values {
         out.push("\n/// ${v.size} bytes, laid out like Godot's.\n@repr(C)\n@derive(Copy)\npub struct ${v.name} {\n")
         for f in v.fields { out.push("    ${f.name}: ${f.ty}\n") }
         out.push("}\n")
+        if v.name == "Basis" { out.push("\n$BASIS\n") }
     }
 }
 

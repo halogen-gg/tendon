@@ -1010,9 +1010,18 @@ pub struct AABB {
 @repr(C)
 @derive(Copy)
 pub struct Basis {
-    x: Vector3
-    y: Vector3
-    z: Vector3
+    row_x: Vector3
+    row_y: Vector3
+    row_z: Vector3
+}
+
+/// Where the x axis points.
+pub fn Basis.axis_x(b: Basis) -> Vector3 { Vector3 { x: b.row_x.x, y: b.row_y.x, z: b.row_z.x } }
+pub fn Basis.axis_y(b: Basis) -> Vector3 { Vector3 { x: b.row_x.y, y: b.row_y.y, z: b.row_z.y } }
+pub fn Basis.axis_z(b: Basis) -> Vector3 { Vector3 { x: b.row_x.z, y: b.row_y.z, z: b.row_z.z } }
+/// Like `Basis(x, y, z)` in GDScript.
+pub fn Basis.from_axes(x: Vector3, y: Vector3, z: Vector3) -> Basis {
+    Basis { row_x: Vector3 { x: x.x, y: y.x, z: z.x }, row_y: Vector3 { x: x.y, y: y.y, z: z.y }, row_z: Vector3 { x: x.z, y: y.z, z: z.z } }
 }
 
 /// 48 bytes, laid out like Godot's.
@@ -42993,7 +43002,7 @@ pub fn EditorNode3DGizmo.add_lines(this: EditorNode3DGizmo, lines: Vec<Vector3>,
     Godot.end_container(frame + 32, raw.VARIANT_TYPE_PACKED_VECTOR3_ARRAY)
     Godot.close(frame)
 }
-pub fn EditorNode3DGizmo.add_mesh(this: EditorNode3DGizmo, mesh: Option<Mesh>, material: Option<Material> = .None, transform: Transform3D = Transform3D { basis: Basis { x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, skeleton: Option<SkinReference> = .None) needs { Godot } {
+pub fn EditorNode3DGizmo.add_mesh(this: EditorNode3DGizmo, mesh: Option<Mesh>, material: Option<Material> = .None, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, skeleton: Option<SkinReference> = .None) needs { Godot } {
     let frame = Godot.open(104)
     Godot.put_object(frame, 0, 32, match mesh { .Some(o) => o.id, .None => 0 })
     Godot.put_object(frame, 1, 40, match material { .Some(o) => o.id, .None => 0 })
@@ -91020,7 +91029,7 @@ pub fn PhysicsServer3D.area_get_space(this: PhysicsServer3D, area: RID) -> RID n
     Godot.close(frame)
     out
 }
-pub fn PhysicsServer3D.area_add_shape(this: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
+pub fn PhysicsServer3D.area_add_shape(this: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
     let frame = Godot.open(104)
     Godot.put_rid(frame, 0, 32, area)
     Godot.put_rid(frame, 1, 40, shape)
@@ -91283,7 +91292,7 @@ pub fn PhysicsServer3D.body_get_collision_priority(this: PhysicsServer3D, body: 
     Godot.close(frame)
     out.to_f32()
 }
-pub fn PhysicsServer3D.body_add_shape(this: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
+pub fn PhysicsServer3D.body_add_shape(this: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
     let frame = Godot.open(104)
     Godot.put_rid(frame, 0, 32, body)
     Godot.put_rid(frame, 1, 40, shape)

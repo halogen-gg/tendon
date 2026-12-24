@@ -15,6 +15,12 @@
       "methods": [
         { "name": "report", "returns": "String" },
         { "name": "copies", "returns": "String" },
+        { "name": "axis_x", "arguments": [{ "name": "basis", "type": "Basis" }], "returns": "Vector3" },
+        { "name": "from_axes", "arguments": [{ "name": "x", "type": "Vector3" }, { "name": "y", "type": "Vector3" }, { "name": "z", "type": "Vector3" }], "returns": "Basis" },
+        { "name": "axis_x_2d", "arguments": [{ "name": "t", "type": "Transform2D" }], "returns": "Vector2" },
+        { "name": "classes", "returns": "String" },
+        { "name": "build_world" },
+        { "name": "step_world", "returns": "bool" },
         { "name": "same", "arguments": [{ "name": "value", "type": "Variant" }], "returns": "Variant" },
         { "name": "reverse", "arguments": [{ "name": "list", "type": "Array" }], "returns": "Array" },
         { "name": "merge", "arguments": [{ "name": "a", "type": "Dictionary" }, { "name": "b", "type": "Dictionary" }], "returns": "Dictionary" },

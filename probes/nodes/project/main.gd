@@ -66,6 +66,13 @@ func _ready() -> void:
 	for line in subject.report().split("\n", false):
 		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))
 
+	for line in subject.classes().split("\n", false):
+		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))
+	DirAccess.remove_absolute("user://tendon_dusk.tres")
+	check(subject.axis_x_2d(Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6))) == Vector2(1, 2), "Transform2D.x is the x axis")
+	var turned := Basis(Vector3(1, 2, 3), Vector3(4, 5, 6), Vector3(7, 8, 9))
+	check(subject.axis_x(turned) == turned.x and subject.from_axes(turned.x, turned.y, turned.z) == turned, "Basis has the axes GDScript has")
+
 	# Arrays and dictionaries
 	for line in subject.copies().split("\n", false):
 		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))
@@ -130,6 +137,13 @@ func _ready() -> void:
 	# This signal comes before the nodes process that frame.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	subject.build_world()
+	var landed := false
+	for i in 60:
+		await get_tree().physics_frame
+		landed = landed or subject.step_world()
+	check(landed, "CharacterBody3D lands on a floor and Area3D sees both")
+	subject.get_node("World").free()
 	check(subject.calls() == "1 1 true true 0", "enter_tree, ready, process and physics_process")
 	remove_child(subject)
 	check(subject.calls() == "1 1 true true 1", "exit_tree")

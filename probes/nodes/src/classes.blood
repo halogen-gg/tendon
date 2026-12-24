@@ -1,0 +1,128 @@
+namespace nodes
+
+// The rest of the classes the SDK promises, which `Subject.report` doesn't use.
+
+pub fn Subject.axis_x(mut s: Subject, me: godot.Node2D, basis: godot.Basis) -> godot.Vector3 { basis.axis_x() }
+pub fn Subject.from_axes(mut s: Subject, me: godot.Node2D, x: godot.Vector3, y: godot.Vector3, z: godot.Vector3) -> godot.Basis {
+    let b = godot.Basis.from_axes(x, y, z)
+    godot.Basis.from_axes(b.axis_x(), b.axis_y(), b.axis_z())
+}
+pub fn Subject.axis_x_2d(mut s: Subject, me: godot.Node2D, t: godot.Transform2D) -> godot.Vector2 { t.x }
+
+pub fn Subject.classes(mut s: Subject, me: godot.Node2D) -> str needs { godot.Godot } {
+    let out = ""
+    let node = me.as_node()
+
+    // Resource, ResourceSaver and ResourceLoader
+    let gradient = godot.Gradient.new()
+    gradient.set_offsets([0.0, 0.25, 1.0])
+    gradient.as_resource().set_name("Dusk")
+    let path = "user://tendon_dusk.tres"
+    let saver = godot.ResourceSaver.singleton()
+    note(mut out, saver.save(gradient.as_resource(), path).value == 0, "ResourceSaver")
+    let loader = godot.ResourceLoader.singleton()
+    let again = loader.load(path, "", godot.ResourceLoaderCacheMode.CACHE_MODE_IGNORE)
+    note(mut out, loader.exists(path) && !loader.exists("res://nothing.tres"), "ResourceLoader")
+    let same = match again {
+        .Some(r) => r.get_name() == "Dusk" && match godot.Gradient.cast(r.as_object()) { .Some(g) => g.get_offsets()[1] == 0.25 && g.get_offsets().len() == 3, .None => false },
+        .None => false,
+    }
+    note(mut out, same, "Resource, saved and loaded")
+    let copy = gradient.as_resource().duplicate()
+    note(mut out, match copy { .Some(c) => c.get_name() == "Dusk" && c.instance_id() != gradient.instance_id(), .None => false }, "a copy of a Resource")
+
+    // PackedScene
+    let root = godot.Node.new()
+    root.set_name("Root")
+    let child = godot.Node2D.new().as_node()
+    child.set_name("Child")
+    root.add_child(child)
+    child.set_owner(.Some(root))
+    let scene = godot.PackedScene.new()
+    note(mut out, scene.pack(.Some(root)).value == 0 && scene.can_instantiate(), "PackedScene.pack")
+    let made = scene.instantiate()
+    note(mut out, match made { .Some(n) => n.get_node_or_null("Child") is .Some(_) && n.instance_id() != root.instance_id(), .None => false }, "PackedScene.instantiate")
+    if made is .Some(n) { n.as_object().destroy() }
+    root.as_object().destroy()
+
+    // SceneTree and ProjectSettings
+    let .Some(tree) = node.get_tree() else { note(mut out, false, "SceneTree"); return out }
+    node.add_to_group("blood")
+    let grouped = tree.get_nodes_in_group("blood")
+    note(mut out, grouped.len() == 1 && grouped[0].instance_id() == me.instance_id(), "SceneTree groups")
+    note(mut out, tree.get_first_node_in_group("nobody") is .None && !tree.is_paused() && tree.get_root().as_node().is_alive(), "SceneTree")
+    note(mut out, tree.create_timer(5.0).get_time_left() == 5.0, "a timer from the tree")
+    let settings = godot.ProjectSettings.singleton()
+    settings.set_setting("tendon/test", godot.Variant.Int { value: 4 })
+    note(mut out, settings.get_setting("tendon/test") is .Int { value: 4 } && !settings.has_setting("tendon/other"), "ProjectSettings")
+    settings.set_setting("tendon/test", godot.Variant.Nil)
+
+    // Cameras
+    let flat = godot.Camera2D.new()
+    flat.set_zoom(godot.Vector2 { x: 2.0, y: 3.0 })
+    note(mut out, flat.get_zoom().y == 3.0, "Camera2D")
+    flat.as_object().destroy()
+    let deep = godot.Camera3D.new()
+    deep.set_fov(50.0)
+    note(mut out, deep.get_fov() == 50.0, "Camera3D")
+    deep.as_object().destroy()
+
+    // Node3D and MeshInstance3D
+    let shape = godot.MeshInstance3D.new()
+    let box = godot.BoxMesh.new()
+    box.set_size(godot.Vector3 { x: 1.0, y: 2.0, z: 3.0 })
+    shape.set_mesh(.Some(box.as_mesh()))
+    note(mut out, match shape.get_mesh() { .Some(m) => m.instance_id() == box.instance_id() && m.get_aabb().size.z == 3.0, .None => false }, "MeshInstance3D")
+    let space = shape.as_node_3d()
+    node.add_child(space.as_node())
+    space.set_position(godot.Vector3 { x: 1.0, y: 2.0, z: 3.0 })
+    space.set_rotation(godot.Vector3 { x: 0.0, y: 1.5707964, z: 0.0 })
+    let t = space.get_transform()
+    // A quarter turn to the left takes the x axis to -z.
+    note(mut out, t.origin.z == 3.0 && t.basis.axis_x().z < -0.999 && t.basis.axis_z().x > 0.999, "Node3D and Transform3D")
+    let ahead = space.to_global(godot.Vector3 { x: 1.0, y: 0.0, z: 0.0 })
+    note(mut out, ahead.z > 1.999 && ahead.z < 2.001, "a point in 3D")
+    space.set_transform(godot.Transform3D { origin: godot.Vector3 { x: 9.0, y: 0.0, z: 0.0 }, ..t })
+    let back = space.get_transform()
+    note(mut out, back.origin.x == 9.0 && back.basis.axis_x().z == t.basis.axis_x().z, "Transform3D as an argument")
+    space.as_object().destroy()
+    out
+}
+
+/// A floor, a body that falls on it and an area around both, under this node.
+pub fn Subject.build_world(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    let world = godot.Node3D.new().as_node()
+    world.set_name("World")
+    let floor_ = godot.StaticBody3D.new()
+    floor_.as_node().add_child(box_shape(8.0, 1.0))
+    world.add_child(floor_.as_node())
+    let body = godot.CharacterBody3D.new()
+    body.as_node().set_name("Body")
+    body.as_node().add_child(box_shape(1.0, 1.0))
+    body.as_node_3d().set_position(godot.Vector3 { x: 0.0, y: 2.0, z: 0.0 })
+    world.add_child(body.as_node())
+    let area = godot.Area3D.new()
+    area.as_node().set_name("Area")
+    area.as_node().add_child(box_shape(8.0, 8.0))
+    world.add_child(area.as_node())
+    me.as_node().add_child(world)
+}
+
+priv fn box_shape(width: f32, height: f32) -> godot.Node needs { godot.Godot } {
+    let shape = godot.BoxShape3D.new()
+    shape.set_size(godot.Vector3 { x: width, y: height, z: width })
+    let holder = godot.CollisionShape3D.new()
+    holder.set_shape(.Some(shape.as_shape_3d()))
+    holder.as_node()
+}
+
+/// Once per physics frame. True once the body has landed and the area knows about it.
+pub fn Subject.step_world(mut s: Subject, me: godot.Node2D) -> bool needs { godot.Godot } {
+    let .Some(found) = me.as_node().get_node_or_null("World/Body") else { return false }
+    let .Some(body) = godot.CharacterBody3D.cast(found.as_object()) else { return false }
+    let .Some(around) = me.as_node().get_node_or_null("World/Area") else { return false }
+    let .Some(area) = godot.Area3D.cast(around.as_object()) else { return false }
+    body.set_velocity(godot.Vector3 { x: 0.0, y: -6.0, z: 0.0 })
+    let hit = body.move_and_slide()
+    hit && body.is_on_floor() && body.get_slide_collision_count() == 1 && area.overlaps_body(found) && area.get_overlapping_bodies().len() == 2
+}
