@@ -61,9 +61,11 @@ emit() {
 }
 
 # What was installed: the IR it came from and the linked file. The gate checks both.
-built="ir $ir_want
-binary $(sha256sum "$out/blood" 2>/dev/null | cut -d' ' -f1)"
-if [ ! -x "$out/blood" ] || [ "$(cat "$out/BUILT" 2>/dev/null)" != "$built" ]; then
+installed() {
+    [ -x "$out/blood" ] && [ -f "$out/BUILT" ] || return 1
+    [ "$(cat "$out/BUILT")" = "$(printf 'ir %s\nbinary %s' "$ir_want" "$(sha256sum < "$out/blood" | cut -d' ' -f1)")" ]
+}
+if ! installed; then
     get_source
     if [ -n "$ir" ]; then
         cp -r "$ir" "$stage/ir"
