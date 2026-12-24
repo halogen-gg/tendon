@@ -3,6 +3,40 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.0: Blood 0.0.21
+
+`1.0` repeats both suites with the compiler of the release. Median (95th percentile), and the change since
+P2.06, which includes the faster calls by name and on the running node:
+
+| | System | Blood SDK | C by hand | SDK / C | Since P2.06 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 291 (326) ns | 278 (426) ns | 1.04× | -3% |
+|  | Linux | 185 (213) ns | 166 (191) ns | 1.11× | -3% |
+| Read a property | Windows | 22.4 (30.9) ns | 21.3 (28.9) ns | 1.05× | -1% |
+|  | Linux | 23.7 (41.4) ns | 21.9 (24.5) ns | 1.08× | 0% |
+| Set a property | Windows | 17.5 (23.9) ns | 14.1 (29.4) ns | 1.24× | -1% |
+|  | Linux | 16.7 (18.7) ns | 13.8 (15.4) ns | 1.21× | -1% |
+| Make and free a node | Windows | 287 (291) ns | 205 (232) ns | 1.40× | -2% |
+|  | Linux | 181 (203) ns | 125 (149) ns | 1.45× | +2% |
+| Script calls a method | Windows | 29.3 (42.1) ns | 12.3 (17.9) ns | **2.38×** | +1% |
+|  | Linux | 30.2 (31.5) ns | 12.5 (14.2) ns | **2.41×** | +1% |
+| The same, with an argument | Windows | 28.8 (48.1) ns | 11.4 (15.4) ns | **2.54×** | 0% |
+|  | Linux | 28.9 (31.0) ns | 11.6 (13.0) ns | **2.49×** | +1% |
+| The same, on an untyped variable | Windows | 43.2 (54.8) ns | 22.5 (37.1) ns | 1.93× | -14% |
+|  | Linux | 45.0 (47.9) ns | 23.4 (25.2) ns | 1.92× | -15% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C |
+|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 132 ns | 96 ns | 273 ns | 1.38× |
+|  | Linux | 48 ns | 28 ns | 150 ns | 1.72× |
+| One call per frame moves every node | Windows | 137 ns | 86 ns | 186 ns | 1.60× |
+|  | Linux | 48 ns | 23 ns | 113 ns | 2.10× |
+| Only the arithmetic, one call per frame | Windows | 8.3 ns | 2.8 ns | 70 ns | 2.93× |
+|  | Linux | 5.2 ns | 3.0 ns | 72 ns | 1.75× |
+
+A call on an untyped variable now meets the target of twice the time of C. A typed call still misses it, for
+the reasons under P2.06, and the goal of beating C is not met.
+
 ## P2.06: single calls through the SDK
 
 `P2.06` repeats both suites and adds the typed SDK to the one with single calls. The target for a single

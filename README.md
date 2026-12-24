@@ -10,13 +10,13 @@
 
 **Write native Godot extensions in [Blood](https://github.com/anomalyco/blood).**
 
-[![Status: experimental](https://img.shields.io/badge/status-experimental-B3202F?style=flat-square)](#where-things-stand)
+[![Tendon 1.0](https://img.shields.io/badge/Tendon-1.0-B3202F?style=flat-square)](CHANGELOG.md)
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8--stable-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://github.com/godotengine/godot/releases/tag/4.8-stable)
-[![Blood 0.0.19](https://img.shields.io/badge/Blood-0.0.19-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.19)
+[![Blood 0.0.21](https://img.shields.io/badge/Blood-0.0.21-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.21)
 [![Windows and Linux, x86-64](https://img.shields.io/badge/Windows%20%7C%20Linux-x86--64-6E7681?style=flat-square)](#platforms)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E7681?style=flat-square)](LICENSE)
 
-[Where things stand](#where-things-stand) ·
+[Try it](#try-it) ·
 [How it works](#how-it-works) ·
 [Building](#building) ·
 [Platforms](#platforms)
@@ -29,18 +29,17 @@ Godot loads native code through GDExtension, a C interface. Most people reach it
 Tendon is a way to reach it from Blood: you write a node as a Blood type, build a `.dll` or `.so`,
 and Godot loads it like any other extension. There's no engine fork and no interpreter in between.
 
-## Where things stand
+The first Godot SDK written entirely in Blood, with no C.<sup>[1](#first)</sup>
+
+## Try it
+
+The [latest release](https://github.com/halogen-gg/tendon/releases/latest) has small games to download and run. To
+write your own node, set up the [toolchain](#building), then follow
+[Your first node](docs/getting-started.md).
 
 > [!WARNING]
-> Tendon is experimental. You can write a small 2D or 3D game with it. Blood is
-> pre-alpha too, so expect both to break.
-
-| | Milestone | |
-|---|---|---|
-| **H0** | Pinned compiler on Windows and Linux, tests that can fail | Done |
-| **P0** | Godot loads a Blood library and calls a method on a Blood node | Done |
-| **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | Done |
-| **P2** | 3D, resources, docs, benchmarks, v1.0 | |
+> You can write a small 2D or 3D game with Tendon 1.0. Blood itself is pre-alpha, so expect sharp edges there.
+> Read the [known limits](docs/support.md#limits) first.
 
 ## A node in Blood
 
@@ -90,8 +89,8 @@ resources written in Blood:
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
 - **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
-  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.4 to 2.2 times as
-  long as in handwritten C. That is 1.4 to 2.7 times as fast as GDScript.
+  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.4 to 2.1 times as
+  long as in handwritten C. That is 1.4 to 3.1 times as fast as GDScript.
   [The numbers](docs/benchmarks/README.md) are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run
@@ -112,10 +111,8 @@ python3 tools/gate.py --quick
 
 **Windows**
 
-Blood has no Windows download at this version, so the compiler has to be built from source once.
-[docs/toolchain.md](docs/toolchain.md) walks through it. After that:
-
 ```powershell
+pwsh tools/setup-windows.ps1
 python tools/setup_godot.py --templates
 python tools/gate.py --quick
 ```
@@ -132,9 +129,20 @@ failures get noticed.
 | **Windows** | Windows 11, x86-64, native (WSL doesn't count) |
 | **Linux** | Ubuntu 24.04, x86-64 |
 | **Godot** | 4.8-stable |
+| **Blood** | 0.0.21, with [a patch](patches/blood) that setup applies |
 
-The CPU needs AVX2. macOS, ARM and other Godot versions aren't planned for v1.
+The CPU needs AVX2. macOS, ARM and other Godot versions don't work yet. [Versions, limits and upgrading](docs/support.md)
+has the details.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and what to know. Questions and bugs go in the
+[issues](https://github.com/halogen-gg/tendon/issues).
 
 ## License
 
-[MIT](LICENSE). Tendon isn't affiliated with the Godot Foundation or the Blood project.
+[MIT](LICENSE). [docs/licenses.md](docs/licenses.md) lists everything else that ends up in a game. Tendon isn't
+affiliated with the Godot Foundation or the Blood project.
+
+<sub id="first">1. As far as searches of GitHub and the web on 24 December 2026 show. C is used in Tendon's tests, to
+check the C interface and to compare speed.</sub>

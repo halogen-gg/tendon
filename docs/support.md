@@ -1,0 +1,56 @@
+# Versions, limits and upgrading
+
+## What works with what
+
+| Tendon | Godot | Blood | Windows | Linux |
+|---|---|---|---|---|
+| 1.0 | 4.8-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
+
+The CPU needs AVX2. Every release passes the same checks on both systems, and `docs/evidence` has the
+results. Other Linux distributions may work, but nobody has checked. macOS, ARM, phones, the web and double
+precision don't work.
+
+An extension only loads in Godot 4.8. `tools/tendon.py` refuses to build with another compiler.
+
+## Limits
+
+- 37 of Godot's 1,449 overridable methods can be written in Blood. [SUPPORTED.md](../sdk/generated/SUPPORTED.md)
+  lists them, and every method that is left out.
+- A Blood class can't extend another Blood class.
+- Blood code runs on the main thread only. That includes loading a resource written in Blood with
+  `ResourceLoader.load_threaded_request`.
+- Blood code doesn't run in the editor. The inspector shows the properties.
+- After a build, Godot has to be started again. There is no hot reload.
+- Arrays and dictionaries are copied on every call. Large ones cost time.
+- There is no cross-building. Export for Windows on Windows and for Linux on Linux.
+- Exported libraries aren't signed, so Windows may warn about a downloaded game.
+- Blood itself is an early version. Expect sharp edges in the language and its error messages.
+
+[Decision 4](decisions/0004-nodes.md) has the details.
+
+## What a version number promises
+
+Tendon uses [semantic versioning](https://semver.org) for what a game is written against:
+
+- the names and types in `godot`, except `godot.raw`
+- the keys in `nodes.json`
+- the commands of `tools/tendon.py`
+
+`godot.raw`, `godot_runtime`, the content of `entry.blood` and everything in `probes` can change at any time.
+
+A new minor version may move to a newer Godot or Blood. Those can change things too: Blood is in 0.0.x and
+breaks code between versions. The changelog says what to change in a game.
+
+Built libraries aren't compatible between versions. Build a game again with the version it uses. Scenes and
+resources don't depend on Tendon's version.
+
+## Upgrading
+
+1. Close Godot, and commit your game.
+2. Read the [changelog](../CHANGELOG.md) from your version on.
+3. Get the new version of this repository.
+4. If `toolchains.lock` changed, delete `blood-src`, `windows` and `linux` in `.toolchain`, then run the setup
+   for your system again. `python tools/tendon.py doctor` says if anything is missing.
+5. Build your game with `python tools/tendon.py build`. It writes `entry.blood` again.
+
+To go back, check out the old version and do steps 4 and 5.
