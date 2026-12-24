@@ -6,6 +6,8 @@
 
 - Passing arrays between Godot and Blood is faster, most of all large packed arrays
 - `property_len`, `property_item` and `property_entry` read a part of a list or dictionary without copying the rest
+- Calling a Blood method from a script is faster, most of all on an untyped variable
+- `build --reload` no longer fails on Windows when the editor is just reading `tendon.gdextension`
 
 ## 1.2.0
 

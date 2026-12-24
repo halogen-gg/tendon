@@ -276,7 +276,8 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
 pub fn guarded_call_virtual(handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let v = std.ffi.Ptr.from_raw<godot_runtime.Lane>(userdata)
-        if godot_runtime.begin(v.read().runtime, v.read().class, handle, node) is .Some(e) {
+        let e = godot_runtime.begin(v.read().runtime, v.read().class, handle, node)
+        if e.open() {
             provide { godot.Godot.At(e.context) } { run_callback(e, v.read().id, args, ret) }
             e.leave()
         }
@@ -340,7 +341,8 @@ pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64, node: u6
             godot_runtime.kept_ptrcall(at.read(), handle, args, ret)
             return 1
         }
-        if godot_runtime.begin(at.read().runtime, at.read().class, handle, node) is .Some(e) {
+        let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
+        if e.open() {
             provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, args, ret) }
             e.leave()
         }
@@ -416,7 +418,8 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
         if at.read().quick != 0 && count == 0 && at.read().open != 0 {
-            if godot_runtime.begin(at.read().runtime, at.read().class, handle, node) is .Some(e) {
+            let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
+            if e.open() {
                 provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
                 godot_runtime.give_quick(userdata, ret, status)
                 e.leave()
@@ -428,7 +431,8 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
             godot_runtime.kept_call(m, handle, args, count, ret, status)
             return 1
         }
-        if godot_runtime.begin(m.runtime, m.class, handle, node) is .Some(e) {
+        let e = godot_runtime.begin(m.runtime, m.class, handle, node)
+        if e.open() {
             if godot_runtime.unpack(e, m, args, count, status) is .Some(u) {
                 provide { godot.Godot.At(e.context) } { run_method(e, m.id, u.args, u.ret) }
                 godot_runtime.pack(e, m, u, ret, status)

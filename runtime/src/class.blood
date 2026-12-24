@@ -573,15 +573,21 @@ pub fn find_virtual(record: u64, name: u64, hash: u32) -> u64 needs { std.Unsafe
     0
 }
 
-/// Lets a callback in. `node` is where the node is, if the code before the guard found nothing unusual and
-/// has marked it as running, otherwise 0.
+/// Lets a callback in, or says why not and returns one that isn't `open`. `node` is where the node is, if the code
+/// before the guard found nothing unusual and has marked it as running, otherwise 0. Not an `Option`: reading one
+/// back right after writing it cost 3 ns.
 @inline(always)
-pub fn begin(runtime: u64, class: u64, handle: u64, node: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
-    if node == 0 { return enter(runtime, class, handle) }
+pub fn begin(runtime: u64, class: u64, handle: u64, node: u64) -> Entered needs { std.Unsafe, godot.raw.Calls } {
+    if node == 0 {
+        return match enter(runtime, class, handle) {
+            .Some(e) => e,
+            .None => Entered { context: 0, state: 0, object_id: 0, runtime, handle },
+        }
+    }
     let head = std.ffi.Ptr.from_raw<Header>(node)
     let base = Runtime.from_userdata(runtime).user()
     godot.Context.own(base, head.read().object_id, head.read().object)
-    .Some(Entered { context: base, state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle })
+    Entered { context: base, state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle }
 }
 
 /// For `Header.kinds`.
@@ -647,6 +653,8 @@ priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { 
         context: base, state: head.add(1).raw(), object_id: now.object_id, runtime, handle,
     })
 }
+
+pub fn Entered.open(e: Entered) -> bool { e.context != 0 }
 
 /// The number of the node's own class, which can extend the one whose method runs.
 pub fn Entered.kind(e: Entered) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<Header>(e.state - std.mem.size_of<Header>()).read().class }
