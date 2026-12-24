@@ -3,6 +3,42 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.2: classes that extend each other
+
+`1.2` repeats both suites, because every call now has to work for classes that extend the one it belongs to. Median
+(95th percentile), and the change since 1.1:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.1 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 318 (350) ns | 275 (281) ns | 1.16× | +8% |
+|  | Linux | 185 (212) ns | 168 (192) ns | 1.10× | 0% |
+| Read a property | Windows | 22.4 (24.1) ns | 21.4 (22.1) ns | 1.04× | 0% |
+|  | Linux | 22.8 (24.4) ns | 22.6 (26.2) ns | 1.01× | -1% |
+| Set a property | Windows | 17.2 (19.6) ns | 14.2 (14.4) ns | 1.22× | 0% |
+|  | Linux | 16.8 (18.0) ns | 14.2 (15.9) ns | 1.18× | 0% |
+| Make and free a node | Windows | 292 (326) ns | 204 (208) ns | 1.43× | -2% |
+|  | Linux | 187 (209) ns | 123 (154) ns | 1.52× | 0% |
+| Script calls a method | Windows | 29.2 (30.3) ns | 12.4 (13.3) ns | **2.35×** | -1% |
+|  | Linux | 31.4 (33.4) ns | 12.7 (14.1) ns | **2.47×** | +7% |
+| The same, with an argument | Windows | 28.7 (30.8) ns | 11.4 (11.7) ns | **2.51×** | 0% |
+|  | Linux | 30.7 (32.9) ns | 12.0 (13.2) ns | **2.56×** | +7% |
+| The same, on an untyped variable | Windows | 43.3 (46.7) ns | 22.6 (22.9) ns | 1.92× | 0% |
+|  | Linux | 48.2 (50.2) ns | 23.6 (25.4) ns | **2.05×** | +1% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C |
+|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 136 ns | 98 ns | 290 ns | 1.38× |
+|  | Linux | 48 ns | 27 ns | 153 ns | 1.75× |
+| One call per frame moves every node | Windows | 148 ns | 87 ns | 194 ns | 1.71× |
+|  | Linux | 49 ns | 23 ns | 119 ns | 2.18× |
+| Only the arithmetic, one call per frame | Windows | 8.1 ns | 2.9 ns | 70 ns | 2.84× |
+|  | Linux | 5.2 ns | 3.0 ns | 75 ns | 1.74× |
+
+On Linux a script's call to a method on a typed variable takes about 1.5 ns longer. Two more runs each of 1.1 and
+1.2, in turns, gave 29.6 and 31.1 ns. Windows shows no change there. The slower `_ready` on Windows didn't come back: two more runs
+gave 300 and 294 ns, against 293 in 1.1. A property or method that a class inherits costs the same as one of its own.
+The goal of beating C is still not met.
+
 ## 1.1: jobs and checked objects
 
 `1.1` repeats both suites, because calls by name now check every object they are given. Median (95th percentile), and

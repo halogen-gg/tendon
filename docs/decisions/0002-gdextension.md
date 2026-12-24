@@ -42,8 +42,8 @@ itself later. With the C extension on Linux, five at a time, quitting after 1 or
 runs without the file, and none of 40 with it. `tools/tendon.py export` and the gate create it.
 
 This is [godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645): the editor
-deletes its documentation while a call that adds the extension's classes to it is still waiting. A fix
-is open in [#123658](https://github.com/godotengine/godot/pull/123658).
+deletes its documentation while a call that adds the extension's classes to it is still waiting. It
+is fixed for Godot 4.9 in [#126531](https://github.com/godotengine/godot/pull/126531).
 
 ### Smaller things
 

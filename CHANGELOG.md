@@ -2,7 +2,9 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.2.0
+
+Build your game again with this version. Nothing in it has to change.
 
 - A Blood class can extend another Blood class, and replace its callbacks and methods
 - `build --reload`: an open editor loads the new build without a restart

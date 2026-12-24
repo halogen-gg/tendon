@@ -45,3 +45,6 @@ If the editor closes within a second or two after a reload, Godot can crash whil
 class docs anew at that moment. We saw this without a window (`--headless`), with an extension in C as well as with
 Tendon. With a window it closed normally in each of our four tries, and after three seconds in all eight
 without one. Nothing is lost by then, but the gate waits before it closes the editor.
+
+This looks like [godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645), which
+[#126531](https://github.com/godotengine/godot/pull/126531) fixes for Godot 4.9. We haven't tried that version.
