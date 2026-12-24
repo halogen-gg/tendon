@@ -44,7 +44,10 @@ How long is enough depends on the load. With the C extension on Linux, five at a
 frames aborted 40 of 40 runs, and after 60 or 300 frames none of 40. The gate used 60 until one of its
 runs aborted on a busy machine.
 
-We found no matching upstream report and haven't filed one yet.
+This is [godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645): the editor
+deletes its documentation while a call that adds the extension's classes to it is still waiting. A fix
+is open in [#123658](https://github.com/godotengine/godot/pull/123658). Creating
+`.godot/extension_list.cfg` before the first import is said to avoid it too. We haven't tried that.
 
 ### Smaller things
 
