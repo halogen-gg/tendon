@@ -197,6 +197,14 @@ pub fn Subject.array_then_trap(mut s: Subject, me: godot.Node2D, list: Vec<godot
 /// What Blood sees in a value GDScript left in the node's metadata.
 pub fn Subject.read_meta(mut s: Subject, me: godot.Node2D, key: str) -> str needs { godot.Godot } { text_of(me.as_object().get_meta(key)) }
 
+/// Calls on the running node skip the lookup. That has to stop when it is gone, also if a script freed it.
+pub fn Subject.free_then_use(mut s: Subject, me: godot.Node2D, how: str) -> bool needs { godot.Godot } {
+    me.set_rotation(0.5)
+    if how == "" { me.as_object().destroy() } else { let _ = me.as_object().emit_signal(how, []) }
+    me.set_rotation(1.0)
+    true
+}
+
 /// The text and the array must not be made for nothing.
 pub fn Subject.write_to_freed(mut s: Subject, me: godot.Node2D, list: Vec<godot.Variant>) needs { godot.Godot } {
     let n = godot.Node.new()

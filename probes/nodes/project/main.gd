@@ -218,6 +218,7 @@ func _ready() -> void:
 	subject.remove_meta("loop")
 	check(subject.array_then_trap([1]) == {}, "a trap in a method that returns a dictionary gives an empty one")
 	left_by_traps(subject)
+	freed_while_running()
 	subject.pass_freed_in_array()
 	check(not subject.has_meta("freed") and subject.echo("ok") == "ok!", "a freed object in an array is refused")
 	subject.call_myself()
@@ -285,6 +286,25 @@ func _ready() -> void:
 func finish() -> void:
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## A node can go away in its own callback. The next call on it is refused, and nothing crashes.
+func freed_while_running() -> void:
+	var one := TendonSubject.new()
+	check(not one.free_then_use("") and not is_instance_valid(one), "a node that frees itself can't be used after that")
+	Engine.print_error_messages = false
+	for i in 200:
+		var by_name: Node = TendonSubject.new()
+		by_name.callv("free_then_use", [""])
+	Engine.print_error_messages = true
+	var other := TendonSubject.new()
+	other.add_user_signal("gone")
+	other.connect("gone", func() -> void:
+		var inner := TendonSubject.new()
+		inner.echo("x")
+		inner.free())
+	check(other.free_then_use("gone") and is_equal_approx(other.rotation, 1.0), "another node that ran and went away in between changes nothing")
+	other.free()
 
 
 ## A call by name gets its arguments as copies, and a trap must not leave them behind.

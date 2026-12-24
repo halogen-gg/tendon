@@ -156,6 +156,8 @@ pub struct MethodRecord {
     text: u64
     /// Frees the arguments of a call by name that trapped.
     clean: u64
+    /// 1 for a method without arguments that returns nothing or a plain value: `call_quick` can run it.
+    quick: u64
     room: [u64; 8]
 }
 
@@ -179,6 +181,10 @@ pub struct Header {
     depth: u64
     object_id: u64
     class: u64
+    /// The node itself. Only good until `free_node`.
+    object: u64
+    /// Keeps the state behind this on 16 bytes.
+    spare: u64
 }
 
 /// The functions `tendon nodes` exports. The guarded ones are addresses.
@@ -391,7 +397,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
-        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, room: [0; 8] })
+        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, room: [0; 8] })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
@@ -494,7 +500,7 @@ pub fn begin_node(record: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Cal
         return .None
     }
     let _ = rt.set_value(handle, block.to_i64())
-    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id })
+    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, spare: 0 })
     start_slots(rt, class, block + head)
     t.object_set_instance(object, record + NAME_AT, handle)
     .Some(Made { object, state: block + head })
@@ -520,6 +526,7 @@ pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls }
         return
     }
     let _ = rt.remove_instance(handle)
+    godot.Context.disown(rt.user(), std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
     end_slots(rt, class, me.value.to_u64() + std.mem.size_of<Header>())
     rt.release(me.value.to_u64())
 }
@@ -544,7 +551,9 @@ pub fn find_virtual(record: u64, name: u64, hash: u32) -> u64 needs { std.Unsafe
 pub fn begin(runtime: u64, class: u64, handle: u64, node: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
     if node == 0 { return enter(runtime, class, handle) }
     let head = std.ffi.Ptr.from_raw<Header>(node)
-    .Some(Entered { context: Runtime.from_userdata(runtime).user(), state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle })
+    let base = Runtime.from_userdata(runtime).user()
+    godot.Context.own(base, head.read().object_id, head.read().object)
+    .Some(Entered { context: base, state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle })
 }
 
 /// Lets a callback in, or says why not and returns nothing.
@@ -582,6 +591,7 @@ priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { 
     running.write(serial)
     running.write_at(1 + depth, serial)
     head.write(Header { serial, depth, ..now })
+    godot.Context.own(base, now.object_id, now.object)
     .Some(Entered {
         context: base, state: head.add(1).raw(), object_id: now.object_id, runtime, handle,
     })
@@ -641,13 +651,35 @@ priv fn accepts(base: u64, t: godot.raw.Table, m: MethodRecord, args: u64, count
     true
 }
 
+/// Whether a value of this type needs no freeing.
+priv fn is_plain(kind: i32) -> bool {
+    kind != ANY && kind != godot.raw.VARIANT_TYPE_STRING && kind != godot.raw.VARIANT_TYPE_OBJECT && !is_container(kind)
+}
+
+/// Gives a script what a `quick` method left in the record's `cell`.
+pub fn give_quick(record: u64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) needs { std.Unsafe, godot.raw.Calls } {
+    let m = std.ffi.Ptr.from_raw<MethodRecord>(record)
+    if m.read().convert != 0 { godot.raw.Calls.call_variant_from_type_constructor_func(m.read().convert, ret, m.read().cell) }
+    error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+}
+
 /// What `unpack` puts in front of the arguments: the frame of the call around this one, and the address
 /// of this call's error, which no other running call shares.
 const UNPACKED: u64 = 16
 priv fn unpacked_at(base: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(base + std.mem.size_of<Extension>() - 8) }
 
+/// After a call by name trapped. A node can free itself and then trap. Godot words the error of a failed
+/// call with the object it called, so then the call must not look failed. The trap is logged either way.
+pub fn clean_up(record: u64, handle: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
+    drop_unpacked(record, error)
+    let rt = Runtime.from_userdata(std.ffi.Ptr.from_raw<MethodRecord>(record).read().runtime)
+    if rt.on_main_thread() && !rt.holds(handle) {
+        std.ffi.MutPtr.from_raw<godot.raw.CallError>(error).write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+    }
+}
+
 /// Frees what `unpack` made for a call that trapped, because `pack` never ran. `error` says which call.
-pub fn drop_unpacked(record: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
+priv fn drop_unpacked(record: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
     let m = std.ffi.Ptr.from_raw<MethodRecord>(record).read()
     let base = Runtime.from_userdata(m.runtime).user()
     if base == 0 { return }

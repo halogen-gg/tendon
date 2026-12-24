@@ -17,7 +17,7 @@ pub extern service Symbols {
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
-    @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
+    @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
 }
 
@@ -29,7 +29,7 @@ pub extern service Guarded {
     @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
     @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
     @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
-    @indirect fn clean(fp: u64, userdata: u64, error: u64);
+    @indirect fn clean(fp: u64, userdata: u64, handle: u64, error: u64);
     @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -77,7 +77,7 @@ pub fn guarded_register(userdata: u64) {
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(14, 85, 37) { return }
+    if !rt.begin_classes(14, 86, 37) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -142,61 +142,63 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"key", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_method(21, 0, c"read_meta", c"TendonSubject.read_meta", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_method(22, 0, c"pass_freed_in_array", c"TendonSubject.pass_freed_in_array", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"how", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_method(23, 0, c"free_then_use", c"TendonSubject.free_then_use", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
     rt.add_argument(c"list", godot.raw.VARIANT_TYPE_ARRAY, c"")
-    rt.add_method(23, 0, c"write_to_freed", c"TendonSubject.write_to_freed", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(24, 0, c"write_to_freed", c"TendonSubject.write_to_freed", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"times", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(24, 0, c"churn", c"TendonSubject.churn", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(25, 0, c"calls", c"TendonSubject.calls", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(25, 0, c"churn", c"TendonSubject.churn", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(26, 0, c"calls", c"TendonSubject.calls", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"a", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_argument(c"b", godot.raw.VARIANT_TYPE_FLOAT, c"")
     rt.add_argument(c"c", godot.raw.VARIANT_TYPE_BOOL, c"")
-    rt.add_method(26, 0, c"mix", c"TendonSubject.mix", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
+    rt.add_method(27, 0, c"mix", c"TendonSubject.mix", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
     rt.add_argument(c"text", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(27, 0, c"echo", c"TendonSubject.echo", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(28, 0, c"echo", c"TendonSubject.echo", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"by", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(28, 0, c"shift", c"TendonSubject.shift", godot.raw.VARIANT_TYPE_VECTOR2, c"", functions)
+    rt.add_method(29, 0, c"shift", c"TendonSubject.shift", godot.raw.VARIANT_TYPE_VECTOR2, c"", functions)
     rt.add_argument(c"node", godot.raw.VARIANT_TYPE_OBJECT, c"Node")
-    rt.add_method(29, 0, c"describe", c"TendonSubject.describe", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(30, 0, c"describe", c"TendonSubject.describe", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"thing", godot.raw.VARIANT_TYPE_OBJECT, c"RefCounted")
-    rt.add_method(30, 0, c"count_references", c"TendonSubject.count_references", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(31, 0, c"count_references", c"TendonSubject.count_references", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"amount", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(31, 0, c"hurt", c"TendonSubject.hurt", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(32, 0, c"change_then_trap", c"TendonSubject.change_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(33, 0, c"use_freed_node", c"TendonSubject.use_freed_node", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(34, 0, c"hold_then_trap", c"TendonSubject.hold_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(35, 0, c"call_myself", c"TendonSubject.call_myself", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(36, 0, c"free_myself", c"TendonSubject.free_myself", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(32, 0, c"hurt", c"TendonSubject.hurt", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(33, 0, c"change_then_trap", c"TendonSubject.change_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(34, 0, c"use_freed_node", c"TendonSubject.use_freed_node", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(35, 0, c"hold_then_trap", c"TendonSubject.hold_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(36, 0, c"call_myself", c"TendonSubject.call_myself", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(37, 0, c"free_myself", c"TendonSubject.free_myself", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"to", godot.raw.VARIANT_TYPE_OBJECT, c"Node")
-    rt.add_method(37, 0, c"listen", c"TendonSubject.listen", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(38, 0, c"listen", c"TendonSubject.listen", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"to", godot.raw.VARIANT_TYPE_OBJECT, c"Node")
-    rt.add_method(38, 0, c"stop_listening", c"TendonSubject.stop_listening", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(39, 0, c"stop_listening", c"TendonSubject.stop_listening", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"left", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(39, 0, c"on_hurt", c"TendonSubject.on_hurt", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(40, 0, c"heard", c"TendonSubject.heard", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(41, 0, c"get_health", c"TendonSubject.health", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(40, 0, c"on_hurt", c"TendonSubject.on_hurt", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(41, 0, c"heard", c"TendonSubject.heard", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(42, 0, c"get_health", c"TendonSubject.health", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(42, 0, c"set_health", c"TendonSubject.health", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(43, 0, c"set_health", c"TendonSubject.health", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"health", godot.raw.VARIANT_TYPE_INT, c"", 1, c"0,10,1", c"set_health", c"get_health")
-    rt.add_method(43, 0, c"get_speed", c"TendonSubject.speed", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
+    rt.add_method(44, 0, c"get_speed", c"TendonSubject.speed", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(44, 0, c"set_speed", c"TendonSubject.speed", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(45, 0, c"set_speed", c"TendonSubject.speed", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"speed", godot.raw.VARIANT_TYPE_FLOAT, c"", 1, c"0,500,0.5", c"set_speed", c"get_speed")
-    rt.add_method(45, 0, c"get_active", c"TendonSubject.active", godot.raw.VARIANT_TYPE_BOOL, c"", plain)
+    rt.add_method(46, 0, c"get_active", c"TendonSubject.active", godot.raw.VARIANT_TYPE_BOOL, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_BOOL, c"")
-    rt.add_method(46, 0, c"set_active", c"TendonSubject.active", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(47, 0, c"set_active", c"TendonSubject.active", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"active", godot.raw.VARIANT_TYPE_BOOL, c"", 0, c"", c"set_active", c"get_active")
-    rt.add_method(47, 0, c"get_offset", c"TendonSubject.offset", godot.raw.VARIANT_TYPE_VECTOR2, c"", plain)
+    rt.add_method(48, 0, c"get_offset", c"TendonSubject.offset", godot.raw.VARIANT_TYPE_VECTOR2, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(48, 0, c"set_offset", c"TendonSubject.offset", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(49, 0, c"set_offset", c"TendonSubject.offset", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"offset", godot.raw.VARIANT_TYPE_VECTOR2, c"", 0, c"", c"set_offset", c"get_offset")
-    rt.add_method(49, 0, c"get_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_COLOR, c"", plain)
+    rt.add_method(50, 0, c"get_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_COLOR, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_COLOR, c"")
-    rt.add_method(50, 0, c"set_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(51, 0, c"set_tint", c"TendonSubject.tint", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"tint", godot.raw.VARIANT_TYPE_COLOR, c"", 0, c"", c"set_tint", c"get_tint")
     rt.add_class(1, c"TendonPlain", c"Node", std.mem.size_of<nodes.Plain>(), functions)
-    rt.add_method(51, 1, c"get_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(52, 1, c"get_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(52, 1, c"set_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(53, 1, c"set_size", c"TendonPlain.size", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(1, c"size", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_size", c"get_size")
     rt.add_class(2, c"TendonKeys", c"Node", std.mem.size_of<nodes.Keys>(), functions)
     rt.add_callback(5, 2, c"_input", c"TendonKeys._input", 3754044979, functions)
@@ -215,9 +217,9 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_callback(17, 3, c"_get_drag_data", c"TendonBoard._get_drag_data", 2233896889, functions)
     rt.add_callback(18, 3, c"_can_drop_data", c"TendonBoard._can_drop_data", 2603004011, functions)
     rt.add_callback(19, 3, c"_drop_data", c"TendonBoard._drop_data", 3699746064, functions)
-    rt.add_method(53, 3, c"get_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(54, 3, c"get_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(54, 3, c"set_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(55, 3, c"set_drawn", c"TendonBoard.drawn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(3, c"drawn", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_drawn", c"get_drawn")
     rt.add_class(4, c"TendonPush", c"Button", std.mem.size_of<nodes.Push>(), functions)
     rt.add_callback(20, 4, c"_pressed", c"TendonPush._pressed", 3218959716, functions)
@@ -247,68 +249,68 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"size", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(11, c"grown")
     rt.add_argument(c"size", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(55, 11, c"add_wave", c"TendonLevel.add_wave", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(56, 11, c"describe", c"TendonLevel.describe", godot.raw.VARIANT_TYPE_STRING, c"", functions)
-    rt.add_method(57, 11, c"clear", c"TendonLevel.clear", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(58, 11, c"finish", c"TendonLevel.finish", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(59, 11, c"change_then_trap", c"TendonLevel.change_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(60, 11, c"get_title", c"TendonLevel.title", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(56, 11, c"add_wave", c"TendonLevel.add_wave", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(57, 11, c"describe", c"TendonLevel.describe", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(58, 11, c"clear", c"TendonLevel.clear", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(59, 11, c"finish", c"TendonLevel.finish", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(60, 11, c"change_then_trap", c"TendonLevel.change_then_trap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(61, 11, c"get_title", c"TendonLevel.title", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(61, 11, c"set_title", c"TendonLevel.title", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(60, 11, c"Untitled \"$$5\" \\ é")
+    rt.add_method(62, 11, c"set_title", c"TendonLevel.title", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(61, 11, c"Untitled \"$$5\" \\ é")
     rt.add_property(11, c"title", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_title", c"get_title")
-    rt.add_method(62, 11, c"get_par", c"TendonLevel.par", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(63, 11, c"get_par", c"TendonLevel.par", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(63, 11, c"set_par", c"TendonLevel.par", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(64, 11, c"set_par", c"TendonLevel.par", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(11, c"par", godot.raw.VARIANT_TYPE_INT, c"", 1, c"0,100,1", c"set_par", c"get_par")
-    rt.add_method(64, 11, c"get_difficulty", c"TendonLevel.difficulty", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(65, 11, c"get_difficulty", c"TendonLevel.difficulty", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(65, 11, c"set_difficulty", c"TendonLevel.difficulty", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(66, 11, c"set_difficulty", c"TendonLevel.difficulty", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(11, c"difficulty", godot.raw.VARIANT_TYPE_INT, c"", 2, c"Easy,Normal,Hard", c"set_difficulty", c"get_difficulty")
-    rt.add_method(66, 11, c"get_sky", c"TendonLevel.sky", godot.raw.VARIANT_TYPE_COLOR, c"", plain)
+    rt.add_method(67, 11, c"get_sky", c"TendonLevel.sky", godot.raw.VARIANT_TYPE_COLOR, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_COLOR, c"")
-    rt.add_method(67, 11, c"set_sky", c"TendonLevel.sky", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(68, 11, c"set_sky", c"TendonLevel.sky", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(11, c"sky", godot.raw.VARIANT_TYPE_COLOR, c"", 0, c"", c"set_sky", c"get_sky")
-    rt.add_method(68, 11, c"get_spawn", c"TendonLevel.spawn", godot.raw.VARIANT_TYPE_VECTOR3, c"", plain)
+    rt.add_method(69, 11, c"get_spawn", c"TendonLevel.spawn", godot.raw.VARIANT_TYPE_VECTOR3, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_VECTOR3, c"")
-    rt.add_method(69, 11, c"set_spawn", c"TendonLevel.spawn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(70, 11, c"set_spawn", c"TendonLevel.spawn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(11, c"spawn", godot.raw.VARIANT_TYPE_VECTOR3, c"", 0, c"", c"set_spawn", c"get_spawn")
-    rt.add_method(70, 11, c"get_music", c"TendonLevel.music", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(71, 11, c"get_music", c"TendonLevel.music", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(71, 11, c"set_music", c"TendonLevel.music", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(70, 11, c"")
+    rt.add_method(72, 11, c"set_music", c"TendonLevel.music", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(71, 11, c"")
     rt.add_property(11, c"music", godot.raw.VARIANT_TYPE_STRING, c"", 13, c"*.ogg,*.wav", c"set_music", c"get_music")
-    rt.add_method(72, 11, c"get_sizes", c"TendonLevel.sizes", godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY, c"", functions)
+    rt.add_method(73, 11, c"get_sizes", c"TendonLevel.sizes", godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY, c"")
-    rt.add_method(73, 11, c"set_sizes", c"TendonLevel.sizes", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(72, 11, c"")
+    rt.add_method(74, 11, c"set_sizes", c"TendonLevel.sizes", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(73, 11, c"")
     rt.add_property(11, c"sizes", godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY, c"", 0, c"", c"set_sizes", c"get_sizes")
-    rt.add_method(74, 11, c"get_waves", c"TendonLevel.waves", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_method(75, 11, c"get_waves", c"TendonLevel.waves", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"")
-    rt.add_method(75, 11, c"set_waves", c"TendonLevel.waves", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(74, 11, c"")
+    rt.add_method(76, 11, c"set_waves", c"TendonLevel.waves", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(75, 11, c"")
     rt.add_property(11, c"waves", godot.raw.VARIANT_TYPE_ARRAY, c"", 0, c"", c"set_waves", c"get_waves")
-    rt.add_method(76, 11, c"get_info", c"TendonLevel.info", godot.raw.VARIANT_TYPE_DICTIONARY, c"", functions)
+    rt.add_method(77, 11, c"get_info", c"TendonLevel.info", godot.raw.VARIANT_TYPE_DICTIONARY, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"")
-    rt.add_method(77, 11, c"set_info", c"TendonLevel.info", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(76, 11, c"")
+    rt.add_method(78, 11, c"set_info", c"TendonLevel.info", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(77, 11, c"")
     rt.add_property(11, c"info", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 0, c"", c"set_info", c"get_info")
-    rt.add_method(78, 11, c"get_icon", c"TendonLevel.icon", godot.raw.VARIANT_TYPE_OBJECT, c"Texture2D", functions)
+    rt.add_method(79, 11, c"get_icon", c"TendonLevel.icon", godot.raw.VARIANT_TYPE_OBJECT, c"Texture2D", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Texture2D")
-    rt.add_method(79, 11, c"set_icon", c"TendonLevel.icon", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(78, 11, c"")
+    rt.add_method(80, 11, c"set_icon", c"TendonLevel.icon", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(79, 11, c"")
     rt.add_property(11, c"icon", godot.raw.VARIANT_TYPE_OBJECT, c"Texture2D", 17, c"Texture2D", c"set_icon", c"get_icon")
-    rt.add_method(80, 11, c"get_next", c"TendonLevel.next", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
+    rt.add_method(81, 11, c"get_next", c"TendonLevel.next", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Resource")
-    rt.add_method(81, 11, c"set_next", c"TendonLevel.next", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(80, 11, c"")
+    rt.add_method(82, 11, c"set_next", c"TendonLevel.next", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(81, 11, c"")
     rt.add_property(11, c"next", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", 17, c"Resource", c"set_next", c"get_next")
     rt.add_class(12, c"TendonGuide", c"Node", std.mem.size_of<nodes.Guide>(), functions)
-    rt.add_method(82, 12, c"target_name", c"TendonGuide.target_name", godot.raw.VARIANT_TYPE_STRING, c"", functions)
-    rt.add_method(83, 12, c"get_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", functions)
+    rt.add_method(83, 12, c"target_name", c"TendonGuide.target_name", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(84, 12, c"get_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(84, 12, c"set_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(83, 12, c"")
+    rt.add_method(85, 12, c"set_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(84, 12, c"")
     rt.add_property(12, c"target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", 34, c"Node2D", c"set_target", c"get_target")
     rt.add_class(13, c"TendonBroken", c"Node", std.mem.size_of<nodes.Broken>(), functions)
 }
@@ -612,7 +614,7 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                         let why = godot_runtime.Traps.message(message)
                         // Before the error, because a script can listen to errors and call Blood again.
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
-                        if clean != 0 { Guarded.clean(clean, userdata, error) }
+                        if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                         if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                     }
                 }
@@ -622,17 +624,26 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
 }
 
 @c_fn("tendon_guarded_clean")
-pub fn guarded_clean(userdata: u64, error: u64) {
-    provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_unpacked(userdata, error) } }
+pub fn guarded_clean(userdata: u64, handle: u64, error: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.clean_up(userdata, handle, error) } }
 }
 
 @c_fn("tendon_guarded_call")
 pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
+        let at = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata)
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
+        if at.read().quick != 0 && count == 0 && at.read().open != 0 {
+            if godot_runtime.begin(at.read().runtime, at.read().class, handle, node) is .Some(e) {
+                provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
+                godot_runtime.give_quick(userdata, ret, status)
+                e.leave()
+            }
+            return 1
+        }
+        let m = at.read()
         if m.open == 0 {
             godot_runtime.kept_call(m, handle, args, count, ret, status)
             return 1
@@ -1019,230 +1030,236 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
         23 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.write_to_freed(mut s, me, godot_runtime.arg_array(e, args, 0))
+            godot_runtime.ret_bool(ret, nodes.Subject.free_then_use(mut s, me, godot_runtime.arg_text(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         24 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.churn(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            nodes.Subject.write_to_freed(mut s, me, godot_runtime.arg_array(e, args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         25 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_text(e, ret, nodes.Subject.calls(mut s, me))
+            nodes.Subject.churn(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         26 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_plain<f64>(ret, nodes.Subject.mix(mut s, me, godot_runtime.arg_plain<i64>(args, 0), godot_runtime.arg_plain<f64>(args, 1), godot_runtime.arg_bool(args, 2)))
+            godot_runtime.ret_text(e, ret, nodes.Subject.calls(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         27 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_text(e, ret, nodes.Subject.echo(mut s, me, godot_runtime.arg_text(e, args, 0)))
+            godot_runtime.ret_plain<f64>(ret, nodes.Subject.mix(mut s, me, godot_runtime.arg_plain<i64>(args, 0), godot_runtime.arg_plain<f64>(args, 1), godot_runtime.arg_bool(args, 2)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         28 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_plain<godot.Vector2>(ret, nodes.Subject.shift(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
+            godot_runtime.ret_text(e, ret, nodes.Subject.echo(mut s, me, godot_runtime.arg_text(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         29 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_text(e, ret, nodes.Subject.describe(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0))))
+            godot_runtime.ret_plain<godot.Vector2>(ret, nodes.Subject.shift(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         30 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_plain<i64>(ret, nodes.Subject.count_references(mut s, me, object_RefCounted(godot_runtime.arg_object(e, args, 0))))
+            godot_runtime.ret_text(e, ret, nodes.Subject.describe(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         31 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.hurt(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            godot_runtime.ret_plain<i64>(ret, nodes.Subject.count_references(mut s, me, object_RefCounted(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         32 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.change_then_trap(mut s, me)
+            nodes.Subject.hurt(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         33 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.use_freed_node(mut s, me)
+            nodes.Subject.change_then_trap(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         34 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.hold_then_trap(mut s, me)
+            nodes.Subject.use_freed_node(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         35 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.call_myself(mut s, me)
+            nodes.Subject.hold_then_trap(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         36 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.free_myself(mut s, me)
+            nodes.Subject.call_myself(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         37 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.listen(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0)))
+            nodes.Subject.free_myself(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         38 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.stop_listening(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0)))
+            nodes.Subject.listen(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         39 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            nodes.Subject.on_hurt(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            nodes.Subject.stop_listening(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         40 => {
             let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
-            godot_runtime.ret_plain<i64>(ret, nodes.Subject.heard(mut s, me))
+            nodes.Subject.on_hurt(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
         }
         41 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Subject>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, nodes.Subject.heard(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(s) }
+        }
+        42 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read().health)
             let _ = e.finish()
         }
-        42 => {
+        43 => {
             std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { health: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() })
             let _ = e.finish()
         }
-        43 => {
+        44 => {
             godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read().speed)
             let _ = e.finish()
         }
-        44 => {
+        45 => {
             std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { speed: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() })
             let _ = e.finish()
         }
-        45 => {
+        46 => {
             godot_runtime.ret_bool(ret, std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read().active)
             let _ = e.finish()
         }
-        46 => {
+        47 => {
             std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { active: godot_runtime.arg_bool(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() })
             let _ = e.finish()
         }
-        47 => {
+        48 => {
             godot_runtime.ret_plain<godot.Vector2>(ret, std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read().offset)
             let _ = e.finish()
         }
-        48 => {
+        49 => {
             std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { offset: godot_runtime.arg_plain<godot.Vector2>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() })
             let _ = e.finish()
         }
-        49 => {
+        50 => {
             godot_runtime.ret_plain<godot.Color>(ret, std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read().tint)
             let _ = e.finish()
         }
-        50 => {
+        51 => {
             std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).write(nodes.Subject { tint: godot_runtime.arg_plain<godot.Color>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Subject>(e.state).read() })
             let _ = e.finish()
         }
-        51 => {
+        52 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).read().size)
             let _ = e.finish()
         }
-        52 => {
+        53 => {
             std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).write(nodes.Plain { size: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Plain>(e.state).read() })
             let _ = e.finish()
         }
-        53 => {
+        54 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Board>(e.state).read().drawn)
             let _ = e.finish()
         }
-        54 => {
+        55 => {
             std.ffi.MutPtr.from_raw<nodes.Board>(e.state).write(nodes.Board { drawn: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Board>(e.state).read() })
             let _ = e.finish()
         }
-        55 => {
+        56 => {
             let s = std.ffi.Ptr.from_raw<nodes.Level>(e.state).read()
             let me = godot.Resource.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, nodes.Level.add_wave(mut s, me, godot_runtime.arg_plain<i64>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(s) }
         }
-        56 => {
+        57 => {
             let s = std.ffi.Ptr.from_raw<nodes.Level>(e.state).read()
             let me = godot.Resource.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, nodes.Level.describe(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(s) }
         }
-        57 => {
+        58 => {
             let s = std.ffi.Ptr.from_raw<nodes.Level>(e.state).read()
             let me = godot.Resource.from_id(e.object_id)
             nodes.Level.clear(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(s) }
         }
-        58 => {
+        59 => {
             let s = std.ffi.Ptr.from_raw<nodes.Level>(e.state).read()
             let me = godot.Resource.from_id(e.object_id)
             nodes.Level.finish(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(s) }
         }
-        59 => {
+        60 => {
             let s = std.ffi.Ptr.from_raw<nodes.Level>(e.state).read()
             let me = godot.Resource.from_id(e.object_id)
             nodes.Level.change_then_trap(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(s) }
         }
-        62 => {
+        63 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read().par)
             let _ = e.finish()
         }
-        63 => {
+        64 => {
             std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(nodes.Level { par: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read() })
             let _ = e.finish()
         }
-        64 => {
+        65 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read().difficulty)
             let _ = e.finish()
         }
-        65 => {
+        66 => {
             std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(nodes.Level { difficulty: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read() })
             let _ = e.finish()
         }
-        66 => {
+        67 => {
             godot_runtime.ret_plain<godot.Color>(ret, std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read().sky)
             let _ = e.finish()
         }
-        67 => {
+        68 => {
             std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(nodes.Level { sky: godot_runtime.arg_plain<godot.Color>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read() })
             let _ = e.finish()
         }
-        68 => {
+        69 => {
             godot_runtime.ret_plain<godot.Vector3>(ret, std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read().spawn)
             let _ = e.finish()
         }
-        69 => {
+        70 => {
             std.ffi.MutPtr.from_raw<nodes.Level>(e.state).write(nodes.Level { spawn: godot_runtime.arg_plain<godot.Vector3>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Level>(e.state).read() })
             let _ = e.finish()
         }
-        82 => {
+        83 => {
             let s = std.ffi.Ptr.from_raw<nodes.Guide>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, nodes.Guide.target_name(mut s, me))
@@ -1269,91 +1286,91 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
         let m = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata)
         if node != 0 {
             let state = node.wrapping_add(std.mem.size_of<godot_runtime.Header>())
-            if m.id == 41 {
+            if m.id == 42 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Subject>(state).health)
                 return
             }
-            if m.id == 42 {
+            if m.id == 43 {
                 std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { health: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                 return
             }
-            if m.id == 43 {
+            if m.id == 44 {
                 std.ffi.store_unchecked<f64>(ret, std.ffi.load_unchecked<nodes.Subject>(state).speed)
                 return
             }
-            if m.id == 44 {
+            if m.id == 45 {
                 std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { speed: std.ffi.load_unchecked<f64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                 return
             }
-            if m.id == 45 {
+            if m.id == 46 {
                 std.ffi.store_unchecked<bool>(ret, std.ffi.load_unchecked<nodes.Subject>(state).active)
                 return
             }
-            if m.id == 46 {
+            if m.id == 47 {
                 std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { active: std.ffi.load_unchecked<u8>(std.ffi.load_unchecked<u64>(args)) != 0, ..std.ffi.load_unchecked<nodes.Subject>(state) })
                 return
             }
-            if m.id == 47 {
+            if m.id == 48 {
                 std.ffi.store_unchecked<godot.Vector2>(ret, std.ffi.load_unchecked<nodes.Subject>(state).offset)
                 return
             }
-            if m.id == 48 {
+            if m.id == 49 {
                 std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { offset: std.ffi.load_unchecked<godot.Vector2>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                 return
             }
-            if m.id == 49 {
+            if m.id == 50 {
                 std.ffi.store_unchecked<godot.Color>(ret, std.ffi.load_unchecked<nodes.Subject>(state).tint)
                 return
             }
-            if m.id == 50 {
+            if m.id == 51 {
                 std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { tint: std.ffi.load_unchecked<godot.Color>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                 return
             }
-            if m.id == 51 {
+            if m.id == 52 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Plain>(state).size)
                 return
             }
-            if m.id == 52 {
+            if m.id == 53 {
                 std.ffi.store_unchecked<nodes.Plain>(state, nodes.Plain { size: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Plain>(state) })
                 return
             }
-            if m.id == 53 {
+            if m.id == 54 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Board>(state).drawn)
                 return
             }
-            if m.id == 54 {
+            if m.id == 55 {
                 std.ffi.store_unchecked<nodes.Board>(state, nodes.Board { drawn: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Board>(state) })
                 return
             }
-            if m.id == 62 {
+            if m.id == 63 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Level>(state).par)
                 return
             }
-            if m.id == 63 {
+            if m.id == 64 {
                 std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { par: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Level>(state) })
                 return
             }
-            if m.id == 64 {
+            if m.id == 65 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Level>(state).difficulty)
                 return
             }
-            if m.id == 65 {
+            if m.id == 66 {
                 std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { difficulty: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Level>(state) })
                 return
             }
-            if m.id == 66 {
+            if m.id == 67 {
                 std.ffi.store_unchecked<godot.Color>(ret, std.ffi.load_unchecked<nodes.Level>(state).sky)
                 return
             }
-            if m.id == 67 {
+            if m.id == 68 {
                 std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { sky: std.ffi.load_unchecked<godot.Color>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Level>(state) })
                 return
             }
-            if m.id == 68 {
+            if m.id == 69 {
                 std.ffi.store_unchecked<godot.Vector3>(ret, std.ffi.load_unchecked<nodes.Level>(state).spawn)
                 return
             }
-            if m.id == 69 {
+            if m.id == 70 {
                 std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { spawn: std.ffi.load_unchecked<godot.Vector3>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Level>(state) })
                 return
             }
@@ -1383,67 +1400,67 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
         if node != 0 && convert != 0 {
             let state = node.wrapping_add(std.mem.size_of<godot_runtime.Header>())
             if count == 0 {
-                if m.id == 41 {
+                if m.id == 42 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Subject>(state).health)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 43 {
+                if m.id == 44 {
                     std.ffi.store_unchecked<f64>(m.cell, std.ffi.load_unchecked<nodes.Subject>(state).speed)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 45 {
+                if m.id == 46 {
                     std.ffi.store_unchecked<bool>(m.cell, std.ffi.load_unchecked<nodes.Subject>(state).active)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 47 {
+                if m.id == 48 {
                     std.ffi.store_unchecked<godot.Vector2>(m.cell, std.ffi.load_unchecked<nodes.Subject>(state).offset)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 49 {
+                if m.id == 50 {
                     std.ffi.store_unchecked<godot.Color>(m.cell, std.ffi.load_unchecked<nodes.Subject>(state).tint)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 51 {
+                if m.id == 52 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Plain>(state).size)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 53 {
+                if m.id == 54 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Board>(state).drawn)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 62 {
+                if m.id == 63 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Level>(state).par)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 64 {
+                if m.id == 65 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Level>(state).difficulty)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 66 {
+                if m.id == 67 {
                     std.ffi.store_unchecked<godot.Color>(m.cell, std.ffi.load_unchecked<nodes.Level>(state).sky)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 68 {
+                if m.id == 69 {
                     std.ffi.store_unchecked<godot.Vector3>(m.cell, std.ffi.load_unchecked<nodes.Level>(state).spawn)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -1454,67 +1471,67 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
             if count == 1 && kind_of != 0 {
                 let given = std.ffi.load_unchecked<u64>(args)
                 let kind = Guarded.kind_of(kind_of, given)
-                if m.id == 42 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 43 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { health: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 44 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
+                if m.id == 45 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { speed: std.ffi.load_unchecked<f64>(m.cell), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 46 && kind == godot.raw.VARIANT_TYPE_BOOL && convert != 0 {
+                if m.id == 47 && kind == godot.raw.VARIANT_TYPE_BOOL && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { active: std.ffi.load_unchecked<u8>(m.cell) != 0, ..std.ffi.load_unchecked<nodes.Subject>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 48 && kind == godot.raw.VARIANT_TYPE_VECTOR2 && convert != 0 {
+                if m.id == 49 && kind == godot.raw.VARIANT_TYPE_VECTOR2 && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { offset: std.ffi.load_unchecked<godot.Vector2>(m.cell), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 50 && kind == godot.raw.VARIANT_TYPE_COLOR && convert != 0 {
+                if m.id == 51 && kind == godot.raw.VARIANT_TYPE_COLOR && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Subject>(state, nodes.Subject { tint: std.ffi.load_unchecked<godot.Color>(m.cell), ..std.ffi.load_unchecked<nodes.Subject>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 52 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 53 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Plain>(state, nodes.Plain { size: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Plain>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 54 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 55 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Board>(state, nodes.Board { drawn: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Board>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 63 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 64 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { par: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Level>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 65 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 66 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { difficulty: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Level>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 67 && kind == godot.raw.VARIANT_TYPE_COLOR && convert != 0 {
+                if m.id == 68 && kind == godot.raw.VARIANT_TYPE_COLOR && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { sky: std.ffi.load_unchecked<godot.Color>(m.cell), ..std.ffi.load_unchecked<nodes.Level>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 69 && kind == godot.raw.VARIANT_TYPE_VECTOR3 && convert != 0 {
+                if m.id == 70 && kind == godot.raw.VARIANT_TYPE_VECTOR3 && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Level>(state, nodes.Level { spawn: std.ffi.load_unchecked<godot.Vector3>(m.cell), ..std.ffi.load_unchecked<nodes.Level>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })

@@ -23,7 +23,13 @@ pub struct Context {
     free_string_name: u64
     free_node_path: u64
     free_callable: u64
+    /// The node whose callback is running and its id, so that calls on it need no lookup. 0 for none.
+    own_id: u64
+    own_object: u64
 }
+
+/// Where `Context.own_id` is, in words.
+const OWN_AT: u64 = 12
 
 /// A value whose type is only known at run time.
 pub enum Variant {
@@ -217,6 +223,7 @@ pub fn Context.start(base: u64, table: raw.Table, binds: u64, stack: u64, bytes:
         free_string_name: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_STRING_NAME),
         free_node_path: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_NODE_PATH),
         free_callable: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_CALLABLE),
+        own_id: 0, own_object: 0,
     })
 }
 
@@ -230,6 +237,13 @@ pub fn Context.enter(base: u64, stack: u64) needs { std.Unsafe } {
 pub fn Context.leave(base: u64) needs { std.Unsafe, raw.Calls } {
     if context(base).calls == 0 && context(base).held_count != 0 { Context.drain(base) }
 }
+
+/// Says which node is running. Its object must be forgotten with `disown` before it is gone.
+pub fn Context.own(base: u64, id: u64, object: u64) needs { std.Unsafe } {
+    word(base).write_at(OWN_AT, id)
+    word(base).write_at(OWN_AT + 1, object)
+}
+pub fn Context.disown(base: u64, id: u64) needs { std.Unsafe } { if context(base).own_id == id { Context.own(base, 0, 0) } }
 
 @inline(never)
 priv fn Context.drain(base: u64) needs { std.Unsafe, raw.Calls } {
@@ -280,7 +294,9 @@ priv fn bind(base: u64, method: u64, class: std.ffi.CStr, name: std.ffi.CStr, ha
 }
 
 priv fn live(base: u64, id: u64, name: std.ffi.CStr) -> u64 needs { std.Unsafe, raw.Calls } {
-    let t = context(base).table
+    let c = context(base)
+    if id == c.own_id && c.own_object != 0 { return c.own_object }
+    let t = c.table
     let object = t.object_get_instance_from_id(id)
     if object == 0 { refuse(t, c"Method called on a freed object", name) }
     object
