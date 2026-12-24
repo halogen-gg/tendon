@@ -655,8 +655,8 @@ class Gate:
         return "both systems"
 
     def steps(self, phase):
-        """The first group runs alone, in order. The others don't depend on each other, so they run at
-        the same time, and each works in its own copy of the sources."""
+        """The first group runs alone, in order. The others don't depend on each other, so as many as the
+        machine can take run at the same time, and each works in its own copy of the sources."""
         first = [("toolchain", "toolchain"), ("inventory", "inventory")]
         groups = [
             [("check", "check"), ("test", "test"), ("lint", "lint")],
@@ -683,7 +683,8 @@ class Gate:
             copy_sources(twin.work)
             return all([twin.step(name, getattr(twin, body)) for name, body in groups[number]])
 
-        with concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
+        # Everything at once on a small machine makes single steps so slow that they run into their timeout.
+        with concurrent.futures.ThreadPoolExecutor(max(3, (os.cpu_count() or 1) // 2)) as pool:
             return all(list(pool.map(run_group, range(len(groups)))))
 
     def record(self, phase):
