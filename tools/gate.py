@@ -146,8 +146,7 @@ class Gate:
         self.facts["blood"] = out.strip()
         require(re.match(rf"blood {re.escape(LOCK['blood']['version'])}\s", out), f"wrong compiler: {out.strip()}")
         self.facts["blood_sha256"] = sha256(self.blood)
-        want = LOCK["blood"][SYSTEM]["binary_sha256"]
-        require(self.facts["blood_sha256"] == want, f"compiler hash {self.facts['blood_sha256']} is not the pinned {want}")
+        require(tendon.compiler() == "pinned version", f"compiler {self.facts['blood_sha256']} is not the pinned one")
         store = self.blood.parent / "std-store" / "sysroot.k2"
         require(store.is_file(), f"missing standard library store: {store}")
         out, _ = self.ok("toolchain", self.clang, "--version")

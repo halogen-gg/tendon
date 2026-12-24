@@ -78,6 +78,22 @@ def run(*cmd, cwd=None):
     return text
 
 
+def compiler():
+    """Whether the installed Blood is the pinned one: `pinned version`, `missing` or `another version`.
+
+    On Windows the file itself is pinned. On Linux its LLVM IR is, and setup-linux.sh notes which IR
+    the installed file was linked from."""
+    if not BLOOD.is_file():
+        return "missing"
+    want, found = LOCK["blood"][SYSTEM], sha256(BLOOD)
+    if WINDOWS:
+        ok = found == want["binary_sha256"]
+    else:
+        note = BLOOD.with_name("BUILT")
+        ok = note.is_file() and note.read_text().split() == ["ir", want["ir_sha256"], "binary", found]
+    return "pinned version" if ok else "another version"
+
+
 # Doctor
 
 def doctor():
@@ -98,7 +114,7 @@ def doctor():
            "Tendon supports x86-64 Windows 11 and Ubuntu 24.04")
     report("Python", sys.version_info >= (3, 12), platform.python_version(), "install Python 3.12 or newer")
     setup = "pwsh tools/setup-windows.ps1" if WINDOWS else "tools/setup-linux.sh"
-    pinned("Blood", BLOOD, LOCK["blood"][SYSTEM]["binary_sha256"], f"run {setup}, see docs/toolchain.md")
+    report("Blood", compiler() == "pinned version", compiler(), f"run {setup}, see docs/toolchain.md")
     pinned("Blood's library", BLOOD.parent / "std-store" / "sysroot.k2", None, f"run {setup}")
     try:
         version = re.search(r"version (\d+)[\d.]*", run(CLANG, "--version"))

@@ -22,7 +22,7 @@ version=$(lock blood.version)
 commit=$(lock blood.commit)
 archive=$(lock blood.linux.archive)
 want=$(lock blood.linux.sha256)
-binary=$(lock blood.linux.binary_sha256)
+ir_want=$(lock blood.linux.ir_sha256)
 url=$(lock blood.url)
 src=$root/blood-src
 seed=$root/linux/seed
@@ -60,7 +60,10 @@ emit() {
     grep -qx "target: $1" "$2/MANIFEST.txt"
 }
 
-if [ ! -x "$out/blood" ] || [ "$(sha256sum < "$out/blood")" != "$binary  -" ]; then
+# What was installed: the IR it came from and the linked file. The gate checks both.
+built="ir $ir_want
+binary $(sha256sum "$out/blood" 2>/dev/null | cut -d' ' -f1)"
+if [ ! -x "$out/blood" ] || [ "$(cat "$out/BUILT" 2>/dev/null)" != "$built" ]; then
     get_source
     if [ -n "$ir" ]; then
         cp -r "$ir" "$stage/ir"
@@ -69,11 +72,16 @@ if [ ! -x "$out/blood" ] || [ "$(sha256sum < "$out/blood")" != "$binary  -" ]; t
         get_seed
         emit x86_64-unknown-linux-gnu "$stage/ir"
     fi
+    # The list of files stays behind, to see which ones differ if this fails.
+    mkdir -p "$repo/build/gate/linux"
+    list=$repo/build/gate/linux/compiler-ir.txt
+    (cd "$stage/ir" && LC_ALL=C sha256sum -- *.ll) > "$list"
+    got=$(sha256sum < "$list" | cut -d' ' -f1)
+    [ "$got" = "$ir_want" ] || { echo "the compiler's IR is $got, but toolchains.lock pins $ir_want" >&2; exit 1; }
     sh "$stage/ir/bootstrap.sh"
-    got=$(sha256sum < "$stage/ir/blood0")
-    [ "$got" = "$binary  -" ] || { echo "built $got, but toolchains.lock pins $binary" >&2; exit 1; }
     mkdir "$stage/blood"
     mv "$stage/ir/blood0" "$stage/blood/blood"
+    printf 'ir %s\nbinary %s\n' "$got" "$(sha256sum < "$stage/blood/blood" | cut -d' ' -f1)" > "$stage/blood/BUILT"
     (cd "$stage/ws" && "$stage/blood/blood" build --std-store "$stage/blood/std-store")
     rm -rf "$out"
     mv "$stage/blood" "$out"

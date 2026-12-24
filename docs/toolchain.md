@@ -20,7 +20,9 @@ pwsh tools/setup-windows.ps1 -EmitLinuxIr                    # on Windows
 tools/setup-linux.sh --ir .toolchain/linux-ir/blood          # on Linux
 ```
 
-The compiler has to come out with the hash in `toolchains.lock`, so it must be built with Clang 18.1.3.
+The LLVM IR of the compiler has to have the hash in `toolchains.lock`, whichever way you get it. The
+linked file differs between machines, because it contains startup files from the local GCC. Setup
+writes both hashes to `BUILT` next to the compiler, and the gate compares them.
 
 In WSL, keep the toolchain on the Linux disk, because `/mnt/c` is slow:
 
@@ -58,7 +60,7 @@ can't slip through unnoticed.
 ## Patches
 
 `patches/blood` holds our changes to Blood. The setup scripts check them against `toolchains.lock` and
-apply them to a copy of the source. After changing one, update its hash and both compiler hashes, and
+apply them to a copy of the source. After changing one, update its hash, the Windows compiler hash and the Linux IR hash, and
 run Blood's tests for that area as well as the gate. [Decision 3](decisions/0003-performance.md) has the
 rules.
 
