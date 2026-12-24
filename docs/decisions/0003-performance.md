@@ -48,6 +48,30 @@ would write a game that way.
 On Windows we also turned on `--lto thin`, which Blood already uses by default on Linux. It saves about
 3 ns per call.
 
+## Properties without a guard
+
+Date: 2026-12-23
+
+The generator now writes the pattern from `ptrcall_simple` for every property that lives in a node's struct.
+Setting one went from 3.2 times the cost of C to 1.2 times, and reading one from 2.2 to 1.05 times.
+GDScript reaches properties through the untyped entry point even on a typed variable, so both entry
+points needed it.
+
+Blood follows a null check only while each step has one way in. An `if` expression in the getter of a `bool`
+was enough to bring the guard back, without any error. The gate now checks for that in a project with every
+kind of property. Blood also gives up after 64 functions, so a very large project may get the guard back.
+Its properties then still work, only slower.
+
+Methods keep the guard, because game code can fail. We tried two more things on Windows and dropped both:
+
+| Idea | A typed call before | After |
+|---|---|---|
+| Inline the checks into the guarded function | 30.2 ns | 32.6 ns |
+| Leave only one call inside the guard | 29.0 ns | 29.8 ns |
+
+An almost empty method therefore costs about 2.4 times as much as in C, above the target of 2. In P1.09 the
+guard alone brought a method written by hand to 24.9 ns, twice C, so getting below 2 needs a cheaper guard.
+
 ## No bulk calls
 
 Date: 2026-12-23

@@ -3,6 +3,59 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## P2.06: single calls through the SDK
+
+`P2.06` repeats both suites and adds the typed SDK to the one with single calls. The target for a single
+call is at most twice the time of the same extension in C. Median (95th percentile):
+
+| | System | Blood SDK | C by hand | SDK / C |
+|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 298 (312) ns | 281 (427) ns | 1.06× |
+|  | Linux | 190 (203) ns | 170 (188) ns | 1.12× |
+| Read a property | Windows | 22.6 (23.2) ns | 21.6 (22.7) ns | 1.05× |
+|  | Linux | 23.6 (25.4) ns | 22.3 (23.8) ns | 1.06× |
+| Set a property | Windows | 17.7 (18.3) ns | 14.5 (25.0) ns | 1.22× |
+|  | Linux | 16.9 (18.0) ns | 14.2 (15.4) ns | 1.19× |
+| Make and free a node | Windows | 294 (309) ns | 211 (231) ns | 1.39× |
+|  | Linux | 177 (213) ns | 125 (156) ns | 1.41× |
+| Script calls a method | Windows | 29.1 (33.0) ns | 12.5 (13.0) ns | **2.33×** |
+|  | Linux | 29.9 (31.7) ns | 12.7 (13.8) ns | **2.35×** |
+| The same, with an argument | Windows | 28.7 (29.8) ns | 11.5 (11.9) ns | **2.50×** |
+|  | Linux | 28.7 (30.3) ns | 11.9 (12.9) ns | **2.41×** |
+| The same, on an untyped variable | Windows | 50.5 (52.4) ns | 23.1 (24.1) ns | **2.19×** |
+|  | Linux | 52.8 (55.3) ns | 24.0 (25.7) ns | **2.20×** |
+
+These include the GDScript loop around each call, about 5 ns. Without it the ratios are higher; the files
+have both.
+
+**Calling a method misses the target.** The method here does almost nothing, so this is the cost of getting in
+and out: about 17 ns more than C. Roughly half of that is the guard that turns a bug into an error
+message. C has no such guard. A method that does real work hides the difference, a script that calls a tiny
+one thousands of times per frame doesn't.
+
+**Properties used to miss it too.** On Windows, reading took 47 ns and setting 47 ns before this round. They
+run no game code, so the generator now writes them as one function that Blood can prove safe without a guard.
+Methods went from 35 to 29 ns by checking the node before the guard and once less after it.
+
+**Memory.** 2,000 calls ask Godot's allocator for nothing, and 10,000 nodes made and freed take one block
+each and give it back; the `shutdown` step of the gate checks both. Memory that Blood manages itself, for text
+and lists, isn't counted. At its peak the whole game uses 83 MiB on Windows and 92 MiB on Linux, within 1 MiB
+of the C version.
+
+Moving 10,000 nodes, one call each or one call for all, compared with P2.04:
+
+| | System | Blood SDK | C by hand | GDScript | SDK / C |
+|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 138 ns | 98 ns | 289 ns | 1.41× |
+|  | Linux | 54 ns | 27 ns | 149 ns | 2.03× |
+| One call per frame moves every node | Windows | 142 ns | 86 ns | 193 ns | 1.65× |
+|  | Linux | 48 ns | 22 ns | 116 ns | 2.19× |
+| Only the arithmetic, one call per frame | Windows | 8.5 ns | 2.9 ns | 70 ns | 2.99× |
+|  | Linux | 5.3 ns | 3.0 ns | 74 ns | 1.78× |
+
+**The goal of beating C is not met.** One call for all nodes is no faster than one call each on Windows and 11%
+faster on Linux. The time goes into Godot's own functions, which either way are called for every node.
+
 ## P2.04: the typed SDK
 
 Until now the Blood in these tables was written by hand against Godot's raw interface. A game uses the typed
