@@ -1,18 +1,18 @@
 {
   "phase": "P3",
   "system": "windows",
-  "date": "2026-12-24T17:23:50+00:00",
+  "date": "2026-12-24T17:57:56+00:00",
   "os": "Windows-11-10.0.26300-SP0",
   "python": "3.13.17",
-  "source_sha256": "30b29a7d87a23bd8130094695e8a58bef8ef81ca286d53fbb67a73f105d893f5",
+  "source_sha256": "2e619521fac7a1388a3461c94886f686ee56e3b9db8b4712d6550dd916e45d67",
   "blood": "blood 0.0.21 (#94c62aa8, store vintage #84dcf744)",
   "blood_sha256": "79fa66f329efce96d55e450b08d45f8830b51f4a751bcf0f157f9869d8c651c7",
   "clang": "clang version 21.1.8",
   "source_lines": {
-    "Blood": 159756,
+    "Blood": 160728,
     "C": 1076,
-    "GDScript": 1854,
-    "Python": 2162,
+    "GDScript": 1992,
+    "Python": 2175,
     "Shell": 95,
     "PowerShell": 128
   },
@@ -20,30 +20,30 @@
   "godot": "4.8.stable.official.6b1d9928d",
   "godot_sha256_4.7": "ab1824f85bfd8e0e4128182c000c4003a3e042245b2967848d089b2a04b22424",
   "godot_4.7": "4.7.2.stable.official.ed1daf0bf",
-  "hello_library_sha256": "867ac84924524b06665fbc3746257e9ef8f9ebee6f5190bd92724df26a7b92b5",
+  "hello_library_sha256": "bfc83a44326650dbe41a2fd8526ed58e442244dbce4158f71303e172688aaf11",
   "results": [
     {
       "step": "toolchain",
       "ok": true,
-      "seconds": 0.08,
+      "seconds": 0.15,
       "detail": "blood 0.0.21 (#94c62aa8, store vintage #84dcf744)"
     },
     {
       "step": "inventory",
       "ok": true,
-      "seconds": 0.05,
-      "detail": "Blood 159756, C 1076, GDScript 1854, PowerShell 128, Python 2162, Shell 95"
+      "seconds": 0.1,
+      "detail": "Blood 160728, C 1076, GDScript 1992, PowerShell 128, Python 2175, Shell 95"
     },
     {
       "step": "Godot",
       "ok": true,
-      "seconds": 0.16,
+      "seconds": 0.22,
       "detail": "4.8.stable.official.6b1d9928d"
     },
     {
       "step": "API dumps",
       "ok": true,
-      "seconds": 0.56,
+      "seconds": 0.95,
       "detail": "3 files match"
     },
     {
@@ -55,235 +55,235 @@
     {
       "step": "4.7: Godot",
       "ok": true,
-      "seconds": 0.18,
+      "seconds": 0.23,
       "detail": "4.7.2.stable.official.ed1daf0bf"
     },
     {
       "step": "4.7: API dumps",
       "ok": true,
-      "seconds": 0.59,
+      "seconds": 0.96,
       "detail": "3 files match"
     },
     {
       "step": "4.7: bindings",
       "ok": true,
-      "seconds": 0.73,
+      "seconds": 0.82,
       "detail": "15369 methods bound, 64 overridable, 1389 listed as unsupported"
     },
     {
       "step": "docs",
       "ok": true,
-      "seconds": 0.06,
-      "detail": "5 snippets are tested code, 47 links lead somewhere"
+      "seconds": 0.07,
+      "detail": "6 snippets are tested code, 50 links lead somewhere"
     },
     {
       "step": "failing test",
       "ok": true,
-      "seconds": 0.81,
+      "seconds": 3.08,
       "detail": "noticed, exit 1"
-    },
-    {
-      "step": "4.7: struct layout",
-      "ok": true,
-      "seconds": 7.56,
-      "detail": "12 structs match Godot's header"
     },
     {
       "step": "executable",
       "ok": true,
-      "seconds": 8.1,
+      "seconds": 16.2,
       "detail": "output matches"
     },
     {
       "step": "C harness",
       "ok": true,
-      "seconds": 9.59,
+      "seconds": 20.99,
       "detail": "37 checks without Godot"
+    },
+    {
+      "step": "4.7: struct layout",
+      "ok": true,
+      "seconds": 22.15,
+      "detail": "12 structs match Godot's header"
     },
     {
       "step": "check",
       "ok": true,
-      "seconds": 11.92,
+      "seconds": 22.65,
       "detail": ""
     },
     {
       "step": "test",
       "ok": true,
-      "seconds": 3.59,
-      "detail": "25 passed"
-    },
-    {
-      "step": "4.7: C harness",
-      "ok": true,
-      "seconds": 9.27,
-      "detail": "37 checks without Godot"
+      "seconds": 9.34,
+      "detail": "27 passed"
     },
     {
       "step": "C ABI",
       "ok": true,
-      "seconds": 8.02,
+      "seconds": 15.51,
       "detail": "7 checks from C"
+    },
+    {
+      "step": "4.7: C harness",
+      "ok": true,
+      "seconds": 15.32,
+      "detail": "37 checks without Godot"
     },
     {
       "step": "generator",
       "ok": true,
-      "seconds": 3.13,
+      "seconds": 5.62,
       "detail": "7 files, same as committed; 15740 methods bound, 64 overridable, 1401 listed as unsupported"
     },
     {
       "step": "lint",
       "ok": true,
-      "seconds": 5.69,
+      "seconds": 13.18,
       "detail": ""
     },
     {
       "step": "editor",
       "ok": true,
-      "seconds": 15.0,
+      "seconds": 25.56,
       "detail": "found, then loads and unloads twice"
     },
     {
       "step": "scene",
       "ok": true,
-      "seconds": 0.18,
+      "seconds": 0.26,
       "detail": "9 checks from GDScript"
     },
     {
       "step": "changed API",
       "ok": true,
-      "seconds": 25.22,
+      "seconds": 47.1,
       "detail": "a newer API is followed, 7 broken ones refused, 4.8 refuses an extension for 4.9"
     },
     {
       "step": "struct layout",
       "ok": true,
-      "seconds": 5.92,
+      "seconds": 12.1,
       "detail": "12 structs match Godot's header"
-    },
-    {
-      "step": "swarm",
-      "ok": true,
-      "seconds": 26.64,
-      "detail": "5 versions agree to the last bit"
-    },
-    {
-      "step": "4.7: editor",
-      "ok": true,
-      "seconds": 14.2,
-      "detail": "found, then loads and unloads twice"
-    },
-    {
-      "step": "4.7: scene",
-      "ok": true,
-      "seconds": 0.19,
-      "detail": "9 checks from GDScript"
     },
     {
       "step": "package",
       "ok": true,
-      "seconds": 31.93,
+      "seconds": 55.38,
       "detail": "doctor, two identical builds, hello runs and can be removed, other tool versions refused"
+    },
+    {
+      "step": "swarm",
+      "ok": true,
+      "seconds": 55.52,
+      "detail": "5 versions agree to the last bit"
     },
     {
       "step": "misuse",
       "ok": true,
-      "seconds": 7.35,
+      "seconds": 13.29,
       "detail": "13 checks with 10000 cycles, in Godot and exported"
     },
     {
-      "step": "C comparator",
+      "step": "4.7: editor",
       "ok": true,
-      "seconds": 6.64,
-      "detail": "same 9 checks pass in C"
+      "seconds": 25.9,
+      "detail": "found, then loads and unloads twice"
     },
     {
       "step": "4.7: other Godot",
       "ok": true,
-      "seconds": 33.97,
+      "seconds": 63.45,
       "detail": "4.7 and 4.8 refuse each other's libraries, sources untouched"
+    },
+    {
+      "step": "4.7: scene",
+      "ok": true,
+      "seconds": 0.34,
+      "detail": "9 checks from GDScript"
+    },
+    {
+      "step": "C comparator",
+      "ok": true,
+      "seconds": 11.63,
+      "detail": "same 9 checks pass in C"
     },
     {
       "step": "launches",
       "ok": true,
-      "seconds": 3.79,
+      "seconds": 7.34,
       "detail": "20 clean runs"
-    },
-    {
-      "step": "nodes",
-      "ok": true,
-      "seconds": 37.4,
-      "detail": "204 checks in Godot and exported, 120000 random calls"
-    },
-    {
-      "step": "4.7: nodes",
-      "ok": true,
-      "seconds": 37.34,
-      "detail": "204 checks in Godot and exported, 120000 random calls"
     },
     {
       "step": "4.7: misuse",
       "ok": true,
-      "seconds": 6.42,
+      "seconds": 9.72,
       "detail": "13 checks with 10000 cycles, in Godot and exported"
+    },
+    {
+      "step": "4.7: shutdown",
+      "ok": true,
+      "seconds": 77.29,
+      "detail": "13 checks, 20 clean runs, changed method refused"
     },
     {
       "step": "3D game",
       "ok": true,
-      "seconds": 42.18,
+      "seconds": 77.71,
       "detail": "19 checks, in Godot and exported"
+    },
+    {
+      "step": "nodes",
+      "ok": true,
+      "seconds": 79.16,
+      "detail": "226 checks in Godot and exported, 126000 random calls"
+    },
+    {
+      "step": "4.7: 3D game",
+      "ok": true,
+      "seconds": 81.18,
+      "detail": "19 checks, in Godot and exported"
+    },
+    {
+      "step": "4.7: nodes",
+      "ok": true,
+      "seconds": 81.19,
+      "detail": "226 checks in Godot and exported, 126000 random calls"
     },
     {
       "step": "fuzz",
       "ok": true,
-      "seconds": 18.9,
+      "seconds": 35.17,
       "detail": "seeds 0 to 999: 111 accepted and valid, 889 refused with a reason"
     },
     {
       "step": "4.7: game",
       "ok": true,
-      "seconds": 44.98,
+      "seconds": 82.92,
       "detail": "15 checks, in Godot and exported"
-    },
-    {
-      "step": "4.7: 3D game",
-      "ok": true,
-      "seconds": 45.4,
-      "detail": "19 checks, in Godot and exported"
     },
     {
       "step": "4.7: puzzle game",
       "ok": true,
-      "seconds": 45.44,
-      "detail": "20 checks, in Godot and exported"
-    },
-    {
-      "step": "4.7: shutdown",
-      "ok": true,
-      "seconds": 49.09,
-      "detail": "13 checks, 20 clean runs, changed method refused"
-    },
-    {
-      "step": "puzzle game",
-      "ok": true,
-      "seconds": 33.7,
+      "seconds": 83.12,
       "detail": "20 checks, in Godot and exported"
     },
     {
       "step": "game",
       "ok": true,
-      "seconds": 29.93,
+      "seconds": 50.49,
       "detail": "15 checks, in Godot and exported"
+    },
+    {
+      "step": "puzzle game",
+      "ok": true,
+      "seconds": 52.56,
+      "detail": "20 checks, in Godot and exported"
     },
     {
       "step": "shutdown",
       "ok": true,
-      "seconds": 36.1,
+      "seconds": 44.35,
       "detail": "13 checks, 20 clean runs, changed method refused"
     },
     {
       "step": "release",
       "ok": true,
-      "seconds": 84.8,
+      "seconds": 142.28,
       "detail": "4 games, packed twice with the same result, unpacked and started"
     }
   ]
