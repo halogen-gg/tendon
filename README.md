@@ -121,7 +121,8 @@ python tools/gate.py --quick
 ```
 
 `gate.py` checks, tests, lints and builds everything. It regenerates the bindings, loads the example
-node into Godot, and misuses it on purpose. It also runs a test that is meant to fail, to make sure
+node into Godot, and misuses it on purpose, in the editor's Godot and as an exported game. Random input goes to
+the generator and to the example classes, from fixed seeds. It also runs a test that is meant to fail, to make sure
 failures get noticed.
 
 ## Platforms

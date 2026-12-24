@@ -105,6 +105,16 @@ def compiler():
     return "pinned version" if ok else "another version"
 
 
+def need(what, found, fix):
+    """Another version could build something that breaks only in the game, so there is no way around this."""
+    if found != "pinned version":
+        raise Failed(f"{what}: {found}; run: {fix}")
+
+
+def pinned(path, want):
+    return "missing" if not path.is_file() else "pinned version" if sha256(path) == want else "another version"
+
+
 # Doctor
 
 def doctor():
@@ -186,8 +196,7 @@ def write_if_changed(path, text):
 def build(folder):
     folder = folder.resolve()
     name, root, project = package_name(folder), workspace_of(folder), folder / "project"
-    if not BLOOD.is_file():
-        raise Failed(f"no compiler at {BLOOD}; run: python tools/tendon.py doctor")
+    need(f"the compiler at {BLOOD}", compiler(), "python tools/tendon.py doctor")
     if not (project / "project.godot").is_file():
         raise Failed(f"no Godot project at {project}")
     with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
@@ -250,9 +259,8 @@ def export(folder, to):
     folder, to = folder.resolve(), to.resolve()
     if to.exists() and any(to.iterdir()):
         raise Failed(f"{to} is not empty")
-    for path, fix in ((GODOT, ""), (TEMPLATE, " --templates")):
-        if not path.is_file():
-            raise Failed(f"{path} is missing; run: python tools/setup_godot.py{fix}")
+    for path, file, fix in ((GODOT, "binary", ""), (TEMPLATE, "template", " --templates")):
+        need(path, pinned(path, LOCK["godot"][SYSTEM][f"{file}_sha256"]), f"python tools/setup_godot.py{fix}")
     library = build(folder)
     app = to / f"{package_name(folder)}{EXE}"
     # From a copy, because the presets hold paths of this machine.

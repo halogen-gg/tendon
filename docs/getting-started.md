@@ -156,7 +156,8 @@ calling Godot less: arithmetic alone takes 5 to 8 ns per node, and a node that m
   only leaves the tree, for example to move elsewhere.
 - An object argument is an `Option`: a script can pass `null`, or an object that is already freed.
 - If a callback fails, for example by reading past the end of a list, it stops, Godot logs why, and the
-  node is as it was before the callback.
+  node is as it was before the callback. In the editor, the script function that made the call stops too. In
+  an exported game it goes on, and the call gives `null` or an empty value.
 - While a node is running, nobody can call it, itself included. Use `call_deferred` for that.
 - Arrays and dictionaries are copies. Change one, then set it back, as with
   `let p = line.get_points()` and `line.set_points(p)`.

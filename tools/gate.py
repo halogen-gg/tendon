@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fuzz
 import inventory
 import lock
 import tendon
@@ -42,12 +43,15 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 113
+NODE_CHECKS = 115
+# What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
+FUZZ_SEEDS = (1, 2, 3)
+GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 26
 RESOURCE_CHECKS = 36
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
-LAUNCHES = 10
+LAUNCHES = 20
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
 # A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
@@ -244,9 +248,9 @@ class Gate:
         require("dynamic library not found" not in text and "Error loading extension" not in text, "extension not loaded")
         return text
 
-    def lifecycle(self, text):
+    def lifecycle(self, text, levels=LEVELS):
         found = re.findall(r"tendon: (initialize|deinitialize) (\w+)", text)
-        want = [("initialize", n) for n in LEVELS] + [("deinitialize", n) for n in reversed(LEVELS)]
+        want = [("initialize", n) for n in levels] + [("deinitialize", n) for n in reversed(levels)]
         require(found == want, f"unexpected start and stop order: {found}")
 
     def checks(self, text, count):
@@ -301,7 +305,7 @@ class Gate:
         dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
         manifest = json.loads(made["first"]["sdk/generated/manifest.json"])
         wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
-        calls = re.findall(rb'Godot\.call(?:_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
+        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
@@ -371,11 +375,13 @@ class Gate:
         return "9 checks from GDScript"
 
     def misuse(self):
-        text = self.play("misuse", "--script", "stress.gd")
-        self.lifecycle(text)
-        self.checks(text, 13)
-        require("called off the main thread" in text, "the call from another thread was not reported")
-        return "13 checks, 1000 cycles"
+        app = self.exported("misuse", self.project)
+        # An exported game has no editor level.
+        for text, levels in ((self.play("misuse", "res://stress.tscn"), LEVELS), (self.scene_of("misuse", app, "stress"), LEVELS[:-1])):
+            self.lifecycle(text, levels)
+            self.checks(text, 13)
+            require("called off the main thread" in text, "the call from another thread was not reported")
+        return "13 checks with 10000 cycles, in Godot and exported"
 
     def launches(self):
         for _ in range(LAUNCHES):
@@ -419,6 +425,16 @@ class Gate:
         text = re.sub(r"While attempting to print an error, another error was printed:\s+ERROR: Condition \"p_image.is_null\(\)\" is true.", "", text)
         errors = [line for line in text.splitlines() if "ERROR" in line]
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
+        app = self.exported("nodes", project)
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS)):
+            text = self.scene_of("nodes", app, scene)
+            self.checks(text, count)
+            require("leaked" not in text and "never freed" not in text, "the exported game left something behind")
+        for seed in FUZZ_SEEDS:
+            play = self.play("nodes", "res://fuzz.tscn", "--", f"--seed={seed}", project=project)
+            for text in (play, self.scene_of("nodes", app, "fuzz", "--", f"--seed={seed}")):
+                require(re.search(rf"FUZZ seed {seed}: 20000 calls to \d+ classes, 0 objects left, works", text), f"random calls with seed {seed} broke something")
+                require("leaked" not in text and "never freed" not in text, f"random calls with seed {seed} left something behind")
         text = self.play("nodes", "--quit-after", "2000", project=project)
         self.checks(text, NODE_CHECKS)
         require("leaked" not in text, "objects were leaked")
@@ -436,7 +452,7 @@ class Gate:
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS} checks from GDScript and Blood"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 20000} random calls"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
@@ -573,8 +589,22 @@ class Gate:
         require(code == 0, f"doctor found problems: {[l for l in out.splitlines() if l.startswith('BAD')]}")
         code, out, _ = self.tendon("package", "doctor", env={"TENDON_TOOLCHAIN": str(self.work / "nothing")})
         require(code == 1 and re.search(r"BAD   Blood .*missing\s+.*setup-", out), "doctor didn't notice a missing compiler")
-
+        # Another compiler or Godot is refused before anything is built.
+        other = self.work / "other"
         hello = self.work / "examples" / "hello"
+        def refuses(command, *args, why):
+            code, _, err = self.tendon("package", command, hello, *args, env={"TENDON_TOOLCHAIN": str(other)})
+            require(code == 1 and re.search(why, err), f"{command} with other tools: exit {code}, {err.strip()[-200:]}")
+            require(not (hello / "project" / "bin").exists(), f"{command} went ahead with other tools")
+        refuses("build", why="compiler at .*: missing; run")
+        refuses("export", "--to", self.work / "no-app", why="(?i)godot.*: missing; run")
+        for path in (tendon.BLOOD, tendon.GODOT):
+            fake = other / path.relative_to(tendon.TOOLCHAIN)
+            fake.parent.mkdir(parents=True, exist_ok=True)
+            fake.write_bytes(b"another one")
+        refuses("build", why="compiler at .*: another version; run")
+        refuses("export", "--to", self.work / "no-app", why="(?i)godot.*: another version; run")
+
         code, _, err = self.tendon("package", "build", hello)
         require(code == 0, f"could not build examples/hello: {err.strip().splitlines()[-1:]}")
         for name in ("src/entry.blood", "project/tendon.gdextension"):
@@ -587,7 +617,38 @@ class Gate:
         self.play("package", *tendon.FIRST_SCAN, project=hello / "project")
         text = self.play("package", "--quit-after", "30", project=hello / "project")
         require("ERROR" not in text, "examples/hello reported an error")
-        return "doctor, two identical builds, hello runs"
+
+        # Taking it out of a project again, as docs/toolchain.md says. Godot misses it once.
+        (hello / "project" / "tendon.gdextension").unlink()
+        shutil.rmtree(hello / "project" / "bin")
+        self.run("package", self.godot, "--headless", "--path", hello / "project", *tendon.FIRST_SCAN)
+        text = self.play("package", *tendon.FIRST_SCAN, project=hello / "project")
+        require("GDExtension" not in text.replace("Verifying GDExtensions", ""), "Godot still looks for an extension that was removed")
+        return "doctor, two identical builds, hello runs and can be removed, other tool versions refused"
+
+    def exported(self, log, project):
+        """The project as a release build, as it is."""
+        app = self.work / f"{log}-app" / f"{log}{tendon.EXE}"
+        app.parent.mkdir()
+        (project / "export_presets.cfg").write_text(tendon.presets(tendon.TEMPLATE), encoding="utf-8")
+        self.play(log, "--export-release", "release", app, project=project)
+        require(app.is_file(), f"the export produced nothing (see {log}.log)")
+        return app
+
+    def scene_of(self, log, app, scene, *args):
+        """Runs one scene of an exported project. A release build doesn't take the scene as an argument."""
+        (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
+        code, out, err = self.run(log, app, "--headless", *args, cwd=app.parent, timeout=90)
+        require(code == 0, f"the exported {scene} exited with {code} (see {log}.log)")
+        return out + err
+
+    def fuzz(self):
+        """Broken and strange input for the generator that `changed_api` built."""
+        accepted, refused, failures = fuzz.fuzz(self.work / f"tendon{tendon.EXE}", self.api, 0, GENERATOR_SEEDS, self.logs / "fuzz")
+        (self.logs / "fuzz.log").write_text("\n".join(failures) + f"\n{accepted} accepted, {refused} refused\n", encoding="utf-8")
+        require(not failures, f"{len(failures)} failures, first {failures[:1]} (see fuzz.log)")
+        require(accepted > GENERATOR_SEEDS // 20, "nearly everything was refused, so this tests little")
+        return f"seeds 0 to {GENERATOR_SEEDS - 1}: {accepted} accepted and valid, {refused} refused with a reason"
 
     def app(self, log, path, *args):
         """Runs an exported game from its own folder, without the editor or the project."""
@@ -667,7 +728,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
         return first, groups
 
     def run_steps(self, phase):

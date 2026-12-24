@@ -95,8 +95,20 @@ release template. It takes about two minutes. Baselines are in `docs/benchmarks`
 |---|---|
 | `python tools/gate.py --quick` | Every check on this machine |
 | `python tools/gate.py --phase P1` | The same, plus passing evidence from both systems for these exact sources |
+| `python tools/fuzz.py GENERATOR --dumps DIR --first 1000 --seeds 1000` | Broken and strange input for the generator, from other seeds than the gate's 0 to 999. The same seed makes the same input |
+| `godot --headless --path probes/nodes/project res://fuzz.tscn -- --seed=4` | 20,000 random calls to the test classes. The gate uses seeds 1 to 3 |
 | `python tools/gate.py --phase P1 --record` | Also saves this machine's result in `docs/evidence/P1/` |
 
 `--phase H0` runs only the compiler checks. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
 
 Changing anything the gate builds makes the old evidence stale. Record it again on both systems.
+
+## Uninstall
+
+From a game: close Godot, then delete `tendon.gdextension` and the library in `bin/`. The first time you open
+the project again, Godot reports that the extension is missing. After that it leaves placeholders where the
+Blood nodes were, with their properties.
+
+From your computer: delete the `.toolchain/` folder, or the one `TENDON_TOOLCHAIN` names. Blood also keeps a
+cache, in `%LOCALAPPDATA%\blood` on Windows and in `~/.cache/blood` and `~/.blood` on Linux. Other Blood
+projects share it, and Blood makes it again when it needs it. Setup changes nothing else.
