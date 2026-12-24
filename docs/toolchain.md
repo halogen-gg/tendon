@@ -20,7 +20,8 @@ pwsh tools/setup-windows.ps1 -EmitLinuxIr                    # on Windows
 tools/setup-linux.sh --ir .toolchain/linux-ir/blood          # on Linux
 ```
 
-The LLVM IR of the compiler has to have the hash in `toolchains.lock`, whichever way you get it. The
+The LLVM IR of the compiler has to have the hash in `toolchains.lock`, whichever way you get it. Only
+Blood's own cache keys are left out of that, because they depend on the Clang version. The
 linked file differs between machines, because it contains startup files from the local GCC. Setup
 writes both hashes to `BUILT` next to the compiler, and the gate compares them.
 

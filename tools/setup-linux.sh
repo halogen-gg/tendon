@@ -77,7 +77,13 @@ if ! installed; then
     # The list of files stays behind, to see which ones differ if this fails.
     mkdir -p "$repo/build/gate/linux"
     list=$repo/build/gate/linux/compiler-ir.txt
-    (cd "$stage/ir" && LC_ALL=C sha256sum -- *.ll) > "$list"
+    # One file holds a constant with Blood's cache keys, which depend on the Clang version of the machine
+    # that wrote it. That constant is left out; everything else in the file counts.
+    mkdir "$stage/pin"
+    (cd "$stage/ir" && LC_ALL=C sha256sum -- *.ll) > "$stage/pin/all"
+    keys=$(cd "$stage/ir" && ls ./*-stage_ids.ll)
+    sed -E 's/^(@__b2_stage_ids_v1 = private constant \[304 x i8\] )c"[^"]*"/\1/' "$stage/ir/$keys" > "$stage/pin/keys"
+    { grep -v 'stage_ids\.ll$' "$stage/pin/all"; echo "$(sha256sum < "$stage/pin/keys" | cut -d' ' -f1)  ${keys#./} without its keys"; } > "$list"
     got=$(sha256sum < "$list" | cut -d' ' -f1)
     [ "$got" = "$ir_want" ] || { echo "the compiler's IR is $got, but toolchains.lock pins $ir_want" >&2; exit 1; }
     sh "$stage/ir/bootstrap.sh"

@@ -12,11 +12,12 @@ license = "MIT"
 
 [blood.linux]
 # The archive is upstream's own build. It only compiles the patched one.
-# ir_sha256 is for that one's LLVM IR, before Clang links it. The linked file isn't pinned, because it
+# ir_sha256 is for that one's LLVM IR, before Clang links it, without the cache keys in it, which
+# depend on the Clang version. The linked file isn't pinned, because it
 # contains startup files from the GCC of the machine it was linked on.
 archive = "blood-0.0.19-linux-x86_64.tar.gz"
 sha256 = "1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8"
-ir_sha256 = "1d6eedb4fefa2db52b478529da1184ab84fd0159338b06ba1d90111fc830efcc"
+ir_sha256 = "d2ce3c433c4605c26b40b64c1f8d938239ab6a72906c4c89b967a6981a5bb298"
 
 [blood.windows]
 # No upstream download. Built by tools/setup-windows.ps1; two self-builds gave this same file.
