@@ -1,0 +1,9 @@
+[gd_resource type="Puzzle" load_steps=2 format=3]
+
+[ext_resource type="Puzzle" path="res://puzzles/5.tres" id="1"]
+
+[resource]
+title = "Staircase"
+rows = PackedStringArray("#.##", ".#.#", "..#.", "...#")
+par = 5
+next = ExtResource("1")

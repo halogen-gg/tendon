@@ -1,0 +1,21 @@
+/// One lamp, which is a button. Its looks are style boxes set in `lamp.tscn`.
+namespace switchboard
+
+@derive(Copy)
+pub struct Lamp {
+    lit: bool = false
+    place: godot.Vector2i = godot.Vector2i { x: 0, y: 0 }
+}
+
+pub fn Lamp.new() -> Lamp { Lamp { } }
+
+/// The board decides what a press does, because the lamps next to it change too.
+pub fn Lamp.pressed(mut l: Lamp, me: godot.Button) needs { godot.Godot } {
+    let _ = me.as_object().emit_signal("switched", [godot.Variant.Vector2i { value: l.place }])
+}
+
+pub fn Lamp.turn(mut l: Lamp, me: godot.Button, on: bool) needs { godot.Godot } {
+    l.lit = on
+    let .Some(look) = (if on { Lamp.lit_look(me) } else { Lamp.dark_look(me) }) else { return }
+    for state in ["normal", "hover", "pressed", "disabled"] { me.as_control().add_theme_stylebox_override(state, look) }
+}

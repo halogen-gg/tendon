@@ -56,7 +56,8 @@ C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("blood", "c", "unchecked", "gdscript")
 # Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
 NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
-              ("lanterns", "lanterns.entry", "examples/lanterns"))
+              ("lanterns", "lanterns.entry", "examples/lanterns"),
+              ("switchboard", "switchboard.entry", "examples/switchboard"))
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -478,6 +479,9 @@ class Gate:
     def game_3d(self):
         return self.played("lanterns", "lanterns.gd", 19)
 
+    def game_ui(self):
+        return self.played("switchboard", "switchboard.gd", 20)
+
     def played(self, name, script, checks):
         """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
         folder = self.work / "examples" / name
@@ -494,8 +498,11 @@ class Gate:
 
         project = folder / "project"
         shutil.copy(self.work / "probes" / "play" / script, project / "play.gd")
-        with open(project / "project.godot", "a", encoding="utf-8", newline="\n") as f:
-            f.write('\n[autoload]\n\nPlay="*res://play.gd"\n')
+        # Another name means another user:// folder, so a test never touches a player's saved files.
+        settings = (project / "project.godot").read_text(encoding="utf-8")
+        require(settings.count('config/name="') == 1, "the project has no name")
+        settings = settings.replace('config/name="', 'config/name="Test of ')
+        (project / "project.godot").write_text(settings + '\n[autoload]\n\nPlay="*res://play.gd"\n', encoding="utf-8", newline="\n")
         self.play(name, *tendon.FIRST_SCAN, project=project)
         text = self.play(name, "--fixed-fps", "60", project=project)
         self.checks(text, checks)
@@ -537,7 +544,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")]]
         return first, groups
 
     def run_steps(self, phase):

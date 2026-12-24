@@ -1,0 +1,190 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://lamp.tscn" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="button"]
+bg_color = Color(1, 0.985, 0.95, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.72, 0.69, 0.62, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.16, 0.18, 0.25, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxFlat" id="off"]
+bg_color = Color(0.92, 0.9, 0.85, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.84, 0.815, 0.755, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxFlat" id="focus"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.13, 0.38, 0.72, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[node name="Switchboard" type="Switchboard"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+first = "res://puzzles/1.tres"
+lamp = ExtResource("1")
+
+[node name="Paper" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.949, 0.925, 0.871, 1)
+
+[node name="Side" type="VBoxContainer" parent="."]
+offset_left = 64.0
+offset_top = 72.0
+offset_right = 384.0
+offset_bottom = 468.0
+theme_override_constants/separation = 6
+
+[node name="Name" type="Label" parent="Side"]
+theme_override_colors/font_color = Color(0.42, 0.4, 0.37, 1)
+theme_override_font_sizes/font_size = 16
+text = "Switchboard"
+
+[node name="Title" type="Label" parent="Side"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_font_sizes/font_size = 38
+
+[node name="Message" type="Label" parent="Side"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 56)
+autowrap_mode = 2
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_font_sizes/font_size = 18
+
+[node name="Counts" type="GridContainer" parent="Side"]
+theme_override_constants/h_separation = 48
+columns = 3
+
+[node name="MovesName" type="Label" parent="Side/Counts"]
+theme_override_colors/font_color = Color(0.42, 0.4, 0.37, 1)
+theme_override_font_sizes/font_size = 15
+text = "Moves"
+
+[node name="ParName" type="Label" parent="Side/Counts"]
+theme_override_colors/font_color = Color(0.42, 0.4, 0.37, 1)
+theme_override_font_sizes/font_size = 15
+text = "Par"
+
+[node name="BestName" type="Label" parent="Side/Counts"]
+theme_override_colors/font_color = Color(0.42, 0.4, 0.37, 1)
+theme_override_font_sizes/font_size = 15
+text = "Best"
+
+[node name="Moves" type="Label" parent="Side/Counts"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_font_sizes/font_size = 32
+
+[node name="Par" type="Label" parent="Side/Counts"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_font_sizes/font_size = 32
+
+[node name="Best" type="Label" parent="Side/Counts"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_font_sizes/font_size = 32
+
+[node name="Space" type="Control" parent="Side"]
+size_flags_vertical = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Side"]
+theme_override_constants/separation = 14
+
+[node name="Restart" type="Button" parent="Side/Buttons"]
+unique_name_in_owner = true
+text = "Restart"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_hover_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_pressed_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_focus_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_disabled_color = Color(0.5, 0.48, 0.44, 1)
+theme_override_styles/normal = SubResource("button")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("off")
+theme_override_styles/disabled = SubResource("off")
+theme_override_styles/focus = SubResource("focus")
+
+[node name="Next" type="Button" parent="Side/Buttons"]
+unique_name_in_owner = true
+text = "Next puzzle"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_hover_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_pressed_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_focus_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.16, 0.18, 0.25, 1)
+theme_override_colors/font_disabled_color = Color(0.5, 0.48, 0.44, 1)
+theme_override_styles/normal = SubResource("button")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("off")
+theme_override_styles/disabled = SubResource("off")
+theme_override_styles/focus = SubResource("focus")
+
+[node name="Middle" type="CenterContainer" parent="."]
+offset_left = 440.0
+offset_top = 40.0
+offset_right = 900.0
+offset_bottom = 500.0
+
+[node name="Lamps" type="GridContainer" parent="Middle"]
+unique_name_in_owner = true
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14

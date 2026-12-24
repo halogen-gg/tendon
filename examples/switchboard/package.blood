@@ -1,0 +1,11 @@
+/// A lamp puzzle. Each level is a resource written in Blood, and so are the saved scores.
+Package {
+    name: "switchboard"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

@@ -66,6 +66,11 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 
 <img src="assets/lanterns.png" alt="Lanterns: a red walker on a lift between floating islands with lit lanterns" width="640">
 
+[`examples/switchboard`](examples/switchboard) is a puzzle made of buttons and labels. Its levels and saved scores are
+resources written in Blood:
+
+<img src="assets/switchboard.png" alt="Switchboard: a grid of lit and dark lamps next to the move count, par and best score" width="640">
+
 ## How it works
 
 - **Generated bindings.** Godot can dump its whole API as JSON. A generator written in Blood turns

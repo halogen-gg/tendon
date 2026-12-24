@@ -1,0 +1,41 @@
+/// What is kept in files. `properties.blood` has the functions for text, lists and objects.
+namespace switchboard
+
+/// One level. In `rows`, `#` is a lamp that is on. `next` is the level after it.
+@derive(Copy)
+pub struct Puzzle { par: i64 = 1 }
+
+pub fn Puzzle.new() -> Puzzle { Puzzle { } }
+
+/// The fewest moves so far, by the title of the puzzle.
+@derive(Copy)
+pub struct Scores { }
+
+pub fn Scores.new() -> Scores { Scores { } }
+
+/// Reads the scores, or starts new ones if there is no file or it holds something else.
+priv fn load_scores(path: str) -> Option<godot.Resource> needs { godot.Godot } {
+    let loader = godot.ResourceLoader.singleton()
+    if loader.exists(path) {
+        if loader.load(path) is .Some(found) {
+            if found.as_object().is_class("Scores") { return .Some(found) }
+        }
+    }
+    match godot.ClassDB.singleton().instantiate("Scores") {
+        .Object { value } => godot.Resource.cast(value),
+        _ => .None,
+    }
+}
+
+priv fn best_of(scores: godot.Resource, title: str) -> Option<i64> needs { godot.Godot } {
+    match Scores.best(scores).get(title) { .Some(v) => match v { .Int { value } => .Some(value), _ => .None }, .None => .None }
+}
+
+/// Keeps `moves` if it is a new best.
+priv fn keep_best(scores: godot.Resource, title: str, moves: i64, path: str) needs { godot.Godot } {
+    if best_of(scores, title) is .Some(before) { if before <= moves { return } }
+    let all = Scores.best(scores)
+    all.set(title, godot.Variant.Int { value: moves })
+    Scores.set_best(scores, all)
+    let _ = godot.ResourceSaver.singleton().save(scores, path)
+}

@@ -1,0 +1,140 @@
+/// Lays out a puzzle, counts the moves and goes on to the next one.
+namespace switchboard
+
+/// Calls that a lamp causes wait until the lamp has finished, so the board can change it.
+const LATER: u32 = 1
+
+@derive(Copy)
+pub struct Board {
+    moves: i64 = 0
+    width: i32 = 0
+    height: i32 = 0
+    done: bool = false
+}
+
+pub fn Board.new() -> Board { Board { } }
+
+priv fn write(me: godot.Control, label: str, text: str) needs { godot.Godot } {
+    let .Some(node) = me.as_node().get_node("%$label") else { return }
+    if godot.Label.cast(node.as_object()) is .Some(l) { l.set_text(text) }
+}
+
+priv fn button(me: godot.Control, name: str) -> Option<godot.Button> needs { godot.Godot } {
+    match me.as_node().get_node("%$name") { .Some(n) => godot.Button.cast(n.as_object()), .None => .None }
+}
+
+priv fn grid(me: godot.Control) -> Option<godot.GridContainer> needs { godot.Godot } {
+    match me.as_node().get_node("%Lamps") { .Some(n) => godot.GridContainer.cast(n.as_object()), .None => .None }
+}
+
+pub fn Board.ready(mut b: Board, me: godot.Control) needs { godot.Godot } {
+    let own = me.as_object()
+    if button(me, "Restart") is .Some(r) { let _ = r.as_object().connect("pressed", own.callable("on_restart")) }
+    if button(me, "Next") is .Some(n) { let _ = n.as_object().connect("pressed", own.callable("on_next")) }
+    Board.set_scores(me, load_scores(Board.save_to(me)))
+    Board.set_puzzle(me, godot.ResourceLoader.singleton().load(Board.first(me)))
+    lay_out(mut b, me)
+}
+
+/// Replaces the lamps with those of the current puzzle.
+priv fn lay_out(mut b: Board, me: godot.Control) needs { godot.Godot } {
+    let .Some(all) = grid(me) else { return }
+    for old in all.as_node().get_children() {
+        all.as_node().remove_child(old)
+        old.queue_free()
+    }
+    let (.Some(puzzle), .Some(scene)) = (Board.puzzle(me), Board.lamp(me)) else {
+        write(me, "Message", "This puzzle could not be loaded")
+        return
+    }
+    let rows = Puzzle.rows(puzzle)
+    b = Board { moves: 0, done: false, height: rows.len().to_i32(), width: if rows.len() == 0 { 0 } else { rows[0].len().to_i32() } }
+    if b.width == 0 {
+        write(me, "Message", "This puzzle has no lamps")
+        return
+    }
+    all.set_columns(b.width)
+    let own = me.as_object()
+    for y in 0..rows.len() {
+        for x in 0..b.width.to_u64() {
+            let .Some(node) = scene.instantiate() else { return }
+            let lamp = node.as_object()
+            lamp.set("place", godot.Variant.Vector2i { value: godot.Vector2i { x: x.to_i32(), y: y.to_i32() } })
+            // A row that is too short has dark lamps at its end.
+            let on = x < rows[y].len() && rows[y].byte(x) == 35
+            let _ = lamp.call("turn", [godot.Variant.Bool { value: on }])
+            let _ = lamp.connect("switched", own.callable("on_switched"), LATER)
+            all.as_node().add_child(node)
+        }
+    }
+    focus(all, 0)
+    if button(me, "Next") is .Some(n) { n.as_base_button().set_disabled(true) }
+    write(me, "Title", Puzzle.title(puzzle))
+    write(me, "Message", "Turn every lamp off")
+    show_counts(b, me)
+}
+
+/// Without a focused lamp the keyboard would have nowhere to start.
+priv fn focus(all: godot.GridContainer, which: i32) needs { godot.Godot } {
+    if all.as_node().get_child(which) is .Some(n) {
+        if godot.Control.cast(n.as_object()) is .Some(c) { c.grab_focus() }
+    }
+}
+
+priv fn show_counts(b: Board, me: godot.Control) needs { godot.Godot } {
+    let .Some(puzzle) = Board.puzzle(me) else { return }
+    write(me, "Moves", "${b.moves}")
+    write(me, "Par", match puzzle.as_object().get("par") { .Int { value } => "$value", _ => "–" })
+    let best: Option<i64> = match Board.scores(me) { .Some(s) => best_of(s, Puzzle.title(puzzle)), .None => .None }
+    write(me, "Best", match best { .Some(value) => "$value", .None => "–" })
+}
+
+priv fn is_lit(lamp: godot.Node) -> bool needs { godot.Godot } { lamp.as_object().get("lit") is .Bool { value: true } }
+
+/// A lamp was pressed: it changes, and so do those above, below and beside it.
+pub fn Board.on_switched(mut b: Board, me: godot.Control, place: godot.Vector2i) needs { godot.Godot } {
+    if b.done { return }
+    let .Some(all) = grid(me) else { return }
+    let cross: [(i32, i32); 5] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
+    for (dx, dy) in cross {
+        let (x, y) = (place.x + dx, place.y + dy)
+        if x < 0 || y < 0 || x >= b.width || y >= b.height { continue }
+        if all.as_node().get_child(y * b.width + x) is .Some(lamp) {
+            let _ = lamp.as_object().call("turn", [godot.Variant.Bool { value: !is_lit(lamp) }])
+        }
+    }
+    b.moves += 1
+    let left: i64 = 0
+    for lamp in all.as_node().get_children() { if is_lit(lamp) { left += 1 } }
+    if left == 0 { finish(mut b, me, all) }
+    show_counts(b, me)
+}
+
+priv fn finish(mut b: Board, me: godot.Control, all: godot.GridContainer) needs { godot.Godot } {
+    b.done = true
+    let .Some(puzzle) = Board.puzzle(me) else { return }
+    if Board.scores(me) is .Some(scores) { keep_best(scores, Puzzle.title(puzzle), b.moves, Board.save_to(me)) }
+    for lamp in all.as_node().get_children() {
+        if godot.Button.cast(lamp.as_object()) is .Some(l) { l.as_base_button().set_disabled(true) }
+    }
+    let last = Puzzle.next(puzzle) is .None
+    write(me, "Message", if last { "That was the last one. Good night" } else { "All dark. Well done" })
+    if button(me, "Next") is .Some(n) {
+        n.set_text(if last { "Start over" } else { "Next puzzle" })
+        n.as_base_button().set_disabled(false)
+        n.as_control().grab_focus()
+    }
+    let _ = me.as_object().emit_signal("solved", [godot.Variant.Int { value: b.moves }])
+}
+
+pub fn Board.on_restart(mut b: Board, me: godot.Control) needs { godot.Godot } { lay_out(mut b, me) }
+
+pub fn Board.on_next(mut b: Board, me: godot.Control) needs { godot.Godot } {
+    let .Some(puzzle) = Board.puzzle(me) else { return }
+    let next = Puzzle.next(puzzle)
+    if next is .None { next = godot.ResourceLoader.singleton().load(Board.first(me)) }
+    Board.set_puzzle(me, next)
+    lay_out(mut b, me)
+}
+
+pub fn Board.is_solved(mut b: Board, me: godot.Control) -> bool { b.done }

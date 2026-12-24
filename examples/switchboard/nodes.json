@@ -1,0 +1,56 @@
+{
+  "classes": [
+    {
+      "name": "Puzzle",
+      "parent": "Resource",
+      "state": "switchboard.Puzzle",
+      "properties": [
+        { "name": "title", "type": "String", "default": "Untitled" },
+        { "name": "rows", "type": "PackedStringArray" },
+        { "name": "par", "type": "int", "range": "1,99,1" },
+        { "name": "next", "type": "Resource" }
+      ]
+    },
+    {
+      "name": "Scores",
+      "parent": "Resource",
+      "state": "switchboard.Scores",
+      "properties": [{ "name": "best", "type": "Dictionary" }]
+    },
+    {
+      "name": "Lamp",
+      "parent": "Button",
+      "state": "switchboard.Lamp",
+      "callbacks": ["pressed"],
+      "properties": [
+        { "name": "lit", "type": "bool" },
+        { "name": "place", "type": "Vector2i" },
+        { "name": "lit_look", "type": "StyleBox" },
+        { "name": "dark_look", "type": "StyleBox" }
+      ],
+      "methods": [{ "name": "turn", "arguments": [{ "name": "on", "type": "bool" }] }],
+      "signals": [{ "name": "switched", "arguments": [{ "name": "place", "type": "Vector2i" }] }]
+    },
+    {
+      "name": "Switchboard",
+      "parent": "Control",
+      "state": "switchboard.Board",
+      "callbacks": ["ready"],
+      "properties": [
+        { "name": "first", "type": "String", "files": "*.tres" },
+        { "name": "lamp", "type": "PackedScene" },
+        { "name": "save_to", "type": "String", "default": "user://scores.tres" },
+        { "name": "puzzle", "type": "Resource" },
+        { "name": "scores", "type": "Resource" },
+        { "name": "moves", "type": "int" }
+      ],
+      "methods": [
+        { "name": "on_switched", "arguments": [{ "name": "place", "type": "Vector2i" }] },
+        { "name": "on_restart" },
+        { "name": "on_next" },
+        { "name": "is_solved", "returns": "bool" }
+      ],
+      "signals": [{ "name": "solved", "arguments": [{ "name": "moves", "type": "int" }] }]
+    }
+  ]
+}

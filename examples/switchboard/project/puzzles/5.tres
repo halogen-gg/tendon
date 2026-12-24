@@ -1,0 +1,6 @@
+[gd_resource type="Puzzle" format=3]
+
+[resource]
+title = "Night shift"
+rows = PackedStringArray("..##.", ".##..", "###..", "#.###", ".##..")
+par = 6
