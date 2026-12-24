@@ -47,9 +47,20 @@ windows.x86_64.single = "res://bin/{name}.dll"
 linux.x86_64.single = "res://bin/lib{name}.so"
 """
 
-# Lets the editor import a fresh project. Godot 4.8 aborts if it quits too soon after it first loads an
-# extension class, see docs/decisions/0002-gdextension.md.
+# Lets the editor import a fresh project, after `list_extensions`.
 FIRST_SCAN = ("--editor", "--quit-after", "300")
+
+
+def list_extensions(project):
+    """Tells Godot about a fresh project's extensions, as it would write down itself. Otherwise Godot 4.8
+    aborts if it quits soon after finding them, see docs/decisions/0002-gdextension.md."""
+    listed = project / ".godot" / "extension_list.cfg"
+    if not listed.exists():
+        found = sorted(p.relative_to(project).as_posix() for p in project.rglob("*.gdextension"))
+        if not found:
+            return
+        listed.parent.mkdir(exist_ok=True)
+        listed.write_text("".join(f"res://{p}\n" for p in found), encoding="utf-8", newline="\n")
 
 
 class Failed(Exception):
@@ -250,6 +261,7 @@ def export(folder, to):
         shutil.copytree(folder / "project", project, ignore=shutil.ignore_patterns(".godot"))
         (project / "export_presets.cfg").write_text(presets(TEMPLATE), encoding="utf-8")
         to.mkdir(parents=True, exist_ok=True)
+        list_extensions(project)
         godot(project, *FIRST_SCAN)
         godot(project, "--export-release", "release", app)
     if not app.is_file() or not (to / library.name).is_file():

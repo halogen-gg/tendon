@@ -33,21 +33,17 @@ extension down and all its memory is released, not that the file is unmapped.
 
 `godot --headless --import` on a project with no `.godot` folder crashes on exit if an extension
 registers a class. An extension that registers nothing is fine, and so is any later run. It happens on
-Windows and Linux, and with our extension written in C, so Blood isn't involved. Letting the editor
-run a little longer avoids it, which is what the gate does:
+Windows and Linux, and with our extension written in C, so Blood isn't involved.
 
-```sh
-godot --headless --editor --quit-after 300
-```
-
-How long is enough depends on the load. With the C extension on Linux, five at a time, quitting after 20
-frames aborted 40 of 40 runs, and after 60 or 300 frames none of 40. The gate used 60 until one of its
-runs aborted on a busy machine.
+Letting the editor run longer only makes it rarer. The gate waited 60 frames, then 300, and still aborted
+once on a busy hosted runner. What does avoid it is creating `.godot/extension_list.cfg` before the first
+import, with a line such as `res://tendon.gdextension` for each extension. Godot writes the same file
+itself later. With the C extension on Linux, five at a time, quitting after 1 or 20 frames aborted 40 of 40
+runs without the file, and none of 40 with it. `tools/tendon.py export` and the gate create it.
 
 This is [godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645): the editor
 deletes its documentation while a call that adds the extension's classes to it is still waiting. A fix
-is open in [#123658](https://github.com/godotengine/godot/pull/123658). Creating
-`.godot/extension_list.cfg` before the first import is said to avoid it too. We haven't tried that.
+is open in [#123658](https://github.com/godotengine/godot/pull/123658).
 
 ### Smaller things
 
