@@ -37,8 +37,12 @@ Windows and Linux, and with our extension written in C, so Blood isn't involved.
 run a little longer avoids it, which is what the gate does:
 
 ```sh
-godot --headless --editor --quit-after 60
+godot --headless --editor --quit-after 300
 ```
+
+How long is enough depends on the load. With the C extension on Linux, five at a time, quitting after 20
+frames aborted 40 of 40 runs, and after 60 or 300 frames none of 40. The gate used 60 until one of its
+runs aborted on a busy machine.
 
 We found no matching upstream report and haven't filed one yet.
 

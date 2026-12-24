@@ -1,0 +1,27 @@
+namespace hello
+
+/// What each Greeter node remembers. The values here are the defaults in the inspector.
+@derive(Copy)
+pub struct Greeter {
+    times: i64 = 1
+}
+
+pub fn Greeter.new() -> Greeter { Greeter { } }
+
+/// Godot calls this when the node enters the scene. `me` is the node itself.
+pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
+    greet_with(g, me, "Godot")
+}
+
+/// Scripts can call this too: `$Greeter.greet("you")`.
+pub fn Greeter.greet(mut g: Greeter, me: godot.Label, who: str) needs { godot.Godot } {
+    greet_with(g, me, who)
+}
+
+priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } {
+    let text = ""
+    let i: i64 = 0
+    while i < g.times { text.push("Hello, $who!\n"); i += 1 }
+    me.set_text(text)
+    let _ = me.as_object().emit_signal("greeted", [godot.Variant.Text { value: who.clone() }])
+}

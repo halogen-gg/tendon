@@ -1,0 +1,67 @@
+/// What the bead runs into.
+namespace sparks
+
+/// Drifts across the field and bounces off its edges.
+@derive(Copy)
+pub struct Stone {
+    drift: godot.Vector2 = godot.Vector2 { x: 90.0, y: 60.0 }
+    spin: f64 = 0.8
+}
+
+pub fn Stone.new() -> Stone { Stone { } }
+
+pub fn Stone.ready(mut s: Stone, me: godot.Area2D) needs { godot.Godot } {
+    let _ = me.as_object().connect("body_entered", me.as_object().callable("on_touch"))
+}
+
+pub fn Stone.physics_process(mut s: Stone, me: godot.Area2D, delta: f64) needs { godot.Godot } {
+    let node = me.as_node_2d()
+    let at = node.get_position()
+    let (x, y) = (at.x + s.drift.x * delta.to_f32(), at.y + s.drift.y * delta.to_f32())
+    // Turn towards the field, whichever way it was going.
+    if x < 30.0 { s.drift.x = std.f32.abs(s.drift.x) }
+    if x > WIDTH - 30.0 { s.drift.x = -std.f32.abs(s.drift.x) }
+    if y < 30.0 { s.drift.y = std.f32.abs(s.drift.y) }
+    if y > HEIGHT - 30.0 { s.drift.y = -std.f32.abs(s.drift.y) }
+    node.set_position(godot.Vector2 { x, y })
+    node.rotate((s.spin * delta).to_f32())
+}
+
+pub fn Stone.on_touch(mut s: Stone, me: godot.Area2D, body: Option<godot.Node2D>) needs { godot.Godot } {
+    let .Some(b) = body else { return }
+    if b.as_object().has_method("hit") {
+        let _ = b.as_object().call("hit", [godot.Variant.Vector2 { value: me.as_node_2d().get_position() }])
+    }
+}
+
+/// Jumps to another place when it is taken. The same seed always gives the same places.
+@derive(Copy)
+pub struct Spark {
+    seed: i64 = 1
+    age: f64 = 0.0
+}
+
+pub fn Spark.new() -> Spark { Spark { } }
+
+/// The next of a row of numbers from 1 to 2147483646 that look random (Park and Miller).
+priv fn next(seed: i64) -> i64 { (if seed % 2147483647 == 0 { 1 } else { seed % 2147483647 }) * 48271 % 2147483647 }
+
+pub fn Spark.ready(mut s: Spark, me: godot.Area2D) needs { godot.Godot } {
+    let _ = me.as_object().connect("body_entered", me.as_object().callable("on_touch"))
+}
+
+pub fn Spark.process(mut s: Spark, me: godot.Area2D, delta: f64) needs { godot.Godot } {
+    s.age = s.age + delta
+    let size = (1.0 + 0.12 * std.f64.sin(s.age * 5.0)).to_f32()
+    me.as_node_2d().set_scale(godot.Vector2 { x: size, y: size })
+}
+
+pub fn Spark.on_touch(mut s: Spark, me: godot.Area2D, body: Option<godot.Node2D>) needs { godot.Godot } {
+    let across = next(s.seed)
+    let down = next(across)
+    s.seed = down
+    s.age = 0.0
+    // Below the numbers at the top, and never right at an edge.
+    me.as_node_2d().set_position(godot.Vector2 { x: (40 + across % 880).to_f32(), y: (80 + down % 420).to_f32() })
+    let _ = me.as_object().emit_signal("taken")
+}

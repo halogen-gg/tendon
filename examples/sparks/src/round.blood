@@ -1,0 +1,98 @@
+/// Keeps the score and the time, and starts and ends a round.
+namespace sparks
+
+@derive(Copy)
+pub struct Round {
+    seconds: i64 = 30
+    score: i64 = 0
+    best: i64 = 0
+    left: i64 = 0
+    playing: bool = false
+}
+
+pub fn Round.new() -> Round { Round { } }
+
+/// Writes `text` on one of the labels.
+priv fn write(me: godot.Node2D, label: str, text: str) needs { godot.Godot } {
+    let .Some(node) = me.as_node().get_node(label) else { return }
+    if godot.Label.cast(node.as_object()) is .Some(l) {
+        l.set_text(text)
+        // The message has a panel behind it, which shouldn't stay when there is nothing to say.
+        l.as_canvas_item().set_visible(text != "")
+    }
+}
+
+pub fn Round.ready(mut r: Round, me: godot.Node2D) needs { godot.Godot } {
+    let own = me.as_object()
+    let node = me.as_node()
+    if node.get_node("Clock") is .Some(clock) { let _ = clock.as_object().connect("timeout", own.callable("on_second")) }
+    if node.get_node("Bead") is .Some(bead) { let _ = bead.as_object().connect("was_hit", own.callable("on_hit")) }
+    for i in 1..4 {
+        if node.get_node("Spark$i") is .Some(spark) { let _ = spark.as_object().connect("taken", own.callable("on_spark")) }
+    }
+    begin(mut r, me)
+}
+
+priv fn begin(mut r: Round, me: godot.Node2D) needs { godot.Godot } {
+    r = Round { score: 0, left: r.seconds, playing: true, ..r }
+    if me.as_node().get_node("Bead") is .Some(bead) {
+        let middle = godot.Vector2 { x: WIDTH / 2.0, y: HEIGHT / 2.0 }
+        let _ = bead.as_object().call("start", [godot.Variant.Vector2 { value: middle }])
+    }
+    if me.as_node().get_node("Clock") is .Some(node) {
+        if godot.Timer.cast(node.as_object()) is .Some(clock) { clock.start(1.0) }
+    }
+    write(me, "Score", "0")
+    write(me, "Time", "${r.left}")
+    write(me, "Health", hearts(me))
+    write(me, "Message", "")
+}
+
+priv fn hearts(me: godot.Node2D) -> str needs { godot.Godot } {
+    let .Some(bead) = me.as_node().get_node("Bead") else { return "" }
+    match bead.as_object().get("health") { .Int { value } => row(value), _ => "" }
+}
+
+/// One mark for each hit the bead can still take.
+priv fn row(count: i64) -> str {
+    let out = ""
+    let i: i64 = 0
+    while i < count { out.push("●"); i += 1 }
+    out
+}
+
+priv fn end(mut r: Round, me: godot.Node2D, why: str) needs { godot.Godot } {
+    r.playing = false
+    if r.score > r.best { r.best = r.score }
+    // Later, because the bead may be the one that is calling: its `was_hit` leads here.
+    if me.as_node().get_node("Bead") is .Some(bead) { let _ = bead.as_object().call_deferred("stop") }
+    if me.as_node().get_node("Clock") is .Some(node) {
+        if godot.Timer.cast(node.as_object()) is .Some(clock) { clock.stop() }
+    }
+    write(me, "Message", "$why\nScore ${r.score}, best ${r.best}\nPress Enter to play again")
+    let _ = me.as_object().emit_signal("finished", [godot.Variant.Int { value: r.score }])
+}
+
+pub fn Round.process(mut r: Round, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if !r.playing && godot.Input.singleton().is_action_just_pressed("ui_accept") { begin(mut r, me) }
+}
+
+pub fn Round.on_second(mut r: Round, me: godot.Node2D) needs { godot.Godot } {
+    if !r.playing { return }
+    r.left = r.left - 1
+    write(me, "Time", "${r.left}")
+    if r.left <= 0 { end(mut r, me, "Time's up") }
+}
+
+pub fn Round.on_spark(mut r: Round, me: godot.Node2D) needs { godot.Godot } {
+    if !r.playing { return }
+    r.score = r.score + 1
+    write(me, "Score", "${r.score}")
+}
+
+pub fn Round.on_hit(mut r: Round, me: godot.Node2D, left: i64) needs { godot.Godot } {
+    write(me, "Health", row(left))
+    if left <= 0 { end(mut r, me, "Too many stones") }
+}
+
+pub fn Round.is_playing(mut r: Round, me: godot.Node2D) -> bool { r.playing }

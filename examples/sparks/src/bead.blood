@@ -1,0 +1,67 @@
+/// The bead you steer.
+namespace sparks
+
+/// The size of the field, which is also the size of the window.
+const WIDTH: f32 = 960.0
+const HEIGHT: f32 = 540.0
+
+/// How long a hit keeps the bead safe from the next one.
+const SAFE_SECONDS: f64 = 1.2
+const PUSH: f32 = 420.0
+
+@derive(Copy)
+pub struct Bead {
+    speed: f64 = 320.0
+    health: i64 = 3
+    left: i64 = 0
+    safe: f64 = 0.0
+    playing: bool = false
+    /// What is left of the push from the last hit.
+    push: godot.Vector2 = godot.Vector2 { x: 0.0, y: 0.0 }
+}
+
+pub fn Bead.new() -> Bead { Bead { } }
+
+priv fn clamp(value: f32, low: f32, high: f32) -> f32 { if value < low { low } else if value > high { high } else { value } }
+
+pub fn Bead.physics_process(mut b: Bead, me: godot.CharacterBody2D, delta: f64) needs { godot.Godot } {
+    if !b.playing { return }
+    let to = godot.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    let speed = b.speed.to_f32()
+    me.set_velocity(godot.Vector2 { x: to.x * speed + b.push.x, y: to.y * speed + b.push.y })
+    let _ = me.move_and_slide()
+
+    let node = me.as_node_2d()
+    let at = node.get_position()
+    node.set_position(godot.Vector2 { x: clamp(at.x, 18.0, WIDTH - 18.0), y: clamp(at.y, 18.0, HEIGHT - 18.0) })
+
+    let fade = clamp(1.0 - 6.0 * delta.to_f32(), 0.0, 1.0)
+    b.push = godot.Vector2 { x: b.push.x * fade, y: b.push.y * fade }
+    if b.safe > 0.0 {
+        b.safe = b.safe - delta
+        // Blink while nothing can hurt it.
+        let dim = b.safe > 0.0 && (b.safe * 10.0).to_i64() % 2 == 0
+        me.as_canvas_item().set_modulate(godot.Color { r: 1.0, g: 1.0, b: 1.0, a: if dim { 0.35 } else { 1.0 } })
+    }
+}
+
+/// Puts the bead at `at`, as good as new.
+pub fn Bead.start(mut b: Bead, me: godot.CharacterBody2D, at: godot.Vector2) needs { godot.Godot } {
+    b = Bead { left: b.health, safe: 0.0, playing: true, push: godot.Vector2 { x: 0.0, y: 0.0 }, ..b }
+    me.as_node_2d().set_position(at)
+    me.as_canvas_item().set_modulate(godot.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 })
+}
+
+pub fn Bead.stop(mut b: Bead, me: godot.CharacterBody2D) { b.playing = false }
+
+/// A stone at `from` ran into the bead.
+pub fn Bead.hit(mut b: Bead, me: godot.CharacterBody2D, from: godot.Vector2) needs { godot.Godot } {
+    if !b.playing || b.safe > 0.0 { return }
+    b.safe = SAFE_SECONDS
+    b.left = b.left - 1
+    let at = me.as_node_2d().get_position()
+    let (x, y) = (at.x - from.x, at.y - from.y)
+    let far = std.f32.sqrt(x * x + y * y)
+    if far > 0.0 { b.push = godot.Vector2 { x: x / far * PUSH, y: y / far * PUSH } }
+    let _ = me.as_object().emit_signal("was_hit", [godot.Variant.Int { value: b.left }])
+}

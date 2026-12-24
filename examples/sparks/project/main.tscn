@@ -1,0 +1,213 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="CircleShape2D" id="bead"]
+radius = 14.0
+
+[sub_resource type="CircleShape2D" id="stone"]
+radius = 25.0
+
+[sub_resource type="CircleShape2D" id="big"]
+radius = 36.0
+
+[sub_resource type="CircleShape2D" id="spark"]
+radius = 16.0
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.13, 0.145, 0.19, 0.94)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="Round" type="SparkRound"]
+seconds = 30
+
+[node name="Field" type="ColorRect" parent="."]
+z_index = -10
+offset_right = 960.0
+offset_bottom = 540.0
+mouse_filter = 2
+color = Color(0.071, 0.078, 0.102, 1)
+
+[node name="Clock" type="Timer" parent="."]
+
+[node name="Spark1" type="Spark" parent="."]
+position = Vector2(200, 150)
+seed = 11
+
+[node name="Shape" type="CollisionShape2D" parent="Spark1"]
+shape = SubResource("spark")
+
+[node name="Look" type="Polygon2D" parent="Spark1"]
+color = Color(1, 0.78, 0.29, 1)
+polygon = PackedVector2Array(0, -15, 3.9, -3.9, 15, 0, 3.9, 3.9, 0, 15, -3.9, 3.9, -15, 0, -3.9, -3.9)
+
+[node name="Spark2" type="Spark" parent="."]
+position = Vector2(760, 170)
+seed = 222
+
+[node name="Shape" type="CollisionShape2D" parent="Spark2"]
+shape = SubResource("spark")
+
+[node name="Look" type="Polygon2D" parent="Spark2"]
+color = Color(1, 0.78, 0.29, 1)
+polygon = PackedVector2Array(0, -15, 3.9, -3.9, 15, 0, 3.9, 3.9, 0, 15, -3.9, 3.9, -15, 0, -3.9, -3.9)
+
+[node name="Spark3" type="Spark" parent="."]
+position = Vector2(480, 430)
+seed = 3333
+
+[node name="Shape" type="CollisionShape2D" parent="Spark3"]
+shape = SubResource("spark")
+
+[node name="Look" type="Polygon2D" parent="Spark3"]
+color = Color(1, 0.78, 0.29, 1)
+polygon = PackedVector2Array(0, -15, 3.9, -3.9, 15, 0, 3.9, 3.9, 0, 15, -3.9, 3.9, -15, 0, -3.9, -3.9)
+
+[node name="Stone1" type="Stone" parent="."]
+position = Vector2(130, 420)
+drift = Vector2(105, -70)
+spin = 0.7
+
+[node name="Shape" type="CollisionShape2D" parent="Stone1"]
+shape = SubResource("stone")
+
+[node name="Look" type="Polygon2D" parent="Stone1"]
+color = Color(0.42, 0.45, 0.53, 1)
+polygon = PackedVector2Array(27, 0, 18.4, 15.4, 4.9, 27.6, -11, 19.1, -25.4, 9.2, -23.5, -8.6, -11.5, -19.9, 4.9, -27.6, 18.4, -15.4)
+
+[node name="Face" type="Polygon2D" parent="Stone1"]
+color = Color(0.52, 0.56, 0.65, 1)
+polygon = PackedVector2Array(16.7, 0, 11.4, 9.6, 3, 17.1, -6.8, 11.8, -15.7, 5.7, -14.6, -5.3, -7.1, -12.3, 3, -17.1, 11.4, -9.6)
+
+[node name="Stone2" type="Stone" parent="."]
+position = Vector2(830, 400)
+drift = Vector2(-85, 95)
+spin = -0.9
+
+[node name="Shape" type="CollisionShape2D" parent="Stone2"]
+shape = SubResource("stone")
+
+[node name="Look" type="Polygon2D" parent="Stone2"]
+color = Color(0.42, 0.45, 0.53, 1)
+polygon = PackedVector2Array(25, 0, 19.8, 19.8, 0, 23, -19.1, 19.1, -24, 0, -19.8, -19.8, -0, -22, 18.4, -18.4)
+
+[node name="Face" type="Polygon2D" parent="Stone2"]
+color = Color(0.52, 0.56, 0.65, 1)
+polygon = PackedVector2Array(15.5, 0, 12.3, 12.3, 0, 14.3, -11.8, 11.8, -14.9, 0, -12.3, -12.3, -0, -13.6, 11.4, -11.4)
+
+[node name="Stone3" type="Stone" parent="."]
+position = Vector2(700, 90)
+drift = Vector2(-130, 55)
+spin = 1.3
+
+[node name="Shape" type="CollisionShape2D" parent="Stone3"]
+shape = SubResource("stone")
+
+[node name="Look" type="Polygon2D" parent="Stone3"]
+color = Color(0.42, 0.45, 0.53, 1)
+polygon = PackedVector2Array(26, 0, 14.3, 18, -6.2, 27.3, -21.6, 10.4, -24.3, -11.7, -4.9, -21.4, 17.5, -21.9)
+
+[node name="Face" type="Polygon2D" parent="Stone3"]
+color = Color(0.52, 0.56, 0.65, 1)
+polygon = PackedVector2Array(16.1, 0, 8.9, 11.1, -3.9, 16.9, -13.4, 6.5, -15.1, -7.3, -3, -13.3, 10.8, -13.6)
+
+[node name="Stone4" type="Stone" parent="."]
+position = Vector2(260, 300)
+drift = Vector2(60, 80)
+spin = -0.4
+
+[node name="Shape" type="CollisionShape2D" parent="Stone4"]
+shape = SubResource("big")
+
+[node name="Look" type="Polygon2D" parent="Stone4"]
+color = Color(0.42, 0.45, 0.53, 1)
+polygon = PackedVector2Array(39, 0, 28.3, 20.6, 12.4, 38, -10.2, 31.4, -30.7, 22.3, -36, 0, -32.4, -23.5, -10.5, -32.3, 11.4, -35.2, 28.3, -20.6)
+
+[node name="Face" type="Polygon2D" parent="Stone4"]
+color = Color(0.52, 0.56, 0.65, 1)
+polygon = PackedVector2Array(24.2, 0, 17.6, 12.8, 7.7, 23.6, -6.3, 19.5, -19.1, 13.8, -22.3, 0, -20.1, -14.6, -6.5, -20, 7.1, -21.8, 17.6, -12.8)
+
+[node name="Bead" type="Bead" parent="."]
+position = Vector2(480, 270)
+motion_mode = 1
+
+[node name="Shape" type="CollisionShape2D" parent="Bead"]
+shape = SubResource("bead")
+
+[node name="Look" type="Polygon2D" parent="Bead"]
+color = Color(0.9, 0.24, 0.27, 1)
+polygon = PackedVector2Array(15, 0, 14.6, 3.3, 13.5, 6.5, 11.7, 9.4, 9.4, 11.7, 6.5, 13.5, 3.3, 14.6, 0, 15, -3.3, 14.6, -6.5, 13.5, -9.4, 11.7, -11.7, 9.4, -13.5, 6.5, -14.6, 3.3, -15, 0, -14.6, -3.3, -13.5, -6.5, -11.7, -9.4, -9.4, -11.7, -6.5, -13.5, -3.3, -14.6, -0, -15, 3.3, -14.6, 6.5, -13.5, 9.4, -11.7, 11.7, -9.4, 13.5, -6.5, 14.6, -3.3)
+
+[node name="Shine" type="Polygon2D" parent="Bead"]
+position = Vector2(-4, -5)
+color = Color(1, 0.66, 0.66, 1)
+polygon = PackedVector2Array(4.5, 0, 4.2, 1.7, 3.2, 3.2, 1.7, 4.2, 0, 4.5, -1.7, 4.2, -3.2, 3.2, -4.2, 1.7, -4.5, 0, -4.2, -1.7, -3.2, -3.2, -1.7, -4.2, -0, -4.5, 1.7, -4.2, 3.2, -3.2, 4.2, -1.7)
+
+[node name="ScoreName" type="Label" parent="."]
+offset_left = 24
+offset_top = 12
+offset_right = 200
+offset_bottom = 34
+theme_override_colors/font_color = Color(0.68, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 0
+text = "Sparks"
+
+[node name="Score" type="Label" parent="."]
+offset_left = 24
+offset_top = 28
+offset_right = 200
+offset_bottom = 64
+theme_override_colors/font_color = Color(0.93, 0.94, 0.97, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 0
+
+[node name="TimeName" type="Label" parent="."]
+offset_left = 400
+offset_top = 12
+offset_right = 560
+offset_bottom = 34
+theme_override_colors/font_color = Color(0.68, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+text = "Seconds left"
+
+[node name="Time" type="Label" parent="."]
+offset_left = 400
+offset_top = 28
+offset_right = 560
+offset_bottom = 64
+theme_override_colors/font_color = Color(0.93, 0.94, 0.97, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+
+[node name="HealthName" type="Label" parent="."]
+offset_left = 760
+offset_top = 12
+offset_right = 936
+offset_bottom = 34
+theme_override_colors/font_color = Color(0.68, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
+text = "Health"
+
+[node name="Health" type="Label" parent="."]
+offset_left = 760
+offset_top = 28
+offset_right = 936
+offset_bottom = 64
+theme_override_colors/font_color = Color(0.96, 0.45, 0.47, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+
+[node name="Message" type="Label" parent="."]
+offset_left = 270
+offset_top = 185
+offset_right = 690
+offset_bottom = 355
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_styles/normal = SubResource("panel")

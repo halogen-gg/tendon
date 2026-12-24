@@ -1,0 +1,57 @@
+{
+  "classes": [
+    {
+      "name": "Bead",
+      "parent": "CharacterBody2D",
+      "state": "sparks.Bead",
+      "callbacks": ["physics_process"],
+      "properties": [
+        { "name": "speed", "type": "float", "range": "50,800,10" },
+        { "name": "health", "type": "int", "range": "1,9,1" }
+      ],
+      "methods": [
+        { "name": "start", "arguments": [{ "name": "at", "type": "Vector2" }] },
+        { "name": "stop" },
+        { "name": "hit", "arguments": [{ "name": "from", "type": "Vector2" }] }
+      ],
+      "signals": [{ "name": "was_hit", "arguments": [{ "name": "left", "type": "int" }] }]
+    },
+    {
+      "name": "Stone",
+      "parent": "Area2D",
+      "state": "sparks.Stone",
+      "callbacks": ["ready", "physics_process"],
+      "properties": [
+        { "name": "drift", "type": "Vector2" },
+        { "name": "spin", "type": "float", "range": "-5,5,0.1" }
+      ],
+      "methods": [{ "name": "on_touch", "arguments": [{ "name": "body", "type": "Node2D" }] }]
+    },
+    {
+      "name": "Spark",
+      "parent": "Area2D",
+      "state": "sparks.Spark",
+      "callbacks": ["ready", "process"],
+      "properties": [{ "name": "seed", "type": "int", "range": "1,9999,1" }],
+      "methods": [{ "name": "on_touch", "arguments": [{ "name": "body", "type": "Node2D" }] }],
+      "signals": [{ "name": "taken" }]
+    },
+    {
+      "name": "SparkRound",
+      "parent": "Node2D",
+      "state": "sparks.Round",
+      "callbacks": ["ready", "process"],
+      "properties": [
+        { "name": "seconds", "type": "int", "range": "5,120,5" },
+        { "name": "score", "type": "int" }
+      ],
+      "methods": [
+        { "name": "on_second" },
+        { "name": "on_spark" },
+        { "name": "on_hit", "arguments": [{ "name": "left", "type": "int" }] },
+        { "name": "is_playing", "returns": "bool" }
+      ],
+      "signals": [{ "name": "finished", "arguments": [{ "name": "score", "type": "int" }] }]
+    }
+  ]
+}

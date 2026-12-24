@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gate as g
+import tendon
 
 SUITES = {"calls": ("blood", "c"), "swarm": g.SWARM}
 ROUNDS = 4
@@ -107,7 +108,7 @@ def build_apps(gate, suite, template):
                 gate.blood_library("node_probe", project / "bin")
             else:
                 g.build_comparator(gate, project)
-            gate.play(f"calls-{variant}", "--editor", "--quit-after", "60", project=project)
+            gate.play(f"calls-{variant}", *tendon.FIRST_SCAN, project=project)
         return export(gate, project, gate.work / f"app-{suite}-{variant}", template)
     variants = SUITES[suite]
     with concurrent.futures.ThreadPoolExecutor(len(variants)) as pool:
@@ -215,25 +216,8 @@ def save(report, path):
 def export(gate, project, folder, template):
     """Exports the project with the release template, so there is no editor code in the timing."""
     folder.mkdir()
-    name = "Windows Desktop" if g.WINDOWS else "Linux"
     app = folder / ("probe.exe" if g.WINDOWS else "probe")
-    (project / "export_presets.cfg").write_text(f'''[preset.0]
-name="release"
-platform="{name}"
-runnable=true
-export_filter="all_resources"
-include_filter=""
-exclude_filter=""
-export_path=""
-
-[preset.0.options]
-custom_template/release="{template.as_posix()}"
-custom_template/debug="{template.as_posix()}"
-binary_format/embed_pck=false
-binary_format/architecture="x86_64"
-texture_format/s3tc_bptc=true
-application/modify_resources=false
-''', encoding="utf-8")
+    (project / "export_presets.cfg").write_text(tendon.presets(template), encoding="utf-8")
     gate.play(f"export-{folder.name}", "--export-release", "release", str(app), project=project)
     g.require(app.is_file(), "the export produced nothing, see the export log")
     return app

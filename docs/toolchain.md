@@ -65,7 +65,7 @@ rules.
 ## Godot
 
 `python tools/setup_godot.py` installs the pinned editor for the system it runs on. Add `--templates`
-for the release export template, which only the benchmark needs (1.3 GB download).
+for the release export template (1.3 GB download). The gate, the benchmark and exporting need it.
 
 ## Bindings
 

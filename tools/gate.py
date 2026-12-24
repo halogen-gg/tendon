@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import inventory
 import lock
+import tendon
 
 REPO = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == "win32"
@@ -36,7 +37,7 @@ TOOLCHAIN = Path(os.environ.get("TENDON_TOOLCHAIN") or REPO / ".toolchain")
 LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
-SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "fixtures")
+SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 MIN_TESTS = 19
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
@@ -48,7 +49,7 @@ GUARD_FRAME = 0x80
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("blood", "c", "unchecked", "gdscript")
 # Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
-NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"),)
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"))
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -117,10 +118,10 @@ class Gate:
         print(f"{'PASS' if ok else 'FAIL'}  {name:<18} {seconds:6.2f}s  {detail}", flush=True)
         return ok
 
-    def run(self, log, *cmd, cwd=None, timeout=300):
+    def run(self, log, *cmd, cwd=None, timeout=300, env={}):
         """Runs a command and logs it. The caller judges the exit code."""
         cmd = [str(c) for c in cmd]
-        done = subprocess.run(cmd, cwd=cwd or self.work, env=self.env, timeout=timeout,
+        done = subprocess.run(cmd, cwd=cwd or self.work, env={**self.env, **env}, timeout=timeout,
                               stdin=subprocess.DEVNULL, capture_output=True)
         out = done.stdout.decode("utf-8", "replace")
         err = done.stderr.decode("utf-8", "replace")
@@ -330,7 +331,7 @@ class Gate:
     def editor(self):
         # The first scan of a fresh project. Not --import: Godot 4.8 itself crashes when it quits
         # that soon after first loading any extension class, see docs/decisions/0002-gdextension.md.
-        text = self.play("editor", "--editor", "--quit-after", "60")
+        text = self.play("editor", *tendon.FIRST_SCAN)
         self.lifecycle(text)
         text = self.play("editor", "--editor", "--quit")
         self.lifecycle(text)
@@ -362,7 +363,7 @@ class Gate:
         project = self.work / "comparator"
         shutil.copytree(self.project, project, ignore=shutil.ignore_patterns("bin"))
         build_comparator(self, project)
-        self.play("comparator", "--editor", "--quit-after", "60", project=project)
+        self.play("comparator", *tendon.FIRST_SCAN, project=project)
         self.checks(self.play("comparator", "--quit-after", "2000", project=project), 9)
         return "same 9 checks pass in C"
 
@@ -384,7 +385,7 @@ class Gate:
         for name in ("create", "free", "call_virtual", "call", "ptrcall"):
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
             require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
-        text = self.play("nodes", "--editor", "--quit-after", "60", project=project)
+        text = self.play("nodes", *tendon.FIRST_SCAN, project=project)
         require("ERROR" not in text, "the editor reported an error")
         text = self.play("nodes", "--quit-after", "2000", project=project)
         self.checks(text, 45)
@@ -394,6 +395,64 @@ class Gate:
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
         return "45 checks from GDScript and Blood"
+
+    def tendon(self, log, *args, **kw):
+        return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)
+
+    def package(self):
+        """`tools/tendon.py`, the way a reader of the docs would use it."""
+        code, out, _ = self.tendon("package", "doctor")
+        require(code == 0, f"doctor found problems: {[l for l in out.splitlines() if l.startswith('BAD')]}")
+        code, out, _ = self.tendon("package", "doctor", env={"TENDON_TOOLCHAIN": str(self.work / "nothing")})
+        require(code == 1 and re.search(r"BAD   Blood .*missing\s+.*setup-", out), "doctor didn't notice a missing compiler")
+
+        hello = self.work / "examples" / "hello"
+        code, _, err = self.tendon("package", "build", hello)
+        require(code == 0, f"could not build examples/hello: {err.strip().splitlines()[-1:]}")
+        for name in ("src/entry.blood", "project/tendon.gdextension"):
+            require((hello / name).read_bytes() == (REPO / "examples" / "hello" / name).read_bytes().replace(b"\r\n", b"\n"), f"hello/{name} is stale")
+        library = next((hello / "project" / "bin").iterdir())
+        first = sha256(library)
+        code, _, _ = self.tendon("package", "build", hello)
+        require(code == 0 and sha256(library) == first, "building twice gives different libraries")
+        self.facts["hello_library_sha256"] = first
+        self.play("package", *tendon.FIRST_SCAN, project=hello / "project")
+        text = self.play("package", "--quit-after", "30", project=hello / "project")
+        require("ERROR" not in text, "examples/hello reported an error")
+        return "doctor, two identical builds, hello runs"
+
+    def app(self, log, path, *args):
+        """Runs an exported game from its own folder, without the editor or the project."""
+        code, out, err = self.run(log, path, "--headless", "--fixed-fps", "60", *args, cwd=path.parent, timeout=90)
+        require(code == 0, f"the exported game exited with {code} (see {log}.log)")
+        require("ERROR" not in out + err, "the exported game reported an error")
+        return out + err
+
+    def game(self):
+        """Exports Sparks as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
+        folder = self.work / "examples" / "sparks"
+        def exported(name):
+            to = self.work / name
+            code, _, err = self.tendon("game", "export", folder, "--to", to)
+            require(code == 0, f"the export failed: {err.strip().splitlines()[-1:]}")
+            return to / f"sparks{tendon.EXE}"
+        app = exported("sparks-app")
+        require((folder / "project" / "tendon.gdextension").read_bytes() == (REPO / "examples" / "sparks" / "project" / "tendon.gdextension").read_bytes().replace(b"\r\n", b"\n"),
+                "the descriptor is stale")
+        self.app("game", app, "--quit-after", "600")
+        code, _, err = self.tendon("game", "export", folder, "--to", app.parent)
+        require(code == 1 and "is not empty" in err, "an export over an older one was accepted")
+
+        project = folder / "project"
+        shutil.copy(self.work / "probes" / "play" / "play.gd", project)
+        with open(project / "project.godot", "a", encoding="utf-8", newline="\n") as f:
+            f.write('\n[autoload]\n\nPlay="*res://play.gd"\n')
+        self.play("game", *tendon.FIRST_SCAN, project=project)
+        text = self.play("game", "--fixed-fps", "60", project=project)
+        self.checks(text, 15)
+        require("ERROR" not in text, "the game reported an error")
+        self.checks(self.app("game", exported("sparks-played")), 15)
+        return "15 checks, in Godot and exported"
 
     def inventory(self):
         report = inventory.scan(REPO)
@@ -429,7 +488,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm")], [("nodes", "nodes")]]
+            groups += [[("swarm", "swarm")], [("nodes", "nodes")], [("package", "package"), ("game", "game")]]
         return first, groups
 
     def run_steps(self, phase):
@@ -469,7 +528,7 @@ def copy_sources(work):
     for name in SOURCES:
         source = REPO / name
         if source.is_dir():
-            shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood"))
+            shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood", ".godot", "bin", "*.uid"))
         else:
             shutil.copy(source, work / name)
 
@@ -498,7 +557,7 @@ def build_swarm(gate, variant):
     else:
         lib = project / "bin" / ("swarm.dll" if WINDOWS else "libswarm.so")
         build_c(gate, source / "comparator.c", lib, *(["-DUNCHECKED"] if variant == "unchecked" else []))
-    gate.play(f"swarm-{variant}", "--editor", "--quit-after", "60", project=project)
+    gate.play(f"swarm-{variant}", *tendon.FIRST_SCAN, project=project)
     return project
 
 

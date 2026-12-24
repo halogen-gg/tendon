@@ -17,7 +17,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E7681?style=flat-square)](LICENSE)
 
 [Where things stand](#where-things-stand) ·
-[How it works](#how-it-will-work) ·
+[How it works](#how-it-works) ·
 [Building](#building) ·
 [Platforms](#platforms)
 
@@ -32,8 +32,8 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 ## Where things stand
 
 > [!WARNING]
-> Tendon is experimental. A Blood class can run inside Godot, but there are no typed bindings yet, so
-> you can't build a game with it. Blood is pre-alpha too, so expect both to break.
+> Tendon is experimental. You can write a small 2D game with it, but arrays, dictionaries and most
+> overridable methods are still missing. Blood is pre-alpha too, so expect both to break.
 
 | | Milestone | |
 |---|---|---|
@@ -42,7 +42,25 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 | **P1** | A realistic benchmark, typed bindings, properties, signals, and a small 2D game | In progress |
 | **P2** | 3D, resources, docs, benchmarks, v1.0 | |
 
-## How it will work
+## A node in Blood
+
+```blood
+@derive(Copy)
+pub struct Greeter {
+    times: i64 = 1
+}
+
+pub fn Greeter.new() -> Greeter { Greeter { } }
+
+pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
+    me.set_text("Hello, Godot!")
+}
+```
+
+[Your first node](docs/getting-started.md) builds this and runs it.
+[`examples/sparks`](examples/sparks) is a whole small game.
+
+## How it works
 
 - **Generated bindings.** Godot can dump its whole API as JSON. A generator written in Blood turns
   that into bindings, and lists everything it can't support instead of skipping it quietly.
@@ -66,7 +84,7 @@ Godot into `.toolchain/` and leaves the rest of your system alone.
 
 ```sh
 tools/setup-linux.sh
-python3 tools/setup_godot.py
+python3 tools/setup_godot.py --templates
 python3 tools/gate.py --quick
 ```
 
@@ -76,7 +94,7 @@ Blood has no Windows download at this version, so the compiler has to be built f
 [docs/toolchain.md](docs/toolchain.md) walks through it. After that:
 
 ```powershell
-python tools/setup_godot.py
+python tools/setup_godot.py --templates
 python tools/gate.py --quick
 ```
 

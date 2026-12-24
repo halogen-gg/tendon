@@ -1,0 +1,13 @@
+{
+  "classes": [
+    {
+      "name": "Greeter",
+      "parent": "Label",
+      "state": "hello.Greeter",
+      "callbacks": ["ready"],
+      "properties": [{ "name": "times", "type": "int", "range": "1,5,1" }],
+      "methods": [{ "name": "greet", "arguments": [{ "name": "who", "type": "String" }] }],
+      "signals": [{ "name": "greeted", "arguments": [{ "name": "who", "type": "String" }] }]
+    }
+  ]
+}

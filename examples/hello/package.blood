@@ -1,0 +1,11 @@
+/// The smallest useful extension: one node with a property, a method and a signal.
+Package {
+    name: "hello"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

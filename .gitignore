@@ -5,5 +5,7 @@
 __pycache__/
 *.pyc
 
-# Godot
+# Godot, and the libraries built into its projects
 .godot/
+*.uid
+/examples/*/project/bin/

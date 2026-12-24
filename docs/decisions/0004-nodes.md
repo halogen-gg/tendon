@@ -32,7 +32,7 @@ Text crosses as `str`. The strings Godot needs are made for one call and freed a
 
 ## Not supported yet
 
-- Arrays, dictionaries and packed arrays, 2,618 methods in all. `sdk/generated/manifest.json` lists each one with its reason.
+- Methods that use arrays, dictionaries or packed arrays, about 1,150 of them. `sdk/generated/manifest.json` lists every method left out and why.
 - Text and objects as properties, and objects as the result of a Blood method.
 - Overriding virtual methods other than `_enter_tree`, `_ready`, `_process`, `_physics_process` and `_exit_tree`.
 - Running in the editor. The editor shows placeholders with the right properties and defaults.
