@@ -28,7 +28,8 @@ compiler.
   resource written in Blood can't be loaded with `ResourceLoader.load_threaded_request`.
 - Blood code runs in the editor only for classes that [ask for it](getting-started.md#in-the-editor). Editor plugins
   can't be written in Blood.
-- After a build, Godot has to be started again. There is no hot reload.
+- After a build, Godot has to be started again. There is no hot reload
+  ([why](decisions/0007-reload.md)).
 - Arrays and dictionaries are copied on every call. Large ones cost time.
 - There is no cross-building. Export for Windows on Windows and for Linux on Linux.
 - Exported libraries aren't signed, so Windows may warn about a downloaded game.
