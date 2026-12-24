@@ -18,7 +18,7 @@ Date: 2026-12-22
 
 ## Things we learned
 
-### Blood 0.0.19 can't be unloaded on Windows
+### Blood can't be unloaded on Windows
 
 A Blood library registers a thread-exit hook with `FlsAlloc` the first time it allocates, and never
 removes it. If the host then calls `FreeLibrary`, the process crashes when a thread exits. It needs no

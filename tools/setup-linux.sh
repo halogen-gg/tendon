@@ -4,8 +4,6 @@
 #   tools/setup-linux.sh                  download the official compiler and build the patched one with it
 #   tools/setup-linux.sh --ir DIR         link the patched one from IR that setup-windows.ps1 -EmitLinuxIr
 #                                         made, for machines with less than about 12 GB of memory
-#   tools/setup-linux.sh --emit-win-ir    also cross-emit the Windows compiler as LLVM IR
-#                                         into .toolchain/win-ir
 #
 # TENDON_TOOLCHAIN overrides .toolchain. Inside WSL, point it at the Linux filesystem.
 set -euo pipefail
@@ -95,14 +93,3 @@ if ! installed; then
     mv "$stage/blood" "$out"
 fi
 "$out/blood" --version
-
-[ "${1:-}" = "--emit-win-ir" ] || exit 0
-
-get_seed
-[ -d "$stage/ws" ] || get_source
-rm -rf "$root/win-ir"
-mkdir -p "$root/win-ir"
-emit x86_64-pc-windows-msvc "$root/win-ir/blood"
-# The manifest's own hashes aren't SHA-256, so write a list setup-windows.ps1 can check.
-(cd "$root/win-ir/blood" && sha256sum ./*.ll MANIFEST.txt | sed 's#\./##' > SHA256SUMS)
-echo "Windows IR: $root/win-ir/blood"

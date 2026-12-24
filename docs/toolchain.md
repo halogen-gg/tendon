@@ -33,30 +33,16 @@ export TENDON_TOOLCHAIN=~/tendon-toolchain
 
 ## Windows
 
-Blood 0.0.19 has no Windows release, so the first compiler comes from Linux as LLVM IR. From then on
-everything happens natively on Windows.
-
 You need Windows 11, PowerShell 7, Python 3.12 or newer, Git, and Visual Studio Build Tools with the
-C++ workload and a Windows SDK. The script downloads LLVM for you (about 900 MB).
+C++ workload and a Windows SDK. The script downloads LLVM (about 900 MB) and the official Blood.
 
-1. On Linux or in WSL, write the IR. This takes more than 8 GB of memory. WSL often gets less than
-   that; raise `memory` and `swap` in `%UserProfile%\.wslconfig` if the step is killed.
+```powershell
+pwsh tools/setup-windows.ps1
+python tools/gate.py --quick
+```
 
-   ```sh
-   tools/setup-linux.sh --emit-win-ir
-   ```
-
-2. Copy `win-ir/blood` from the Linux toolchain directory to `.toolchain\win-ir\blood`.
-
-3. On Windows, build the compiler and its standard library:
-
-   ```powershell
-   pwsh tools/setup-windows.ps1
-   python tools/gate.py --quick
-   ```
-
-The script rebuilds the compiler with itself until two builds are byte-identical, so a wrong seed
-can't slip through unnoticed.
+This builds Blood with [our patches](../patches/blood), which needs about 11 GB of memory. The compiler
+is then built with itself until two builds are byte-identical.
 
 ## Patches
 
@@ -94,14 +80,19 @@ release template. It takes about two minutes. Baselines are in `docs/benchmarks`
 | Command | What it does |
 |---|---|
 | `python tools/gate.py --quick` | Every check on this machine |
-| `python tools/gate.py --phase P1` | The same, plus passing evidence from both systems for these exact sources |
+| `python tools/gate.py --phase P2` | The same, plus passing evidence from both systems for these exact sources |
 | `python tools/fuzz.py GENERATOR --dumps DIR --first 1000 --seeds 1000` | Broken and strange input for the generator, from other seeds than the gate's 0 to 999. The same seed makes the same input |
 | `godot --headless --path probes/nodes/project res://fuzz.tscn -- --seed=4` | 20,000 random calls to the test classes. The gate uses seeds 1 to 3 |
-| `python tools/gate.py --phase P1 --record` | Also saves this machine's result in `docs/evidence/P1/` |
+| `python tools/gate.py --phase P2 --record` | Also saves this machine's result in `docs/evidence/P2/` |
 
-`--phase H0` runs only the compiler checks. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
+`--phase H0`, `P0` and `P1` run what each earlier milestone needed. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
 
 Changing anything the gate builds makes the old evidence stale. Record it again on both systems.
+
+## Release
+
+`python tools/release.py --version 1.0.0 --to build/release` packs the example games for the system it runs on,
+with checksums, license texts and a note of the exact tools. The same commit gives the same files again.
 
 ## Uninstall
 

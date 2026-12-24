@@ -1,19 +1,15 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Builds the pinned Blood compiler natively on Windows and installs it in .toolchain\windows\blood.
+    Builds the pinned, patched Blood compiler natively on Windows and installs it in .toolchain\windows\blood.
 .DESCRIPTION
-    Blood 0.0.19 has no Windows download. This links a first compiler from LLVM IR made by
-    tools/setup-linux.sh --emit-win-ir, rebuilds the compiler with itself until two builds match
-    byte for byte, then builds the standard library store.
-.PARAMETER IrDir
-    Directory holding the emitted IR (MANIFEST.txt and *.ll).
+    Downloads the official compiler, builds the patched one with it, rebuilds that with itself until
+    two builds match byte for byte, then builds the standard library store.
 .PARAMETER EmitLinuxIr
     Also cross-emit the Linux compiler into .toolchain\linux-ir, for machines or WSL setups with too
     little memory to do it themselves.
 #>
 param(
-    [string]$IrDir = "",
     [string]$Toolchain = $env:TENDON_TOOLCHAIN,
     [switch]$EmitLinuxIr
 )
@@ -22,7 +18,6 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $Toolchain) { $Toolchain = Join-Path $repo '.toolchain' }
-if (-not $IrDir) { $IrDir = Join-Path $Toolchain 'win-ir\blood' }
 function Get-Lock([string]$Key) { python (Join-Path $PSScriptRoot 'lock.py') $Key }
 function Assert-Exit([string]$What) { if ($LASTEXITCODE -ne 0) { throw "$What failed (exit $LASTEXITCODE)" } }
 
@@ -84,43 +79,22 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
     Write-Host ("{0}: {1:N0}s" -f $Name, $sw.Elapsed.TotalSeconds)
 }
 
-# Same flags and link line as the emitted bootstrap.ps1, which compiles one shard at a time.
-function Build-Seed {
-    $manifest = Get-Content "$IrDir\MANIFEST.txt"
-    if ($manifest -notcontains 'target: x86_64-pc-windows-msvc') { throw "$IrDir is not Windows IR" }
-    if ($manifest -match '^native-src: ') { throw 'IR has native sources; run its bootstrap.ps1 instead' }
-    $cflags = (($manifest -match '^cflags: ')[0]).Substring(8).Trim() -split '\s+'
-    $listed = @($manifest | Where-Object { $_ -match '^\d{4}-\S+\.ll \d' } | ForEach-Object { ($_ -split ' ')[0] })
-    $shards = @(foreach ($line in Get-Content "$IrDir\SHA256SUMS") {
-        $hash, $name = $line -split '\s+', 2
-        [pscustomobject]@{ Name = $name; Hash = $hash }
-    })
-    foreach ($s in $shards) {
-        if ((Get-FileHash "$IrDir\$($s.Name)").Hash -ne $s.Hash) { throw "SHA-256 mismatch: $($s.Name)" }
-    }
-    $shards = @($shards | Where-Object Name -Like '*.ll')
-    if (-not $listed -or (Compare-Object $listed $shards.Name)) { throw "$IrDir is incomplete" }
-    $obj = Join-Path $work 'seed-obj'
-    if (Test-Path $obj) { Remove-Item -Recurse -Force $obj }
-    New-Item -ItemType Directory $obj | Out-Null
-    $jobs = [Math]::Min(16, [Environment]::ProcessorCount)
-    $shards | ForEach-Object -ThrottleLimit $jobs -Parallel {
-        Push-Location $using:IrDir
-        clang.exe -c @using:cflags $_.Name -o (Join-Path $using:obj "$($_.Name).obj")
-        if ($LASTEXITCODE -ne 0) { throw "clang failed on $($_.Name)" }
-    }
-    $objects = $shards | ForEach-Object { '"' + (Join-Path $obj "$($_.Name).obj").Replace('\', '/') + '"' }
-    [IO.File]::WriteAllLines("$obj\objects.rsp", [string[]]$objects)
-    $link = '-fms-runtime-lib=dll', '-fuse-ld=lld', '-Wl,/Brepro', '-Wl,/NODEFAULTLIB:libcmt', '-Wl,/STACK:8388608',
-        '-Wl,/OPT:REF', '-Wl,/OPT:SAFEICF', '-Wl,/DEBUG:NONE', '--target=x86_64-pc-windows-msvc'
-    $libs = 'kernel32', 'synchronization', 'bcrypt', 'ws2_32', 'legacy_stdio_definitions', 'msvcrt', 'ucrt', 'vcruntime'
-    clang.exe @link -o "$work\blood0.exe" "@$obj\objects.rsp" @($libs | ForEach-Object { "-l$_" })
+# The official compiler, only used for the first build
+$name = Get-Lock 'blood.windows.archive'
+$file = Join-Path $dl $name
+if (-not (Test-Path $file)) {
+    curl.exe -fsSL --retry 3 -o $file "$(Get-Lock 'blood.url')/releases/download/v$(Get-Lock 'blood.version')/$name"
+    Assert-Exit 'Blood download'
 }
-
-if (-not (Test-Path "$work\blood0.exe")) { Invoke-Step 'link blood0 from IR' { Build-Seed } }
+if ((Get-FileHash $file).Hash -ne (Get-Lock 'blood.windows.sha256')) { throw "SHA-256 mismatch: $file" }
+$seed = Join-Path $work 'seed'
+if (Test-Path $seed) { Remove-Item -Recurse -Force $seed }
+New-Item -ItemType Directory $seed | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -xf $file -C $seed
+Assert-Exit 'Blood extract'
 
 $env:BLOOD_STD_STORE = '0'
-$compiler = "$work\blood0.exe"
+$compiler = "$seed\bin\blood.exe"
 $previous = ''
 Push-Location $ws
 try {

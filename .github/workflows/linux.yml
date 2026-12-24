@@ -8,8 +8,7 @@ on:
 permissions:
   contents: read
 
-# Windows is checked by hand on a real Windows 11 machine, see docs/toolchain.md. There is no
-# Windows build of Blood 0.0.19 to download, so a hosted job would have to bootstrap it first.
+# Windows is checked by hand on a real Windows 11 machine, see docs/toolchain.md.
 jobs:
   gate:
     runs-on: ubuntu-24.04

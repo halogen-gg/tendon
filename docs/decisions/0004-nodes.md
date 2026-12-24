@@ -24,7 +24,7 @@ The state is plain memory without anything to clean up, so it is dropped when Go
 
 ## Text, lists and objects as properties
 
-A state is plain memory, because that is all Blood 0.0.19 can read from and write to an address. So a property that is text, a list or an object lives next to the state as a Godot value. Getting or setting one runs no Blood code of the game, which is why a running node can use its own.
+A state is plain memory, because that is all Blood can read from and write to an address. So a property that is text, a list or an object lives next to the state as a Godot value. Getting or setting one runs no Blood code of the game, which is why a running node can use its own.
 
 This has two effects. A trap doesn't undo a change to such a property. And a script that gets an `Array` or `Dictionary` property shares it, as it would with a GDScript class, while Blood gets a copy.
 
