@@ -2,7 +2,7 @@
 /// for a game's own node classes.
 namespace tendon
 
-const USAGE: str = "usage: tendon generate --api FILE --interface FILE --engine VERSION --output DIR --layout DIR\n       tendon nodes --input FILE --callbacks FILE --namespace NAME --output FILE\n"
+const USAGE: str = "usage: tendon generate --api FILE --interface FILE --engine VERSION --output DIR --layout DIR\n       tendon nodes --input FILE --callbacks FILE --namespace NAME --output FILE --properties FILE\n"
 
 priv fn option(args: Vec<str>, name: str) -> str fails { GenError } {
     for i in 0..args.len() {
@@ -58,7 +58,8 @@ priv fn nodes(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { GenErr
     let known: CallbackFile = std.json.decode(std.sys.Fs.read_text(option(args, "--callbacks")?)?)?
     let output = option(args, "--output")?
     let made = emit_nodes(file, known, option(args, "--namespace")?)?
-    std.sys.write_text(output, made)?
+    std.sys.write_text(output, made.entry)?
+    if made.properties != "" { std.sys.write_text(option(args, "--properties")?, made.properties)? }
     std.sys.Stdio.write_out("tendon: wrote $output\n")?
 }
 

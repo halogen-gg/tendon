@@ -1,0 +1,145 @@
+namespace godot_runtime
+
+// Properties a Blood struct can't hold: text, lists and objects. Godot keeps each value as a Variant in
+// a slot behind the node's state. Getting or setting one runs no game code, so it also works while the
+// node is running.
+
+const SLOT: u64 = 24
+const NOTHING: u64 = 0
+
+/// Where a class's slots start, counted from its state.
+priv fn slots_at(size: u64) -> u64 { (size + 7) / 8 * 8 }
+
+/// What a node of this class needs behind its header.
+priv fn body_size(class: ClassRecord) -> u64 { slots_at(class.size) + class.kept * SLOT }
+
+/// Makes the getter `id` and the setter after it use a slot of the class. `text` is what a `String`
+/// starts with; everything else starts empty.
+pub fn Runtime.keep_value(rt: Runtime, id: u64, class: u64, text: std.ffi.CStr) needs { std.Unsafe, godot.raw.Calls } {
+    let e = extension(rt)
+    let owner = class_at(e, class)
+    let c = owner.read()
+    let getter = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
+    let setter = getter.add(1)
+    owner.write(ClassRecord { kept: c.kept + 1, first_kept: if c.kept == 0 { id } else { c.first_kept }, ..c })
+    getter.write(MethodRecord { slot: c.kept + 1, text: text.as_ptr(), ..getter.read() })
+    setter.write(MethodRecord { slot: c.kept + 1, ..setter.read() })
+}
+
+priv fn drop_cell(base: u64, at: u64, kind: i32) needs { std.Unsafe, godot.raw.Calls } {
+    if kind == godot.raw.VARIANT_TYPE_STRING || is_container(kind) { godot.end(base, at, kind) }
+}
+
+priv fn to_variant(rt: Runtime, kind: i32, variant: u64, value: u64) needs { std.Unsafe, godot.raw.Calls } {
+    godot.raw.Calls.call_variant_from_type_constructor_func(rt.table().get_variant_from_type_constructor(kind), variant, value)
+}
+priv fn from_variant(rt: Runtime, kind: i32, value: u64, variant: u64) needs { std.Unsafe, godot.raw.Calls } {
+    godot.raw.Calls.call_type_from_variant_constructor_func(rt.table().get_variant_to_type_constructor(kind), value, variant)
+}
+
+/// Gives every slot of a new node its first value.
+priv fn start_slots(rt: Runtime, class: ClassRecord, state: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if class.kept == 0 { return }
+    let methods = std.ffi.Ptr.from_raw<MethodRecord>(extension(rt).methods)
+    let cell = rt.alloc(CELL)
+    assert cell != 0
+    let id = class.first_kept
+    let done: u64 = 0
+    while done < class.kept {
+        let m = methods.read_at(id)
+        id += 1
+        if m.slot == 0 || m.count != 0 { continue }
+        for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
+        if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) { godot.make(rt.user(), cell, m.returns) }
+        to_variant(rt, m.returns, state + slots_at(class.size) + done * SLOT, cell)
+        drop_cell(rt.user(), cell, m.returns)
+        done += 1
+    }
+    rt.release(cell)
+}
+
+priv fn end_slots(rt: Runtime, class: ClassRecord, state: u64) needs { std.Unsafe, godot.raw.Calls } {
+    for i in 0..class.kept { rt.table().variant_destroy(state + slots_at(class.size) + i * SLOT) }
+}
+
+/// The slot of a getter or setter, or 0 after saying why not.
+priv fn slot_of(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    if !rt.on_main_thread() {
+        rt.reject(c"Blood nodes can only be used on the main thread", c"property")
+        return 0
+    }
+    let .Some(me) = rt.instance(handle) else {
+        rt.reject(c"A Blood node was used after it was freed", c"property")
+        return 0
+    }
+    let head = std.ffi.Ptr.from_raw<Header>(me.value.to_u64())
+    if head.read().class != m.class {
+        rt.reject(c"A Blood node was used as another class", c"property")
+        return 0
+    }
+    head.add(1).raw() + slots_at(class_at(extension(rt), m.class).read().size) + (m.slot - 1) * SLOT
+}
+
+/// Moves the Variant at `fresh` into the slot, then frees the old one. Freeing can run scripts, so the
+/// slot has its new value by then.
+priv fn replace(rt: Runtime, slot: u64, fresh: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let at = std.ffi.MutPtr.from_raw<u64>(slot)
+    let new_ = std.ffi.MutPtr.from_raw<u64>(fresh)
+    for i in 0..SLOT / 8 {
+        let old = at.read_at(i)
+        at.write_at(i, new_.read_at(i))
+        new_.write_at(i, old)
+    }
+    rt.table().variant_destroy(fresh)
+}
+
+/// A typed get or set.
+pub fn kept_ptrcall(m: MethodRecord, handle: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let rt = Runtime.from_userdata(m.runtime)
+    let slot = slot_of(rt, m, handle)
+    if slot == 0 { return }
+    if m.count == 0 {
+        if m.returns == godot.raw.VARIANT_TYPE_OBJECT {
+            give_object(rt, ret, rt.table().variant_get_object_instance_id(slot))
+        } else {
+            // Godot put an empty value there.
+            godot.end(rt.user(), ret, m.returns)
+            from_variant(rt, m.returns, ret, slot)
+        }
+        return
+    }
+    let fresh = rt.alloc(SLOT)
+    assert fresh != 0
+    to_variant(rt, m.types[0], fresh, address(args, 0))
+    replace(rt, slot, fresh)
+    rt.release(fresh)
+}
+
+/// A get or set by name.
+pub fn kept_call(m: MethodRecord, handle: u64, args: u64, count: i64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>)
+    needs { std.Unsafe, godot.raw.Calls } {
+    let rt = Runtime.from_userdata(m.runtime)
+    let t = rt.table()
+    let slot = slot_of(rt, m, handle)
+    if slot == 0 || !accepts(rt.user(), t, m, args, count, error) { return }
+    if m.count == 0 {
+        t.variant_new_copy(ret, slot)
+    } else {
+        let given = address(args, 0)
+        let kind = m.types[0]
+        let fresh = rt.alloc(SLOT + CELL)
+        assert fresh != 0
+        if t.variant_get_type(given) == kind {
+            t.variant_new_copy(fresh, given)
+        } else {
+            let cell = fresh + SLOT
+            std.ffi.MutPtr.from_raw<u64>(cell).write(NOTHING)
+            if t.variant_get_type(given) != godot.raw.VARIANT_TYPE_NIL { from_variant(rt, kind, cell, given) }
+            to_variant(rt, kind, fresh, cell)
+            drop_cell(rt.user(), cell, kind)
+        }
+        replace(rt, slot, fresh)
+        rt.release(fresh)
+    }
+    error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+}

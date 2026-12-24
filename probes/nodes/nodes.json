@@ -66,6 +66,30 @@
     { "name": "TendonCrate", "parent": "RigidBody3D", "state": "nodes.Crate", "callbacks": ["integrate_forces", "input_event", "mouse_enter", "mouse_exit"] },
     { "name": "TendonGround", "parent": "TileMapLayer", "state": "nodes.Ground", "callbacks": ["use_tile_data_runtime_update", "tile_data_runtime_update"] },
     { "name": "TendonBend", "parent": "SkeletonModifier3D", "state": "nodes.Bend", "callbacks": ["process_modification_with_delta"] },
+    { "name": "TendonLevel", "parent": "Resource", "state": "nodes.Level",
+      "properties": [
+        { "name": "title", "type": "String", "default": "Untitled \"$5\" \\ é" },
+        { "name": "par", "type": "int", "range": "0,100,1" },
+        { "name": "difficulty", "type": "int", "choices": "Easy,Normal,Hard" },
+        { "name": "sky", "type": "Color" },
+        { "name": "spawn", "type": "Vector3" },
+        { "name": "music", "type": "String", "files": "*.ogg,*.wav" },
+        { "name": "sizes", "type": "PackedInt32Array" },
+        { "name": "waves", "type": "Array" },
+        { "name": "info", "type": "Dictionary" },
+        { "name": "icon", "type": "Texture2D" },
+        { "name": "next", "type": "Resource" }
+      ],
+      "methods": [
+        { "name": "add_wave", "arguments": [{ "name": "size", "type": "int" }], "returns": "int" },
+        { "name": "describe", "returns": "String" },
+        { "name": "clear" },
+        { "name": "change_then_trap" }
+      ],
+      "signals": [{ "name": "grown", "arguments": [{ "name": "size", "type": "int" }] }] },
+    { "name": "TendonGuide", "parent": "Node", "state": "nodes.Guide",
+      "properties": [{ "name": "target", "type": "Node2D" }],
+      "methods": [{ "name": "target_name", "returns": "String" }] },
     { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }
   ]
 }

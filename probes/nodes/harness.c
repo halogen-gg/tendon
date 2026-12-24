@@ -47,9 +47,9 @@ int main(int argc, char **argv) {
     GDExtensionInitialization init = {0};
     check(entry(find, &token, &init) == 1, "entry accepts the engine");
     levels(&init, true);
-    check(classes == 12 && properties == 7 && signals == 2 && errors == 0, "classes, properties and signals registered");
+    check(classes == 14 && properties == 19 && signals == 3 && errors == 0, "classes, properties and signals registered");
     init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
-    check(classes == 12, "registering twice does nothing");
+    check(classes == 14, "registering twice does nothing");
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     check(classes == 0 && errors == 0, "unregistering twice does nothing");

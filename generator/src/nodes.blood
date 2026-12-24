@@ -29,6 +29,12 @@ pub struct NodeProperty {
     @std.Json(rename: "type") ty: str
     /// For numbers: `min,max,step`, as in `@export_range`.
     range: Option<str>
+    /// For numbers and text: `Easy,Normal,Hard`, as in `@export_enum`.
+    choices: Option<str>
+    /// For text that is a path: `*.txt,*.json`, as in `@export_file`.
+    files: Option<str>
+    /// What a `String` starts with. For plain types the struct says it.
+    default: Option<str>
 }
 
 @derive(std.Json)
@@ -83,6 +89,12 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
             "OBJECT"
         }
     }
+}
+
+/// Text inside quotes in Blood.
+priv fn quote(text: str, what: str) -> str fails { GenError } {
+    for i in 0..text.len() { if text.byte(i) < 32 || text.byte(i) == 127 { fail GenError.Unsupported { why: "$what has text with a control character" } } }
+    text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$")
 }
 
 /// How the entry file writes what `variant_type` returned.
@@ -175,7 +187,51 @@ priv fn arm(label: str, c: NodeClass, body: str) -> str {
     "        $label => {\n            let s = std.ffi.Ptr.from_raw<${c.state}>(e.state).read()\n            let me = godot.${c.parent}.from_id(e.object_id)\n$body            if e.is_alive() { std.ffi.MutPtr.from_raw<${c.state}>(e.state).write(s) }\n        }\n"
 }
 
-pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str fails { GenError } {
+/// Where a state's functions live: `game` for `game.Player`.
+priv fn home_of(state: str) -> str {
+    let parts = std.text.split(state, ".")
+    let out = ""
+    for i in 0..parts.len() - 1 { out.push("${if i == 0 { "" } else { "." }}${parts[i]}") }
+    out
+}
+
+/// The two functions a game uses for a property Godot keeps.
+priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenError } {
+    let parts = std.text.split(c.state, ".")
+    if parts.len() < 2 { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" needs a namespace" } }
+    let owner = parts[parts.len() - 1].clone()
+    let me = if c.parent == "Object" { "me" } else { "me.as_object()" }
+    let item = packed_item(p.ty)
+    let ty = "godot.Dictionary"
+    let case = p.ty.clone()
+    let empty = "godot.Dictionary.new()"
+    if kind == "STRING" {
+        ty = "str"
+        case = "Text"
+        empty = "\"\""
+    } else if kind == "ARRAY" || item != "" {
+        ty = if item == "" { "Vec<godot.Variant>" } else { "Vec<$item>" }
+        empty = "[]"
+    }
+    let get = "match $me.get(\"${p.name}\") { .$case { value } => value.clone(), _ => $empty }"
+    let set = "$me.set(\"${p.name}\", godot.Variant.$case { value: value.clone() })"
+    if kind == "OBJECT" {
+        ty = "Option<godot.${p.ty}>"
+        get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"
+        set = "$me.set(\"${p.name}\", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })"
+    }
+    "\npub fn $owner.${ident(p.name)}(me: godot.${c.parent}) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.${c.parent}, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
+}
+
+pub struct NodeCode {
+    entry: str
+    /// Functions for the properties Godot keeps, in the game's own namespace. Empty without any.
+    properties: str
+}
+
+pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeCode fails { GenError } {
+    let home = ""
+    let accessors = ""
     if file.classes.len() == 0 { fail GenError.Unsupported { why: "the file lists no classes" } }
     let register = ""
     let create = ""
@@ -239,6 +295,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
             }
         }
         if c.properties is .Some(list) {
+            let before = accessors.len()
             for p in list {
                 let what = "property ${c.name}.${p.name}"
                 check_name(p.name, "property of ${c.name}")?
@@ -246,21 +303,51 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
                     if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
                 }
                 let kind = variant_type(known, p.ty, what)?
-                if any(["OBJECT", "STRING", "ARRAY", "DICTIONARY", "ANY"], kind) || packed_item(p.ty) != "" { fail GenError.Unsupported { why: "$what has type ${p.ty}, which can't be kept in a node's state yet" } }
-                let hint = p.range ?? ""
+                if kind == "ANY" { fail GenError.Unsupported { why: "$what has type Variant, which a property can't have yet" } }
+                let object = kind == "OBJECT"
+                let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY"], kind) || packed_item(p.ty) != ""
+                let class = if object { p.ty.clone() } else { "" }
+                let family = known.above(p.ty)
+                if object && !any_text(family, "Resource") && !any_text(family, "Node") { fail GenError.Unsupported { why: "$what has type ${p.ty}, but only a Resource or a Node can be a property" } }
+                if p.default is .Some(_) && kind != "STRING" { fail GenError.Unsupported { why: "$what has a default, which only a String takes here. For numbers and value types it is in the struct" } }
+                let start = quote(p.default ?? "", what)?
+                let hint = (p.range ?? "").clone()
                 if hint != "" && kind != "INT" && kind != "FLOAT" { fail GenError.Unsupported { why: "$what has a range but is not a number" } }
                 for i in 0..hint.len() {
                     let b = hint.byte(i)
                     if !((b >= 48 && b <= 57) || (b >= 44 && b <= 46)) { fail GenError.Unsupported { why: "$what has a bad range \"$hint\"" } }
                 }
-                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"\", functions)\n")
+                let shown = if hint == "" { "0" } else { "1" }
+                let hints: u64 = if hint == "" { 0 } else { 1 }
+                if p.choices is .Some(list) {
+                    if kind != "INT" && kind != "STRING" { fail GenError.Unsupported { why: "$what has choices but is not an int or a String" } }
+                    shown = "2"
+                    hint = quote(list, what)?
+                    hints += 1
+                }
+                if p.files is .Some(list) {
+                    if kind != "STRING" { fail GenError.Unsupported { why: "$what has files but is not a String" } }
+                    shown = "13"
+                    hint = quote(list, what)?
+                    hints += 1
+                }
+                if hints > 1 { fail GenError.Unsupported { why: "$what can have one of range, choices and files" } }
+                if object {
+                    shown = if any_text(family, "Resource") { "17" } else { "34" }
+                    hint = p.ty.clone()
+                }
+                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", functions)\n")
                 let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state)"
-                methods.push("        $next => ${write_result(p.ty, "$state.read().${ident(p.name)}")},\n")
-                register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"\")\n")
+                if kept { accessors.push(accessor(c, p, kind)?) } else { methods.push("        $next => ${write_result(p.ty, "$state.read().${ident(p.name)}")},\n") }
+                register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
-                methods.push("        ${next + 1} => $state.write(${c.state} { ${ident(p.name)}: ${read_argument(p.ty, 0)}, ..$state.read() }),\n")
-                register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, ${if hint == "" { "0" } else { "1" }}, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
+                if !kept { methods.push("        ${next + 1} => $state.write(${c.state} { ${ident(p.name)}: ${read_argument(p.ty, 0)}, ..$state.read() }),\n") } else { register.push("    rt.keep_value($next, $id, c\"$start\")\n") }
+                register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $shown, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
                 next += 2
+            }
+            if accessors.len() > before {
+                if home != "" && home != home_of(c.state) { fail GenError.Unsupported { why: "${c.name} has text, lists or objects as properties, and so has a class in another namespace. Put their states in one namespace" } }
+                home = home_of(c.state)
             }
         }
     }
@@ -270,7 +357,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
     for name in objects {
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
     }
-    out
+    NodeCode { entry: out, properties: if accessors == "" { "" } else { "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $home\n$accessors" } }
 }
 
 const ENTRY: str = """
@@ -473,6 +560,10 @@ const ENTRY: str = """
     pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
+            if m.slot != 0 {
+                godot_runtime.kept_ptrcall(m, handle, args, ret)
+                return
+            }
             if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
                 provide { godot.Godot.At(e.context) } { run_method(e, m.id, args, ret) }
                 e.leave()
@@ -506,6 +597,10 @@ const ENTRY: str = """
             let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
             // Set first and cleared last, so a trap in between reaches the script as a failed call.
             status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
+            if m.slot != 0 {
+                godot_runtime.kept_call(m, handle, args, count, ret, status)
+                return
+            }
             if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
                 if godot_runtime.unpack(e, m, args, count, status) is .Some(u) {
                     provide { godot.Godot.At(e.context) } { run_method(e, m.id, u.args, u.ret) }

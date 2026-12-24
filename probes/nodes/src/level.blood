@@ -1,0 +1,54 @@
+namespace nodes
+
+/// A resource with a bit of everything. `properties.blood` has the functions for what isn't in here.
+@derive(Copy)
+pub struct Level {
+    par: i64 = 3
+    difficulty: i64 = 1
+    sky: godot.Color = godot.Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }
+    spawn: godot.Vector3 = godot.Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+}
+
+pub fn Level.new() -> Level { Level { } }
+
+/// Uses its own properties while it is running.
+pub fn Level.add_wave(mut l: Level, me: godot.Resource, size: i64) -> i64 needs { godot.Godot } {
+    let sizes = Level.sizes(me)
+    sizes.push(size.to_i32())
+    Level.set_sizes(me, sizes)
+    Level.set_title(me, "${Level.title(me)}!")
+    let info = Level.info(me)
+    info.set("waves", godot.Variant.Int { value: Level.sizes(me).len().to_i64() })
+    Level.set_info(me, info)
+    l.par += 1
+    me.emit_changed()
+    me.as_object().emit_signal("grown", [godot.Variant.Int { value: size }])
+    Level.sizes(me).len().to_i64()
+}
+
+pub fn Level.describe(mut l: Level, me: godot.Resource) -> str needs { godot.Godot } {
+    let icon = match Level.icon(me) { .Some(i) => "${i.get_width()} wide", .None => "no icon" }
+    let next = match Level.next(me) { .Some(n) => n.get_name(), .None => "nothing" }
+    "${Level.title(me)}, ${Level.waves(me).len()} waves, $icon, then $next"
+}
+
+pub fn Level.clear(mut l: Level, me: godot.Resource) needs { godot.Godot } {
+    Level.set_title(me, "")
+    Level.set_waves(me, [])
+    Level.set_icon(me, .None)
+}
+
+pub fn Level.change_then_trap(mut l: Level, me: godot.Resource) needs { godot.Godot } {
+    l.par = 99
+    Level.set_title(me, "changed")
+    assert Level.waves(me).len() == 99
+}
+
+/// A node with a property that is another node.
+@derive(Copy)
+pub struct Guide { }
+
+pub fn Guide.new() -> Guide { Guide { } }
+pub fn Guide.target_name(mut g: Guide, me: godot.Node) -> str needs { godot.Godot } {
+    match Guide.target(me) { .Some(t) => t.as_node().get_name(), .None => "nobody" }
+}

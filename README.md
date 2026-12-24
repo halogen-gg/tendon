@@ -32,8 +32,8 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 ## Where things stand
 
 > [!WARNING]
-> Tendon is experimental. You can write a small 2D game with it, but custom resources
-> are still missing. Blood is pre-alpha too, so expect both to break.
+> Tendon is experimental. You can write a small 2D game with it. 3D works in our tests,
+> but has no example yet. Blood is pre-alpha too, so expect both to break.
 
 | | Milestone | |
 |---|---|---|

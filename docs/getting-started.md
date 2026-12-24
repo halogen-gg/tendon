@@ -61,9 +61,35 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 | `name`, `parent` | The class in Godot and what it extends |
 | `state` | The Blood struct, with its namespace |
 | `callbacks` | Godot's overridable methods without the underscore, such as `ready`, `process`, `input` or `draw`. See below |
-| `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. Numbers can have a `range` |
+| `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. For text, lists and objects see below. Numbers can have a `range` |
 | `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, `Dictionary`, packed arrays, `Variant` for any value, and a class name for objects |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
+
+### Text, lists and objects as properties
+
+A Blood struct can't hold these, so Godot keeps the value and it isn't a field. The type can be `String`,
+`Array`, `Dictionary`, a packed array, or any `Resource` or `Node` class. `build` writes two functions for
+each into `src/properties.blood`:
+
+```blood
+pub fn Level.finish(mut l: Level, me: godot.Resource) needs { godot.Godot } {
+    Level.set_title(me, "${Level.title(me)} (done)")
+}
+```
+
+| Extra key | For | In the inspector |
+|---|---|---|
+| `default` | `String` | What it starts with. The other types start empty |
+| `choices` | `int`, `String` | A menu, from `"Easy,Normal,Hard"` |
+| `files` | `String` | A file picker, from `"*.txt,*.json"` |
+
+If a callback fails, changes to these values stay, unlike changes to the struct.
+
+### Resources
+
+A class can extend `Resource`. Godot saves and loads its properties in `.tres` and `.res` files, and it is
+freed with its last reference. `probes/nodes/src/level.blood` is a complete one. Load them with
+`ResourceLoader.load`; Blood classes can't be made on another thread, so not with `load_threaded_request`.
 
 ### Callbacks
 

@@ -87,7 +87,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(1, 0, c"get_times", c"Greeter.times", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(2, 0, c"set_times", c"Greeter.times", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_property(0, c"times", godot.raw.VARIANT_TYPE_INT, 1, c"1,5,1", c"set_times", c"get_times")
+    rt.add_property(0, c"times", godot.raw.VARIANT_TYPE_INT, c"", 1, c"1,5,1", c"set_times", c"get_times")
 }
 
 @c_fn("tendon_create")
@@ -212,6 +212,10 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
 pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let m = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata).read()
+        if m.slot != 0 {
+            godot_runtime.kept_ptrcall(m, handle, args, ret)
+            return
+        }
         if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
             provide { godot.Godot.At(e.context) } { run_method(e, m.id, args, ret) }
             e.leave()
@@ -245,6 +249,10 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
+        if m.slot != 0 {
+            godot_runtime.kept_call(m, handle, args, count, ret, status)
+            return
+        }
         if godot_runtime.enter(m.runtime, m.class, handle) is .Some(e) {
             if godot_runtime.unpack(e, m, args, count, status) is .Some(u) {
                 provide { godot.Godot.At(e.context) } { run_method(e, m.id, u.args, u.ret) }

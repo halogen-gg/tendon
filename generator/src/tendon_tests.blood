@@ -409,7 +409,7 @@ test "a double precision or malformed dump is refused" {
     assert typed(API.replace("\"is_vararg\":true,", "")).starts_with("bad JSON at ")
 }
 
-const KNOWN: str = r#"{"engine":"4.8-stable","classes":[{"name":"Object","parent":""},{"name":"Node","parent":"Object"},{"name":"Node2D","parent":"Node"},{"name":"Control","parent":"Node"},{"name":"StyleBox","parent":"Object"}],
+const KNOWN: str = r#"{"engine":"4.8-stable","classes":[{"name":"Object","parent":""},{"name":"Node","parent":"Object"},{"name":"Node2D","parent":"Node"},{"name":"Control","parent":"Node"},{"name":"StyleBox","parent":"Object"},{"name":"Resource","parent":"Object"}],
 "callbacks":[{"class":"Node","name":"_ready","hash":2,"arguments":[],"returns":""},{"class":"Node","name":"_process","hash":4,"arguments":[{"type":"float","required":false}],"returns":""},
 {"class":"Control","name":"_drop","hash":5,"arguments":[{"type":"Variant","required":false},{"type":"Node","required":true},{"type":"Node","required":false}],"returns":"Variant"},
 {"class":"Control","name":"_draw","hash":6,"arguments":[],"returns":""},{"class":"StyleBox","name":"_draw","hash":7,"arguments":[],"returns":"Object"}]}"#
@@ -420,7 +420,7 @@ const NODES: str = r#"{"classes":[{"name":"Player","parent":"Node2D","state":"ga
 "signals":[{"name":"hit","arguments":[{"name":"at","type":"Vector2"}]}]}]}"#
 
 priv fn nodes_of(text: str) -> str {
-    try { emit_nodes(std.json.decode(text)?, std.json.decode(KNOWN)?, "game.entry")? } catch {
+    try { emit_nodes(std.json.decode(text)?, std.json.decode(KNOWN)?, "game.entry")?.entry } catch {
         GenError.Unsupported { why } => "refused: $why"
         std.json.Bad { .. } => "bad JSON"
     }
@@ -435,7 +435,7 @@ test "node classes are registered and dispatched with exact types" {
     assert out.contains("rt.add_argument(c\"other\", godot.raw.VARIANT_TYPE_OBJECT, c\"Node\")")
     assert out.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))")
     assert out.contains("godot_runtime.ret_text(e, ret, game.Player.r#match(mut s, me, godot_runtime.arg_plain<i64>(args, 0), object_Node(godot_runtime.arg_object(e, args, 1))))")
-    assert out.contains("rt.add_property(0, c\"speed\", godot.raw.VARIANT_TYPE_FLOAT, 1, c\"0,10,0.5\", c\"set_speed\", c\"get_speed\")")
+    assert out.contains("rt.add_property(0, c\"speed\", godot.raw.VARIANT_TYPE_FLOAT, c\"\", 1, c\"0,10,0.5\", c\"set_speed\", c\"get_speed\")")
     assert out.contains("write(game.Player { speed: godot_runtime.arg_plain<f64>(args, 0), ..")
 }
 
@@ -472,8 +472,44 @@ test "methods take and return containers and objects" {
     let any_value = nodes_of(NODES.replace("\"String\"", "\"Variant\""))
     assert any_value.contains("godot_runtime.ret_variant(e, ret, game.Player.r#match(") && any_value.contains("godot_runtime.ANY, c\"\", functions)")
     assert nodes_of(NODES.replace("\"String\"", "\"PackedStringArray\"")).contains("godot_runtime.ret_texts(e, ret, game.Player.r#match(")
-    assert nodes_of(NODES.replace("\"float\"", "\"Array\"")) == "refused: property Player.speed has type Array, which can't be kept in a node's state yet"
     assert nodes_of(NODES.replace("\"float\"", "\"Variant\"")).starts_with("refused: property Player.speed has type Variant")
+}
+
+/// The functions for the properties Godot keeps, with `property` as the only one.
+priv fn kept_of(property: str) -> str {
+    let list = "{\"classes\":[{\"name\":\"Level\",\"parent\":\"Resource\",\"state\":\"game.Level\",\"properties\":[$property]}]}"
+    try {
+        let made = emit_nodes(std.json.decode(list)?, std.json.decode(KNOWN)?, "game.entry")?
+        "${made.properties}${made.entry}"
+    } catch {
+        GenError.Unsupported { why } => "refused: $why"
+        std.json.Bad { .. } => "bad JSON"
+    }
+}
+
+test "text, lists and objects as properties are kept by Godot" {
+    let text = kept_of("{\"name\":\"title\",\"type\":\"String\",\"default\":\"a \\\"b\\\" $$c \\\\ d\"}")
+    assert text.contains("namespace game\n") && text.contains("pub fn Level.title(me: godot.Resource) -> str needs")
+    assert text.contains("rt.keep_value(0, 0, c\"a \\\"b\\\" $$$$c \\\\ d\")\n")
+    assert text.contains("rt.add_property(0, c\"title\", godot.raw.VARIANT_TYPE_STRING, c\"\", 0, c\"\", c\"set_title\", c\"get_title\")")
+    assert kept_of("{\"name\":\"at\",\"type\":\"PackedVector2Array\"}").contains("pub fn Level.set_at(me: godot.Resource, value: Vec<godot.Vector2>)")
+    let next = kept_of("{\"name\":\"next\",\"type\":\"Resource\"}")
+    assert next.contains("-> Option<godot.Resource> needs") && next.contains("VARIANT_TYPE_OBJECT, c\"Resource\", 17, c\"Resource\"")
+    assert kept_of("{\"name\":\"to\",\"type\":\"Node2D\"}").contains("VARIANT_TYPE_OBJECT, c\"Node2D\", 34, c\"Node2D\"")
+    assert kept_of("{\"name\":\"level\",\"type\":\"int\",\"choices\":\"Easy,Hard\"}").contains("VARIANT_TYPE_INT, c\"\", 2, c\"Easy,Hard\"")
+    assert kept_of("{\"name\":\"file\",\"type\":\"String\",\"files\":\"*.txt\"}").contains("VARIANT_TYPE_STRING, c\"\", 13, c\"*.txt\"")
+    // Without any, there is no second file.
+    assert kept_of("{\"name\":\"par\",\"type\":\"int\"}").starts_with("// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace game.entry")
+}
+
+test "mistakes in properties are explained" {
+    assert kept_of("{\"name\":\"x\",\"type\":\"Object\"}") == "refused: property Level.x has type Object, but only a Resource or a Node can be a property"
+    assert kept_of("{\"name\":\"x\",\"type\":\"int\",\"default\":\"3\"}").starts_with("refused: property Level.x has a default, which only a String takes here")
+    assert kept_of("{\"name\":\"x\",\"type\":\"float\",\"choices\":\"a\"}") == "refused: property Level.x has choices but is not an int or a String"
+    assert kept_of("{\"name\":\"x\",\"type\":\"int\",\"files\":\"*\"}") == "refused: property Level.x has files but is not a String"
+    assert kept_of("{\"name\":\"x\",\"type\":\"String\",\"files\":\"*\",\"choices\":\"a\"}") == "refused: property Level.x can have one of range, choices and files"
+    assert kept_of("{\"name\":\"x\",\"type\":\"String\",\"default\":\"a\\nb\"}") == "refused: property Level.x has text with a control character"
+    assert kept_of("{\"name\":\"x\",\"type\":\"Variant\"}") == "refused: property Level.x has type Variant, which a property can't have yet"
 }
 
 test "mistakes in the list of nodes are explained" {
@@ -485,7 +521,6 @@ test "mistakes in the list of nodes are explained" {
     assert nodes_of(NODES.replace("\"Vector2\"", "\"StringName\"")) == "refused: argument at of signal Player.hit has unknown type \"StringName\""
     assert nodes_of(NODES.replace("\"hit\"", "\"get_speed\"")) == "refused: Player has two members called get_speed"
     assert nodes_of(NODES.replace("\"by\"", "\"other\"")) == "refused: method Player.match has two arguments called other"
-    assert nodes_of(NODES.replace("\"float\"", "\"String\"")) == "refused: property Player.speed has type String, which can't be kept in a node's state yet"
     assert nodes_of(NODES.replace("0,10,0.5", "0,\\\"")) == "refused: property Player.speed has a bad range \"0,\"\""
     assert nodes_of(NODES.replace("game.Player", "game.Player) evil(")) == "refused: state of Player \"Player) evil(\" is not a valid name"
 }

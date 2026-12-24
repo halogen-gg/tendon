@@ -22,6 +22,12 @@ Game code gets the engine through `needs { godot.Godot }`, which only a running 
 
 The state is plain memory without anything to clean up, so it is dropped when Godot frees the node, and no Blood code runs then. Code that wants to clean up does so in `exit_tree`.
 
+## Text, lists and objects as properties
+
+A state is plain memory, because that is all Blood 0.0.19 can read from and write to an address. So a property that is text, a list or an object lives next to the state as a Godot value. Getting or setting one runs no Blood code of the game, which is why a running node can use its own.
+
+This has two effects. A trap doesn't undo a change to such a property. And a script that gets an `Array` or `Dictionary` property shares it, as it would with a GDScript class, while Blood gets a copy.
+
 ## A script can pass anything
 
 A script that calls a method by name isn't checked by Godot. The runtime converts what Godot itself would convert, and refuses the rest with Godot's usual error. That includes an object of the wrong class, since calling a `Node` method on something else would corrupt memory. `null` and freed objects arrive as nothing.
@@ -58,7 +64,8 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- Text, objects, arrays, dictionaries and `Variant` as properties.
+- `Variant`, typed arrays, and Blood classes by name as the type of a property. Use `Array`, or the Godot class it extends.
+- Making Blood nodes or resources on another thread, which includes `ResourceLoader.load_threaded_request`.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.
 - Most overridable methods. Godot has 1,449, and 37 can be written in Blood: the ones for input, drawing, controls, buttons, mouse picking, physics bodies, tiles and skeletons. Most others replace a part of the engine. `sdk/generated/manifest.json` has both lists.
 - Running in the editor. The editor shows placeholders with the right properties and defaults.

@@ -43,7 +43,8 @@ SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
 NODE_CHECKS = 104
 CALLBACK_CHECKS = 26
-MIN_TESTS = 23
+RESOURCE_CHECKS = 35
+MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -276,9 +277,12 @@ class Gate:
         for name, data in made["first"].items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
         for name, namespace, folder in NODE_LISTS:
-            self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--callbacks", self.work / "sdk" / "generated" / "callbacks.json", "--namespace", namespace, "--output", self.work / "entry.blood")
+            self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--callbacks", self.work / "sdk" / "generated" / "callbacks.json", "--namespace", namespace, "--output", self.work / "entry.blood", "--properties", self.work / "properties.blood")
             require((self.work / folder / "src" / "entry.blood").read_bytes().replace(b"\r\n", b"\n") == (self.work / "entry.blood").read_bytes(),
                     f"the callbacks of {name} are stale or were edited")
+            fresh, kept = (path.read_bytes().replace(b"\r\n", b"\n") if path.is_file() else None for path in (self.work / "properties.blood", self.work / folder / "src" / "properties.blood"))
+            require(fresh == kept, f"the properties of {name} are stale or were edited")
+            (self.work / "properties.blood").unlink(missing_ok=True)
         code, _, _ = self.run("generate", tool, "generate", "--api", self.api / "extension_api.json",
                               "--interface", self.api / "gdextension_interface.json", "--engine", "4.7-stable",
                               "--output", self.work / "wrong", "--layout", self.work / "wrong")
@@ -403,11 +407,14 @@ class Gate:
         text = self.play("nodes", "--quit-after", "5000", "res://callbacks.tscn", project=project)
         self.checks(text, CALLBACK_CHECKS)
         require("ERROR" not in text and "leaked" not in text, "Godot reported an error during the callbacks")
+        text = self.play("nodes", "--quit-after", "5000", "res://resources.tscn", project=project)
+        self.checks(text, RESOURCE_CHECKS)
+        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error, or resources were leaked")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS} checks from GDScript and Blood"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS} checks from GDScript and Blood"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
