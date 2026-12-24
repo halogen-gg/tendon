@@ -83,10 +83,10 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_signal(0, c"greeted")
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(0, 0, c"greet", c"Greeter.greet", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(1, 0, c"get_times", c"Greeter.times", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_method(0, 0, c"greet", c"Greeter.greet", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(1, 0, c"get_times", c"Greeter.times", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(2, 0, c"set_times", c"Greeter.times", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(2, 0, c"set_times", c"Greeter.times", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(0, c"times", godot.raw.VARIANT_TYPE_INT, 1, c"1,5,1", c"set_times", c"get_times")
 }
 
@@ -114,13 +114,19 @@ pub fn create(class: u64, notify: u8) -> u64 {
 @c_fn("tendon_guarded_create")
 pub fn guarded_create(class: u64, notify: u8) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let .Some(made) = godot_runtime.begin_node(class) else { return 0 }
+        // `new` comes first: if it traps, there is nothing to clean up.
+        let made: Option<godot_runtime.Made> = .None
         match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
-            0 => std.ffi.MutPtr.from_raw<hello.Greeter>(made.state).write(hello.Greeter.new()),
+            0 => {
+                let first = hello.Greeter.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<hello.Greeter>(m.state).write(first) }
+            }
             _ => {}
         }
-        godot_runtime.finish_node(class, made, notify != 0)
-        made.object
+        let .Some(done) = made else { return 0 }
+        godot_runtime.finish_node(class, done, notify != 0)
+        done.object
     } }
 }
 

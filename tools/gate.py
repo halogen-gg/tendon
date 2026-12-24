@@ -41,7 +41,9 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-MIN_TESTS = 22
+NODE_CHECKS = 85
+CALLBACK_CHECKS = 26
+MIN_TESTS = 23
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -388,22 +390,24 @@ class Gate:
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
             require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
         text = self.play("nodes", *tendon.FIRST_SCAN, project=project)
-        require("ERROR" not in text, "the editor reported an error")
+        # The editor makes one of each class to read its defaults. TendonBroken can't be made.
+        errors = [line for line in text.splitlines() if "ERROR" in line]
+        require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         text = self.play("nodes", "--quit-after", "2000", project=project)
-        self.checks(text, 68)
+        self.checks(text, NODE_CHECKS)
         require("leaked" not in text, "objects were leaked")
         require("ERROR" not in text.split("mistakes start")[0], "Godot reported an error")
-        for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "contains itself", "Cannot convert argument 1 from String to int",
+        for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "contains itself", "Cannot convert argument 1 from String to int", "Cannot convert argument 1 from Object to Object",
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
         text = self.play("nodes", "--quit-after", "5000", "res://callbacks.tscn", project=project)
-        self.checks(text, 26)
+        self.checks(text, CALLBACK_CHECKS)
         require("ERROR" not in text and "leaked" not in text, "Godot reported an error during the callbacks")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return "94 checks from GDScript and Blood"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS} checks from GDScript and Blood"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
@@ -416,7 +420,7 @@ class Gate:
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
         for _ in range(LAUNCHES):
             text = self.play("shutdown", "--quit-after", "2000", project=project)
-            self.checks(text, 68)
+            self.checks(text, NODE_CHECKS)
             require("leaked" not in text and "never freed" not in text, "something was left behind at shutdown")
         api = self.work / "sdk" / "generated" / "api.blood"
         text = api.read_text(encoding="utf-8")

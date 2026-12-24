@@ -15,6 +15,16 @@
       "methods": [
         { "name": "report", "returns": "String" },
         { "name": "copies", "returns": "String" },
+        { "name": "same", "arguments": [{ "name": "value", "type": "Variant" }], "returns": "Variant" },
+        { "name": "reverse", "arguments": [{ "name": "list", "type": "Array" }], "returns": "Array" },
+        { "name": "merge", "arguments": [{ "name": "a", "type": "Dictionary" }, { "name": "b", "type": "Dictionary" }], "returns": "Dictionary" },
+        { "name": "double", "arguments": [{ "name": "points", "type": "PackedVector2Array" }], "returns": "PackedVector2Array" },
+        { "name": "sort_names", "arguments": [{ "name": "names", "type": "PackedStringArray" }], "returns": "PackedStringArray" },
+        { "name": "sum", "arguments": [{ "name": "bytes", "type": "PackedByteArray" }], "returns": "int" },
+        { "name": "child", "arguments": [{ "name": "name", "type": "String" }], "returns": "Node" },
+        { "name": "new_thing", "returns": "RefCounted" },
+        { "name": "same_thing", "arguments": [{ "name": "thing", "type": "RefCounted" }], "returns": "RefCounted" },
+        { "name": "array_then_trap", "arguments": [{ "name": "list", "type": "Array" }], "returns": "Dictionary" },
         { "name": "read_meta", "arguments": [{ "name": "key", "type": "String" }], "returns": "String" },
         { "name": "pass_freed_in_array" },
         { "name": "churn", "arguments": [{ "name": "times", "type": "int" }] },
@@ -49,6 +59,7 @@
     { "name": "TendonBall", "parent": "RigidBody2D", "state": "nodes.Ball", "callbacks": ["integrate_forces", "input_event", "mouse_enter", "mouse_exit", "mouse_shape_enter", "mouse_shape_exit"] },
     { "name": "TendonCrate", "parent": "RigidBody3D", "state": "nodes.Crate", "callbacks": ["integrate_forces", "input_event", "mouse_enter", "mouse_exit"] },
     { "name": "TendonGround", "parent": "TileMapLayer", "state": "nodes.Ground", "callbacks": ["use_tile_data_runtime_update", "tile_data_runtime_update"] },
-    { "name": "TendonBend", "parent": "SkeletonModifier3D", "state": "nodes.Bend", "callbacks": ["process_modification_with_delta"] }
+    { "name": "TendonBend", "parent": "SkeletonModifier3D", "state": "nodes.Bend", "callbacks": ["process_modification_with_delta"] },
+    { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }
   ]
 }

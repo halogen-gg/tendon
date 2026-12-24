@@ -62,7 +62,7 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 | `state` | The Blood struct, with its namespace |
 | `callbacks` | Godot's overridable methods without the underscore, such as `ready`, `process`, `input` or `draw`. See below |
 | `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. Numbers can have a `range` |
-| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, and a class name for objects |
+| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, `Dictionary`, packed arrays, `Variant` for any value, and a class name for objects |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
 
 ### Callbacks
@@ -90,6 +90,12 @@ pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) ne
 
 ### Things to know
 
+- `new()` runs when Godot makes the node, before it is in a scene. It can't use the engine; do that in
+  `ready`. Then Godot sets the properties the scene changed. The editor also calls it once, to read the
+  default values.
+- There is no function for when a node is freed. Use `exit_tree` to clean up. It also runs when the node
+  only leaves the tree, for example to move elsewhere.
+- An object argument is an `Option`: a script can pass `null`, or an object that is already freed.
 - If a callback fails, for example by reading past the end of a list, it stops, Godot logs why, and the
   node is as it was before the callback.
 - While a node is running, nobody can call it, itself included. Use `call_deferred` for that.

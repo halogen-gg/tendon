@@ -162,6 +162,38 @@ priv fn text_of(v: godot.Variant) -> str {
     }
 }
 
+// Containers and objects as arguments and results
+
+pub fn Subject.same(mut s: Subject, me: godot.Node2D, value: godot.Variant) -> godot.Variant { value.clone() }
+pub fn Subject.reverse(mut s: Subject, me: godot.Node2D, list: Vec<godot.Variant>) -> Vec<godot.Variant> {
+    let out: Vec<godot.Variant> = []
+    for i in 0..list.len() { out.push(list[list.len() - 1 - i].clone()) }
+    out
+}
+pub fn Subject.merge(mut s: Subject, me: godot.Node2D, a: godot.Dictionary, b: godot.Dictionary) -> godot.Dictionary {
+    let out = a.clone()
+    for e in b.entries { out.entries.push(e.clone()) }
+    out
+}
+pub fn Subject.double(mut s: Subject, me: godot.Node2D, points: Vec<godot.Vector2>) -> Vec<godot.Vector2> { [godot.Vector2 { x: p.x * 2.0, y: p.y * 2.0 } for p in points] }
+pub fn Subject.sort_names(mut s: Subject, me: godot.Node2D, names: Vec<str>) -> Vec<str> {
+    let out = names.clone()
+    out.sort()
+    out
+}
+pub fn Subject.sum(mut s: Subject, me: godot.Node2D, bytes: Vec<u8>) -> i64 {
+    let out: i64 = 0
+    for b in bytes { out += b.to_i64() }
+    out
+}
+pub fn Subject.child(mut s: Subject, me: godot.Node2D, name: str) -> Option<godot.Node> needs { godot.Godot } { me.as_node().get_node_or_null(name) }
+pub fn Subject.new_thing(mut s: Subject, me: godot.Node2D) -> Option<godot.RefCounted> needs { godot.Godot } { .Some(godot.RefCounted.new()) }
+pub fn Subject.same_thing(mut s: Subject, me: godot.Node2D, thing: Option<godot.RefCounted>) -> Option<godot.RefCounted> { thing }
+pub fn Subject.array_then_trap(mut s: Subject, me: godot.Node2D, list: Vec<godot.Variant>) -> godot.Dictionary {
+    assert list.len() == 99
+    godot.Dictionary.new()
+}
+
 /// What Blood sees in a value GDScript left in the node's metadata.
 pub fn Subject.read_meta(mut s: Subject, me: godot.Node2D, key: str) -> str needs { godot.Godot } { text_of(me.as_object().get_meta(key)) }
 
@@ -289,3 +321,12 @@ pub fn Subject.copies(mut s: Subject, me: godot.Node2D) -> str needs { godot.God
 @derive(Copy)
 pub struct Plain { size: i64 = 3 }
 pub fn Plain.new() -> Plain { Plain { } }
+
+/// Can't be made.
+@derive(Copy)
+pub struct Broken { size: u64 }
+
+pub fn Broken.new() -> Broken {
+    let none: Vec<u64> = []
+    Broken { size: none[7] }
+}

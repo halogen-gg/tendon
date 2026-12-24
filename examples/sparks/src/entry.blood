@@ -83,58 +83,58 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_argument(c"left", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(0, c"was_hit")
     rt.add_argument(c"at", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(0, 0, c"start", c"Bead.start", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(1, 0, c"stop", c"Bead.stop", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(0, 0, c"start", c"Bead.start", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(1, 0, c"stop", c"Bead.stop", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"from", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(2, 0, c"hit", c"Bead.hit", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(3, 0, c"get_speed", c"Bead.speed", godot.raw.VARIANT_TYPE_FLOAT, functions)
+    rt.add_method(2, 0, c"hit", c"Bead.hit", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(3, 0, c"get_speed", c"Bead.speed", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(4, 0, c"set_speed", c"Bead.speed", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(4, 0, c"set_speed", c"Bead.speed", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(0, c"speed", godot.raw.VARIANT_TYPE_FLOAT, 1, c"50,800,10", c"set_speed", c"get_speed")
-    rt.add_method(5, 0, c"get_health", c"Bead.health", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_method(5, 0, c"get_health", c"Bead.health", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(6, 0, c"set_health", c"Bead.health", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(6, 0, c"set_health", c"Bead.health", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(0, c"health", godot.raw.VARIANT_TYPE_INT, 1, c"1,9,1", c"set_health", c"get_health")
     rt.add_class(1, c"Stone", c"Area2D", std.mem.size_of<sparks.Stone>(), functions)
     rt.add_callback(1, 1, c"_ready", c"Stone._ready", 3218959716, functions)
     rt.add_callback(2, 1, c"_physics_process", c"Stone._physics_process", 373806689, functions)
     rt.add_argument(c"body", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(7, 1, c"on_touch", c"Stone.on_touch", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(8, 1, c"get_drift", c"Stone.drift", godot.raw.VARIANT_TYPE_VECTOR2, functions)
+    rt.add_method(7, 1, c"on_touch", c"Stone.on_touch", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(8, 1, c"get_drift", c"Stone.drift", godot.raw.VARIANT_TYPE_VECTOR2, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(9, 1, c"set_drift", c"Stone.drift", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(9, 1, c"set_drift", c"Stone.drift", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(1, c"drift", godot.raw.VARIANT_TYPE_VECTOR2, 0, c"", c"set_drift", c"get_drift")
-    rt.add_method(10, 1, c"get_spin", c"Stone.spin", godot.raw.VARIANT_TYPE_FLOAT, functions)
+    rt.add_method(10, 1, c"get_spin", c"Stone.spin", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(11, 1, c"set_spin", c"Stone.spin", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(11, 1, c"set_spin", c"Stone.spin", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(1, c"spin", godot.raw.VARIANT_TYPE_FLOAT, 1, c"-5,5,0.1", c"set_spin", c"get_spin")
     rt.add_class(2, c"Spark", c"Area2D", std.mem.size_of<sparks.Spark>(), functions)
     rt.add_callback(3, 2, c"_ready", c"Spark._ready", 3218959716, functions)
     rt.add_callback(4, 2, c"_process", c"Spark._process", 373806689, functions)
     rt.add_signal(2, c"taken")
     rt.add_argument(c"body", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(12, 2, c"on_touch", c"Spark.on_touch", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(13, 2, c"get_seed", c"Spark.seed", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_method(12, 2, c"on_touch", c"Spark.on_touch", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(13, 2, c"get_seed", c"Spark.seed", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(14, 2, c"set_seed", c"Spark.seed", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(14, 2, c"set_seed", c"Spark.seed", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(2, c"seed", godot.raw.VARIANT_TYPE_INT, 1, c"1,9999,1", c"set_seed", c"get_seed")
     rt.add_class(3, c"SparkRound", c"Node2D", std.mem.size_of<sparks.Round>(), functions)
     rt.add_callback(5, 3, c"_ready", c"SparkRound._ready", 3218959716, functions)
     rt.add_callback(6, 3, c"_process", c"SparkRound._process", 373806689, functions)
     rt.add_argument(c"score", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(3, c"finished")
-    rt.add_method(15, 3, c"on_second", c"SparkRound.on_second", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(16, 3, c"on_spark", c"SparkRound.on_spark", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(15, 3, c"on_second", c"SparkRound.on_second", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(16, 3, c"on_spark", c"SparkRound.on_spark", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"left", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(17, 3, c"on_hit", c"SparkRound.on_hit", godot.raw.VARIANT_TYPE_NIL, functions)
-    rt.add_method(18, 3, c"is_playing", c"SparkRound.is_playing", godot.raw.VARIANT_TYPE_BOOL, functions)
-    rt.add_method(19, 3, c"get_seconds", c"SparkRound.seconds", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_method(17, 3, c"on_hit", c"SparkRound.on_hit", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(18, 3, c"is_playing", c"SparkRound.is_playing", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
+    rt.add_method(19, 3, c"get_seconds", c"SparkRound.seconds", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(20, 3, c"set_seconds", c"SparkRound.seconds", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(20, 3, c"set_seconds", c"SparkRound.seconds", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(3, c"seconds", godot.raw.VARIANT_TYPE_INT, 1, c"5,120,5", c"set_seconds", c"get_seconds")
-    rt.add_method(21, 3, c"get_score", c"SparkRound.score", godot.raw.VARIANT_TYPE_INT, functions)
+    rt.add_method(21, 3, c"get_score", c"SparkRound.score", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(22, 3, c"set_score", c"SparkRound.score", godot.raw.VARIANT_TYPE_NIL, functions)
+    rt.add_method(22, 3, c"set_score", c"SparkRound.score", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_property(3, c"score", godot.raw.VARIANT_TYPE_INT, 0, c"", c"set_score", c"get_score")
 }
 
@@ -162,16 +162,34 @@ pub fn create(class: u64, notify: u8) -> u64 {
 @c_fn("tendon_guarded_create")
 pub fn guarded_create(class: u64, notify: u8) -> u64 {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
-        let .Some(made) = godot_runtime.begin_node(class) else { return 0 }
+        // `new` comes first: if it traps, there is nothing to clean up.
+        let made: Option<godot_runtime.Made> = .None
         match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
-            0 => std.ffi.MutPtr.from_raw<sparks.Bead>(made.state).write(sparks.Bead.new()),
-            1 => std.ffi.MutPtr.from_raw<sparks.Stone>(made.state).write(sparks.Stone.new()),
-            2 => std.ffi.MutPtr.from_raw<sparks.Spark>(made.state).write(sparks.Spark.new()),
-            3 => std.ffi.MutPtr.from_raw<sparks.Round>(made.state).write(sparks.Round.new()),
+            0 => {
+                let first = sparks.Bead.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<sparks.Bead>(m.state).write(first) }
+            }
+            1 => {
+                let first = sparks.Stone.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<sparks.Stone>(m.state).write(first) }
+            }
+            2 => {
+                let first = sparks.Spark.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<sparks.Spark>(m.state).write(first) }
+            }
+            3 => {
+                let first = sparks.Round.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<sparks.Round>(m.state).write(first) }
+            }
             _ => {}
         }
-        godot_runtime.finish_node(class, made, notify != 0)
-        made.object
+        let .Some(done) = made else { return 0 }
+        godot_runtime.finish_node(class, done, notify != 0)
+        done.object
     } }
 }
 

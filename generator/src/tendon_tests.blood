@@ -41,7 +41,7 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"poke","is_static":false,"is_vararg":false,"is_virtual":false,"hash":12,"arguments":[{"name":"at","type":"uint8_t*"}]}]},
 {"name":"Node2D","is_refcounted":false,"is_instantiable":true,"inherits":"Node","methods":[{"name":"set_position","is_static":false,"is_vararg":false,"is_virtual":false,"hash":5,"arguments":[{"name":"position","type":"Vector2"}]},
 {"name":"get_rect","is_static":false,"is_vararg":false,"is_virtual":false,"hash":13,"return_value":{"type":"Rect2"}}]},
-{"name":"Object","is_refcounted":false,"is_instantiable":true,"constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"notification","is_static":false,"is_vararg":false,"is_virtual":false,"hash":3}]},
+{"name":"Object","is_refcounted":false,"is_instantiable":true,"constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"is_class","is_static":false,"is_vararg":false,"is_virtual":false,"hash":4},{"name":"notification","is_static":false,"is_vararg":false,"is_virtual":false,"hash":3}]},
 {"name":"RefCounted","is_refcounted":true,"is_instantiable":true,"inherits":"Object","methods":[{"name":"reference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":30,"return_value":{"type":"bool"}},{"name":"unreference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":31,"return_value":{"type":"bool"}}]},
 {"name":"Resource","is_refcounted":true,"is_instantiable":true,"inherits":"RefCounted"},
 {"name":"World","is_refcounted":false,"is_instantiable":false,"inherits":"Object"}]}"#
@@ -109,7 +109,7 @@ test "names become snake case" {
 
 /// Everything the generator writes after the fixed support code for the API above.
 const GOLDEN: str = r#"
-pub const METHOD_COUNT: u64 = 145
+pub const METHOD_COUNT: u64 = 147
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
@@ -293,9 +293,14 @@ pub fn Object.destroy(this: Object) needs { Godot } { Godot.destroy(this.id) }
 pub fn Object.callable(this: Object, method: str) -> Callable { Callable { object: this.id, method: method.clone() } }
 pub fn Object.new() -> Object needs { Godot } { Object { id: Godot.construct(c"Object") } }
 pub const Object.NOTIFICATION_POSTINITIALIZE: i64 = 0
+pub fn Object.is_class(this: Object) needs { Godot } {
+    let frame = Godot.open(0)
+    Godot.call(11, c"Object", c"is_class", 4, this.id, frame, 0)
+    Godot.close(frame)
+}
 pub fn Object.notification(this: Object) needs { Godot } {
     let frame = Godot.open(0)
-    Godot.call(11, c"Object", c"notification", 3, this.id, frame, 0)
+    Godot.call(12, c"Object", c"notification", 3, this.id, frame, 0)
     Godot.close(frame)
 }
 
@@ -459,15 +464,27 @@ test "callbacks come from the dump or not at all" {
     assert why == "extension_api.json lacks a callback;Node._get_warnings returns a PackedStringArray;"
 }
 
+test "methods take and return containers and objects" {
+    let out = nodes_of(NODES.replace("\"type\":\"int\"", "\"type\":\"PackedVector2Array\"").replace("\"returns\":\"String\"", "\"returns\":\"Node\""))
+    assert out.contains("godot_runtime.arg_items<godot.Vector2>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY)")
+    assert out.contains("godot.raw.VARIANT_TYPE_OBJECT, c\"Node\", functions)")
+    assert out.contains("godot_runtime.ret_object(e, ret, match game.Player.r#match(mut s, me, ")
+    let any_value = nodes_of(NODES.replace("\"String\"", "\"Variant\""))
+    assert any_value.contains("godot_runtime.ret_variant(e, ret, game.Player.r#match(") && any_value.contains("godot_runtime.ANY, c\"\", functions)")
+    assert nodes_of(NODES.replace("\"String\"", "\"PackedStringArray\"")).contains("godot_runtime.ret_texts(e, ret, game.Player.r#match(")
+    assert nodes_of(NODES.replace("\"float\"", "\"Array\"")) == "refused: property Player.speed has type Array, which can't be kept in a node's state yet"
+    assert nodes_of(NODES.replace("\"float\"", "\"Variant\"")).starts_with("refused: property Player.speed has type Variant")
+}
+
 test "mistakes in the list of nodes are explained" {
     assert nodes_of("{\"classes\":[]}") == "refused: the file lists no classes"
     assert nodes_of("{\"classes\":3}") == "bad JSON"
     assert nodes_of(NODES.replace("\"ready\"", "\"redy\"")) == "refused: Player has unknown callback \"redy\""
     assert nodes_of(NODES.replace("\"ready\"", "\"process\"")) == "refused: Player lists callback process twice"
     assert nodes_of(NODES.replace("\"Vector2\"", "\"vector2\"")) == "refused: argument at of signal Player.hit has unknown type \"vector2\""
+    assert nodes_of(NODES.replace("\"Vector2\"", "\"StringName\"")) == "refused: argument at of signal Player.hit has unknown type \"StringName\""
     assert nodes_of(NODES.replace("\"hit\"", "\"get_speed\"")) == "refused: Player has two members called get_speed"
     assert nodes_of(NODES.replace("\"by\"", "\"other\"")) == "refused: method Player.match has two arguments called other"
-    assert nodes_of(NODES.replace("\"returns\":\"String\"", "\"returns\":\"Node\"")) == "refused: method Player.match returns an object, which is not supported yet"
     assert nodes_of(NODES.replace("\"float\"", "\"String\"")) == "refused: property Player.speed has type String, which can't be kept in a node's state yet"
     assert nodes_of(NODES.replace("0,10,0.5", "0,\\\"")) == "refused: property Player.speed has a bad range \"0,\"\""
     assert nodes_of(NODES.replace("game.Player", "game.Player) evil(")) == "refused: state of Player \"Player) evil(\" is not a valid name"

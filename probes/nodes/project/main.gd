@@ -78,9 +78,44 @@ func _ready() -> void:
 	var typed_ints: Array[int] = [1, 2]
 	subject.set_meta("ints", typed_ints)
 	check(subject.read_meta("ints") == "[1,2,]", "a typed array in a Variant")
+	var by_name: Node = subject
+	var values := [null, true, 7, 1.5, "text", Vector2(1, 2), Color.RED, [1, [2]], {"a": 1}, PackedInt32Array([3]), subject]
+	check(values.all(func(v): return typeof(subject.same(v)) == typeof(v) and subject.same(v) == v), "any value in and out")
+	check(values.all(func(v): return typeof(by_name.same(v)) == typeof(v) and by_name.same(v) == v), "any value, called by name")
+	check(subject.reverse([1, "a", null]) == [null, "a", 1] and by_name.reverse([]) == [] and by_name.reverse([[2]]) == [[2]], "Array in and out")
+	check(subject.merge({"a": 1}, {2: "b"}) == {"a": 1, 2: "b"} and by_name.merge({}, {}) == {}, "Dictionary in and out")
+	var doubled := subject.double(PackedVector2Array([Vector2(1, 2)]))
+	check(doubled == PackedVector2Array([Vector2(2, 4)]) and by_name.double(doubled)[0] == Vector2(4, 8), "PackedVector2Array in and out")
+	check(subject.sort_names(["c", "a"]) == PackedStringArray(["a", "c"]) and by_name.sort_names(PackedStringArray()).is_empty(), "PackedStringArray in and out")
+	check(subject.sum(PackedByteArray([200, 100])) == 300, "PackedByteArray")
+	var inner := Node.new()
+	inner.name = "Inner"
+	subject.add_child(inner)
+	check(subject.child("Inner") == inner and by_name.child("Inner") == inner and subject.child("Nobody") == null, "a node as the result")
+	inner.free()
+	var fresh: RefCounted = subject.new_thing()
+	var also: RefCounted = by_name.new_thing()
+	subject.echo("")
+	check(fresh.get_reference_count() == 1 and also.get_reference_count() == 1, "a new RefCounted belongs to the script")
+	var weak := [weakref(fresh), weakref(also)]
+	fresh = null
+	also = null
+	check(weak[0].get_ref() == null and weak[1].get_ref() == null, "and is freed with it")
+	var kept := RefCounted.new()
+	for i in 100:
+		var typed_back: RefCounted = subject.same_thing(kept)
+		var untyped_back = by_name.same_thing(kept)
+		assert(typed_back == untyped_back)
+	subject.echo("")
+	check(kept.get_reference_count() == 1 and subject.same_thing(null) == null, "returning an object keeps its count right")
 	subject.churn(20)
 	var memory := Performance.get_monitor(Performance.MEMORY_STATIC)
 	subject.churn(2000)
+	for i in 2000:
+		by_name.merge({"list": [i, "text"]}, {"more": PackedByteArray([1, 2])})
+		subject.reverse(["some text", {}])
+		by_name.sort_names(["b", "a"])
+		by_name.same({"some": ["text", i]})
 	check(Performance.get_monitor(Performance.MEMORY_STATIC) - memory < 65536, "2000 copies each way leave nothing behind")
 
 	# Reference counting
@@ -109,6 +144,10 @@ func _ready() -> void:
 	subject.health = 6
 	subject.change_then_trap()
 	check(subject.health == 6 and subject.speed == 3.0, "a callback that traps changes nothing")
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var broken := range(10).map(func(_i): return ClassDB.instantiate("TendonBroken"))
+	check(broken.all(func(b): return b == null) and Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) == orphans and Performance.get_monitor(Performance.OBJECT_COUNT) == objects, "a node whose new() traps is not made and leaves nothing behind")
 	subject.use_freed_node()
 	check(subject.echo("still") == "still!", "using a freed node ends that call only")
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
@@ -132,6 +171,7 @@ func _ready() -> void:
 	subject.set_meta("loop", deep)
 	check(subject.read_meta("loop") == "", "and nesting without end")
 	subject.remove_meta("loop")
+	check(subject.array_then_trap([1]) == {}, "a trap in a method that returns a dictionary gives an empty one")
 	subject.pass_freed_in_array()
 	check(not subject.has_meta("freed") and subject.echo("ok") == "ok!", "a freed object in an array is refused")
 	subject.call_myself()
@@ -142,7 +182,16 @@ func _ready() -> void:
 	check(not is_instance_valid(doomed), "a node can destroy itself")
 	untyped.callv("mix", [1])
 	untyped.callv("mix", ["a", "b", "c"])
+	untyped.callv("sum", [{}])
+	untyped.callv("child", [null])
+	var stranger := RefCounted.new()
+	check(untyped.callv("describe", [stranger]) == null and untyped.callv("same_thing", [self]) == null, "an object of another class is refused")
+	check(untyped.describe(self) == str(name) and stranger.get_reference_count() == 1, "one that extends the class is not")
+	var gone = Node.new()
+	gone.free()
+	check(untyped.describe(gone) == "nothing" and untyped.describe(null) == "nothing", "a freed object arrives as nothing")
 	check(untyped.mix(1, 1, false) == 1.0, "wrong arguments are refused")
+	check(untyped.mix(1.9, 1, 1) == 2.0 and untyped.sum([1, 2]) == 3, "what Godot would convert is converted")
 	var thread := Thread.new()
 	thread.start(func() -> int: return subject.mix(5, 5.0, true))
 	check(thread.wait_to_finish() == 0, "another thread is refused")

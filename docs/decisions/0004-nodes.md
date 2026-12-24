@@ -16,6 +16,16 @@ A `godot.Node2D` is the object's instance id, never an address. Every call looks
 
 Game code gets the engine through `needs { godot.Godot }`, which only a running callback provides. It has no way to `std.Unsafe`.
 
+## Making and freeing a node
+
+`new()` gives the state first, then Godot makes the parent object, then the two are tied together. `new()` can't use the engine, because there is no node yet. If it traps, the log has the reason, the script gets `null` and nothing is left behind. A Blood class can extend any class Godot can make, but not another Blood class yet.
+
+The state is plain memory without anything to clean up, so it is dropped when Godot frees the node, and no Blood code runs then. Code that wants to clean up does so in `exit_tree`.
+
+## A script can pass anything
+
+A script that calls a method by name isn't checked by Godot. The runtime converts what Godot itself would convert, and refuses the rest with Godot's usual error. That includes an object of the wrong class, since calling a `Node` method on something else would corrupt memory. `null` and freed objects arrive as nothing.
+
 ## A callback finishes or it didn't happen
 
 The state is copied in when a callback starts and stored when it ends. After a trap the state is as it was before, and the trap is in Godot's log with the name of the method. What the callback already told the engine to do is not undone.
@@ -48,6 +58,7 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- Text and objects as properties, and objects as the result of a Blood method.
+- Text, objects, arrays, dictionaries and `Variant` as properties.
+- `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.
 - Most overridable methods. Godot has 1,449, and 37 can be written in Blood: the ones for input, drawing, controls, buttons, mouse picking, physics bodies, tiles and skeletons. Most others replace a part of the engine. `sdk/generated/manifest.json` has both lists.
 - Running in the editor. The editor shows placeholders with the right properties and defaults.

@@ -23,6 +23,9 @@ const EMPTY: u64 = 0
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 64
 const USAGE_DEFAULT: u32 = 6
+const USAGE_NIL_IS_VARIANT: u32 = 131072
+/// Instead of a `VARIANT_TYPE_*`: a value of any type.
+pub const ANY: i32 = -1
 
 /// The runtime's `user` block. The context comes first, so both have the same address.
 @repr(C)
@@ -109,9 +112,12 @@ pub struct MethodRecord {
     class: u64
     id: u64
     count: u64
-    /// `VARIANT_TYPE_*`; `VARIANT_TYPE_NIL` for a method without a result.
+    /// `VARIANT_TYPE_*` or `ANY`; `VARIANT_TYPE_NIL` for a method without a result.
     returns: i32
+    /// `VARIANT_TYPE_NIL` for an argument of any type.
     types: [i32; 8]
+    /// For each object argument the address of its class's name in C, otherwise 0.
+    wanted: [u64; 8]
 }
 
 @repr(C)
@@ -119,6 +125,8 @@ pub struct MethodRecord {
 priv struct Argument {
     info: godot.raw.PropertyInfo
     metadata: i32
+    /// The address of the class's name in C, for an object.
+    wanted: u64
     name: u64
     class: u64
 }
@@ -279,8 +287,11 @@ priv fn describe(rt: Runtime, at: u64, name: std.ffi.CStr, kind: i32, class: std
     let hint_string = rt.alloc(8)
     t.string_new_with_utf8_chars(hint_string, hint_text.as_ptr())
     place.write(Argument {
-        info: godot.raw.PropertyInfo { r#type: kind, name: names, class_name: names + 8, hint, hint_string, usage: USAGE_DEFAULT },
-        metadata: metadata(kind), name: 0, class: 0,
+        info: godot.raw.PropertyInfo {
+            r#type: if kind == ANY { godot.raw.VARIANT_TYPE_NIL } else { kind }, name: names, class_name: names + 8, hint, hint_string,
+            usage: if kind == ANY { USAGE_DEFAULT | USAGE_NIL_IS_VARIANT } else { USAGE_DEFAULT },
+        },
+        metadata: metadata(kind), wanted: if kind == godot.raw.VARIANT_TYPE_OBJECT { class.as_ptr() } else { 0 }, name: 0, class: 0,
     })
     t.string_name_new_with_latin1_chars(names, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(names + 8, class.as_ptr(), 0)
@@ -321,21 +332,26 @@ priv fn forget_arguments(rt: Runtime, list: u64) needs { std.Unsafe, godot.raw.C
     save(rt, Extension { argument_count: 0, ..e })
 }
 
-pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, returns: i32, functions: Callbacks) needs { std.Unsafe, godot.raw.Calls } {
+pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, returns: i32, returns_class: std.ffi.CStr, functions: Callbacks) needs { std.Unsafe, godot.raw.Calls } {
     let e = extension(rt)
     let types: [i32; 8] = [0; 8]
-    for i in 0..e.argument_count { types[i] = std.ffi.Ptr.from_raw<Argument>(e.arguments).read_at(i).info.r#type }
+    let wanted: [u64; 8] = [0; 8]
+    for i in 0..e.argument_count {
+        let a = std.ffi.Ptr.from_raw<Argument>(e.arguments).read_at(i)
+        types[i] = a.info.r#type
+        wanted[i] = a.wanted
+    }
     let at = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
     at.write(MethodRecord {
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), class, id, count: e.argument_count, returns, types })
+        runtime: rt.userdata(), class, id, count: e.argument_count, returns, types, wanted })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
     let block = rt.alloc(result + std.mem.size_of<godot.raw.ClassMethodInfo>())
     assert block != 0
     // The method's own name travels in the description of its result.
-    describe(rt, block, name, returns, c"", 0, c"")
+    describe(rt, block, name, returns, returns_class, 0, c"")
     let described = std.ffi.Ptr.from_raw<Argument>(block).read()
     let returned = std.ffi.MutPtr.from_raw<godot.raw.PropertyInfo>(block)
     returned.write(godot.raw.PropertyInfo { name: rt.name(EMPTY), ..described.info })
@@ -529,15 +545,26 @@ pub struct Unpacked {
     ret: u64
 }
 
-priv fn is_text(kind: i32) -> bool {
-    kind == godot.raw.VARIANT_TYPE_STRING || kind == godot.raw.VARIANT_TYPE_STRING_NAME || kind == godot.raw.VARIANT_TYPE_NODE_PATH
+/// Godot's own rule for passing arguments: a whole number fits a float, an `Array` a packed array.
+priv fn fits(t: godot.raw.Table, have: i32, want: i32) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    have == want || t.variant_can_convert_strict(have, want) != 0
 }
 
-priv fn is_number(kind: i32) -> bool { kind == godot.raw.VARIANT_TYPE_INT || kind == godot.raw.VARIANT_TYPE_FLOAT }
+/// Calling a method of `Node` on something else would corrupt memory. Nothing, or an object that is
+/// gone, is fine: the method gets no object.
+priv fn right_class(e: Entered, variant: u64, class: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    let t = Runtime.from_userdata(e.runtime).table()
+    let id = t.variant_get_object_instance_id(variant)
+    let object = if id == 0 { 0 } else { t.object_get_instance_from_id(id) }
+    object == 0 || godot.is_a(e.context, object, class)
+}
 
-priv fn fits(have: i32, want: i32) -> bool {
-    have == want || (is_text(have) && is_text(want)) || (is_number(have) && is_number(want))
-        || (have == godot.raw.VARIANT_TYPE_NIL && want == godot.raw.VARIANT_TYPE_OBJECT)
+/// Dictionaries, arrays and packed arrays.
+priv fn is_container(kind: i32) -> bool { kind >= godot.raw.VARIANT_TYPE_DICTIONARY && kind <= godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY }
+
+/// Frees what a cell of this type owns.
+priv fn end_cell(e: Entered, at: u64, kind: i32) needs { std.Unsafe, godot.raw.Calls } {
+    if kind == godot.raw.VARIANT_TYPE_STRING || is_container(kind) { godot.end(e.context, at, kind) }
 }
 
 /// Turns Variants into typed arguments. On a mismatch it tells the script and returns nothing.
@@ -552,13 +579,19 @@ pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi
     let t = Runtime.from_userdata(e.runtime).table()
     let given = std.ffi.Ptr.from_raw<u64>(args)
     for i in 0..m.count {
-        if !fits(t.variant_get_type(given.read_at(i)), m.types[i]) {
+        if m.types[i] == godot.raw.VARIANT_TYPE_NIL { continue }
+        if !fits(t, t.variant_get_type(given.read_at(i)), m.types[i]) || (m.wanted[i] != 0 && !right_class(e, given.read_at(i), m.wanted[i])) {
             error.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_ARGUMENT, argument: i.to_i32(), expected: m.types[i] })
             return .None
         }
     }
     let frame = godot.Context.reserve(e.context, m.count * (CELL + 8) + CELL)
     for i in 0..m.count {
+        // Any value goes to the method as it is, and stays the script's.
+        if m.types[i] == godot.raw.VARIANT_TYPE_NIL {
+            std.ffi.MutPtr.from_raw<u64>(frame).write_at(i, given.read_at(i))
+            continue
+        }
         let cell = frame + m.count * 8 + i * CELL
         std.ffi.MutPtr.from_raw<u64>(frame).write_at(i, cell)
         std.ffi.MutPtr.from_raw<u64>(cell).write(0)
@@ -568,19 +601,25 @@ pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi
     }
     let ret = frame + m.count * (CELL + 8)
     for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(ret).write_at(i, 0) }
+    // The method replaces what is there, so there has to be something.
+    if is_container(m.returns) { godot.make(e.context, ret, m.returns) }
     .Some(Unpacked { args: frame, ret })
 }
 
 /// Hands the result to the script and frees what `unpack` made.
 pub fn pack(e: Entered, m: MethodRecord, u: Unpacked, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) needs { std.Unsafe, godot.raw.Calls } {
     let t = Runtime.from_userdata(e.runtime).table()
-    let free = std.ffi.Ptr.from_raw<godot.Context>(e.context).read().free_string
-    if m.returns != godot.raw.VARIANT_TYPE_NIL {
+    if m.returns == ANY {
+        t.variant_new_copy(ret, u.ret)
+        t.variant_destroy(u.ret)
+    } else if m.returns != godot.raw.VARIANT_TYPE_NIL {
         godot.raw.Calls.call_variant_from_type_constructor_func(t.get_variant_from_type_constructor(m.returns), ret, u.ret)
-        if m.returns == godot.raw.VARIANT_TYPE_STRING { godot.raw.Calls.call_ptr_destructor(free, u.ret) }
+        end_cell(e, u.ret, m.returns)
+        // The script's Variant counts a reference of its own.
+        if m.returns == godot.raw.VARIANT_TYPE_OBJECT && holds_counted(t, u.ret) { t.ref_set_object(u.ret, 0) }
     }
     for i in 0..m.count {
-        if m.types[i] == godot.raw.VARIANT_TYPE_STRING { godot.raw.Calls.call_ptr_destructor(free, address(u.args, i)) }
+        end_cell(e, address(u.args, i), m.types[i])
     }
     godot.Context.give_back(e.context, u.args)
     error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -618,7 +657,43 @@ pub fn ret_variant(e: Entered, ret: u64, value: godot.Variant) needs { std.Unsaf
     Runtime.from_userdata(e.runtime).table().variant_destroy(ret)
     godot.write_variant(e.context, ret, value)
 }
-/// Gives the engine an object that isn't reference-counted, or nothing for 0 or one that is gone.
+priv fn holds_counted(t: godot.raw.Table, at: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
+    let object = std.ffi.Ptr.from_raw<u64>(at).read()
+    object != 0 && godot.is_counted(t.object_get_instance_id(object))
+}
+
+/// Gives the engine an object, or nothing for 0 or one that is gone. A reference-counted one gets a
+/// reference for the engine.
 pub fn ret_object(e: Entered, ret: u64, id: u64) needs { std.Unsafe, godot.raw.Calls } {
-    std.ffi.MutPtr.from_raw<u64>(ret).write(if id == 0 { 0 } else { Runtime.from_userdata(e.runtime).table().object_get_instance_from_id(id) })
+    let t = Runtime.from_userdata(e.runtime).table()
+    let object = if id == 0 { 0 } else { t.object_get_instance_from_id(id) }
+    if object != 0 && godot.is_counted(id) { t.ref_set_object(ret, object) } else { std.ffi.MutPtr.from_raw<u64>(ret).write(object) }
+}
+
+pub fn arg_array(e: Entered, args: u64, i: u64) -> Vec<godot.Variant> needs { std.Unsafe, godot.raw.Calls } { godot.read_array(e.context, address(args, i), 0) }
+pub fn arg_dictionary(e: Entered, args: u64, i: u64) -> godot.Dictionary needs { std.Unsafe, godot.raw.Calls } { godot.read_dictionary(e.context, address(args, i), 0) }
+/// A packed array of plain values. `kind` is its `VARIANT_TYPE_*`.
+pub fn arg_items<T: std.Copy>(e: Entered, args: u64, i: u64, kind: i32) -> Vec<T> needs { std.Unsafe, godot.raw.Calls } { godot.read_items<T>(e.context, kind, address(args, i)) }
+pub fn arg_texts(e: Entered, args: u64, i: u64) -> Vec<str> needs { std.Unsafe, godot.raw.Calls } {
+    godot.read_texts(e.context, godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, address(args, i))
+}
+
+// These replace the container the engine put there.
+
+pub fn ret_array(e: Entered, ret: u64, value: Vec<godot.Variant>) needs { std.Unsafe, godot.raw.Calls } {
+    godot.end(e.context, ret, godot.raw.VARIANT_TYPE_ARRAY)
+    godot.write_array(e.context, ret, value)
+}
+pub fn ret_dictionary(e: Entered, ret: u64, value: godot.Dictionary) needs { std.Unsafe, godot.raw.Calls } {
+    godot.end(e.context, ret, godot.raw.VARIANT_TYPE_DICTIONARY)
+    godot.write_dictionary(e.context, ret, value)
+}
+pub fn ret_items<T: std.Copy>(e: Entered, ret: u64, value: Vec<T>, kind: i32) needs { std.Unsafe, godot.raw.Calls } {
+    godot.end(e.context, ret, kind)
+    godot.write_items<T>(e.context, kind, ret, value)
+}
+pub fn ret_texts(e: Entered, ret: u64, value: Vec<str>) needs { std.Unsafe, godot.raw.Calls } {
+    let kind = godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY
+    godot.end(e.context, ret, kind)
+    godot.write_texts(e.context, kind, ret, value)
 }

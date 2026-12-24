@@ -279,12 +279,12 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
     out.push("\npriv fn readable(kind: i32) -> bool { any_of([$readable], kind) }\n\n")
     for c in ir.constructors { out.push("const ${c.name}: i32 = ${c.value}\n") }
     for h in ir.hashes { out.push("const ${h.name}: i64 = ${h.value}\n") }
-    // Three calls the support code makes itself get the slots after the bound methods.
+    // Four calls the support code makes itself get the slots after the bound methods.
     let own = ir.methods.len()
     out.push("const METHOD_REFERENCE: u64 = $own\nconst METHOD_UNREFERENCE: u64 = ${own + 1}\nconst METHOD_NOTIFICATION: u64 = ${own + 2}\n")
     // Then the builtin methods of containers, by Variant type. There are fewer than 64 types.
-    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\n")
-    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 133}\n")
+    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\nconst METHOD_IS_CLASS: u64 = ${own + 133}\n")
+    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 134}\n")
     emit_values(ir.values, mut out)
     emit_enums(ir.enums, mut out)
     for ty in ir.items { emit_item(ty, mut out) }

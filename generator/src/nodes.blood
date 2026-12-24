@@ -73,34 +73,58 @@ priv fn check_name(name: str, what: str) fails { GenError } {
 }
 
 /// The `VARIANT_TYPE_` name of a type as written in the file.
-priv fn variant_type(ty: str, what: str) -> str fails { GenError } {
+priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { GenError } {
     match ty {
-        "bool" => "BOOL", "int" => "INT", "float" => "FLOAT", "String" => "STRING",
+        "bool" => "BOOL", "int" => "INT", "float" => "FLOAT", "String" => "STRING", "Array" => "ARRAY", "Dictionary" => "DICTIONARY", "Variant" => "ANY",
         _ => {
+            if packed_item(ty) != "" { return upper(packed_name(ty)) }
             if any(PLAIN, ty) { return upper(ty) }
-            if !is_class(ty) { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
+            if known.above(ty).is_empty() { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
             "OBJECT"
         }
     }
 }
 
+/// How the entry file writes what `variant_type` returned.
+priv fn kind_constant(kind: str) -> str { if kind == "ANY" { "godot_runtime.ANY" } else { "godot.raw.VARIANT_TYPE_$kind" } }
+
+/// What a packed array holds, as written in the entry file. Empty for any other type.
+priv fn packed_item(ty: str) -> str {
+    for (name, item) in PACKED {
+        if name == ty { return if any(PLAIN, item) { "godot.$item" } else { item.clone() } }
+    }
+    ""
+}
+
 priv fn read_argument(ty: str, i: u64) -> str {
+    let item = packed_item(ty)
+    if item == "str" { return "godot_runtime.arg_texts(e, args, $i)" }
+    if item != "" { return "godot_runtime.arg_items<$item>(e, args, $i, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
     match ty {
         "bool" => "godot_runtime.arg_bool(args, $i)",
         "int" => "godot_runtime.arg_plain<i64>(args, $i)",
         "float" => "godot_runtime.arg_plain<f64>(args, $i)",
         "String" => "godot_runtime.arg_text(e, args, $i)",
+        "Array" => "godot_runtime.arg_array(e, args, $i)",
+        "Variant" => "godot_runtime.arg_variant(e, args, $i)",
+        "Dictionary" => "godot_runtime.arg_dictionary(e, args, $i)",
         _ => if any(PLAIN, ty) { "godot_runtime.arg_plain<godot.$ty>(args, $i)" } else { "object_$ty(godot_runtime.arg_object(e, args, $i))" },
     }
 }
 
 priv fn write_result(ty: str, value: str) -> str {
+    let item = packed_item(ty)
+    if item == "str" { return "godot_runtime.ret_texts(e, ret, $value)" }
+    if item != "" { return "godot_runtime.ret_items<$item>(e, ret, $value, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
     match ty {
         "bool" => "godot_runtime.ret_bool(ret, $value)",
         "int" => "godot_runtime.ret_plain<i64>(ret, $value)",
         "float" => "godot_runtime.ret_plain<f64>(ret, $value)",
         "String" => "godot_runtime.ret_text(e, ret, $value)",
-        _ => "godot_runtime.ret_plain<godot.$ty>(ret, $value)",
+        "Array" => "godot_runtime.ret_array(e, ret, $value)",
+        "Variant" => "godot_runtime.ret_variant(e, ret, $value)",
+        "Dictionary" => "godot_runtime.ret_dictionary(e, ret, $value)",
+        _ => if any(PLAIN, ty) { "godot_runtime.ret_plain<godot.$ty>(ret, $value)" } else { "godot_runtime.ret_object(e, ret, match $value { .Some(o) => o.instance_id(), .None => 0 })" },
     }
 }
 
@@ -109,12 +133,10 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
     let out = ""
     for i in 0..c.arguments.len() {
         let a = c.arguments[i]
-        if a.ty == "Variant" {
-            out.push(", godot_runtime.arg_variant(e, args, $i)")
-        } else if a.required {
+        if a.required {
             out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, $i))")
         } else {
-            if !any(["bool", "int", "float", "String"], a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+            if !any(["bool", "int", "float", "String", "Variant"], a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
             out.push(", ${read_argument(a.ty, i)}")
         }
     }
@@ -124,12 +146,10 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
 /// A callback's result, or just the call if it has none.
 priv fn return_callback(c: Callback, call: str) -> str {
     if c.returns == "" { return call.clone() }
-    if c.returns == "Variant" { return "godot_runtime.ret_variant(e, ret, $call)" }
-    if any(["bool", "int", "float", "String"], c.returns) || any(PLAIN, c.returns) { return write_result(c.returns, call) }
-    "godot_runtime.ret_object(e, ret, match $call { .Some(o) => o.instance_id(), .None => 0 })"
+    write_result(c.returns, call)
 }
 
-priv fn arguments_of(list: Option<Vec<NodeArgument>>, what: str, mut register: str, mut read: str, mut objects: Vec<str>) fails { GenError } {
+priv fn arguments_of(known: CallbackFile, list: Option<Vec<NodeArgument>>, what: str, mut register: str, mut read: str, mut objects: Vec<str>) fails { GenError } {
     let .Some(args) = list else { return }
     if args.len() > MAX_ARGUMENTS { fail GenError.Unsupported { why: "$what has more than $MAX_ARGUMENTS arguments" } }
     let names: Set<str> = Set.new()
@@ -137,10 +157,10 @@ priv fn arguments_of(list: Option<Vec<NodeArgument>>, what: str, mut register: s
         let a = args[i]
         check_name(a.name, "argument of $what")?
         if !names.insert(a.name.clone()) { fail GenError.Unsupported { why: "$what has two arguments called ${a.name}" } }
-        let kind = variant_type(a.ty, "argument ${a.name} of $what")?
+        let kind = variant_type(known, a.ty, "argument ${a.name} of $what")?
         let class = if kind == "OBJECT" { a.ty.clone() } else { "" }
         if kind == "OBJECT" && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
-        register.push("    rt.add_argument(c\"${a.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
+        register.push("    rt.add_argument(c\"${a.name}\", ${kind_constant(kind)}, c\"$class\")\n")
         read.push(", ${read_argument(a.ty, i)}")
     }
 }
@@ -186,14 +206,14 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
                 next_callback += 1
             }
         }
-        create.push("            $id => std.ffi.MutPtr.from_raw<${c.state}>(made.state).write(${c.state}.new()),\n")
+        create.push("            $id => {\n                let first = ${c.state}.new()\n                made = godot_runtime.begin_node(class)\n                if made is .Some(m) { std.ffi.MutPtr.from_raw<${c.state}>(m.state).write(first) }\n            }\n")
         if c.signals is .Some(list) {
             for sig in list {
                 check_name(sig.name, "signal of ${c.name}")?
                 if !members.insert(sig.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${sig.name}" } }
                 let unused = ""
                 let no_objects: Vec<str> = []
-                arguments_of(sig.arguments, "signal ${c.name}.${sig.name}", mut register, mut unused, mut no_objects)?
+                arguments_of(known, sig.arguments, "signal ${c.name}.${sig.name}", mut register, mut unused, mut no_objects)?
                 register.push("    rt.add_signal($id, c\"${sig.name}\")\n")
             }
         }
@@ -203,16 +223,17 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
                 check_name(m.name, "method of ${c.name}")?
                 if !members.insert(m.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${m.name}" } }
                 let read = ""
-                arguments_of(m.arguments, what, mut register, mut read, mut objects)?
+                arguments_of(known, m.arguments, what, mut register, mut read, mut objects)?
                 let call = "${c.state}.${ident(m.name)}(mut s, me$read)"
                 let kind = "NIL"
+                let class = ""
                 let body = "            $call\n"
                 if m.returns is .Some(ty) {
-                    kind = variant_type(ty, "result of $what")?
-                    if kind == "OBJECT" { fail GenError.Unsupported { why: "$what returns an object, which is not supported yet" } }
+                    kind = variant_type(known, ty, "result of $what")?
+                    if kind == "OBJECT" { class = ty.clone() }
                     body = "            ${write_result(ty, call)}\n"
                 }
-                register.push("    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", godot.raw.VARIANT_TYPE_$kind, functions)\n")
+                register.push("    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", ${kind_constant(kind)}, c\"$class\", functions)\n")
                 methods.push(arm("$next", c, body))
                 next += 1
             }
@@ -224,19 +245,19 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> str f
                 for name in [p.name.clone(), "get_${p.name}", "set_${p.name}"] {
                     if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
                 }
-                let kind = variant_type(p.ty, what)?
-                if kind == "OBJECT" || kind == "STRING" { fail GenError.Unsupported { why: "$what has type ${p.ty}, which can't be kept in a node's state yet" } }
+                let kind = variant_type(known, p.ty, what)?
+                if any(["OBJECT", "STRING", "ARRAY", "DICTIONARY", "ANY"], kind) || packed_item(p.ty) != "" { fail GenError.Unsupported { why: "$what has type ${p.ty}, which can't be kept in a node's state yet" } }
                 let hint = p.range ?? ""
                 if hint != "" && kind != "INT" && kind != "FLOAT" { fail GenError.Unsupported { why: "$what has a range but is not a number" } }
                 for i in 0..hint.len() {
                     let b = hint.byte(i)
                     if !((b >= 48 && b <= 57) || (b >= 44 && b <= 46)) { fail GenError.Unsupported { why: "$what has a bad range \"$hint\"" } }
                 }
-                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, functions)\n")
+                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"\", functions)\n")
                 let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state)"
                 methods.push("        $next => ${write_result(p.ty, "$state.read().${ident(p.name)}")},\n")
                 register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"\")\n")
-                register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, functions)\n")
+                register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
                 methods.push("        ${next + 1} => $state.write(${c.state} { ${ident(p.name)}: ${read_argument(p.ty, 0)}, ..$state.read() }),\n")
                 register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, ${if hint == "" { "0" } else { "1" }}, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
                 next += 2
@@ -358,13 +379,15 @@ const ENTRY: str = """
     @c_fn("tendon_guarded_create")
     pub fn guarded_create(class: u64, notify: u8) -> u64 {
         provide { std.Unsafe } { provide { godot.raw.Calls } {
-            let .Some(made) = godot_runtime.begin_node(class) else { return 0 }
+            // `new` comes first: if it traps, there is nothing to clean up.
+            let made: Option<godot_runtime.Made> = .None
             match std.ffi.Ptr.from_raw<godot_runtime.ClassRecord>(class).read().id {
                 // CREATE
                 _ => {}
             }
-            godot_runtime.finish_node(class, made, notify != 0)
-            made.object
+            let .Some(done) = made else { return 0 }
+            godot_runtime.finish_node(class, done, notify != 0)
+            done.object
         } }
     }
 

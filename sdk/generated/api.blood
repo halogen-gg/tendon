@@ -284,7 +284,7 @@ priv fn send(base: u64, bind: u64, object: u64, frame: u64, out: u64) needs { st
 }
 
 /// Godot marks the ids of reference-counted objects with the top bit.
-priv fn is_counted(id: u64) -> bool { id >> 63 == 1 }
+pub fn is_counted(id: u64) -> bool { id >> 63 == 1 }
 
 priv fn count(base: u64, object: u64, up: bool) -> bool needs { std.Unsafe, raw.Calls } {
     let out = context(base).top
@@ -295,6 +295,20 @@ priv fn count(base: u64, object: u64, up: bool) -> bool needs { std.Unsafe, raw.
     send(base, b, object, 0, out)
     word(base).write_at(2, out)
     std.ffi.Ptr.from_raw<u8>(out).read() != 0
+}
+
+/// Whether an object is of this class or one that extends it. `class` is the address of its name in C.
+pub fn is_a(base: u64, object: u64, class: u64) -> bool needs { std.Unsafe, raw.Calls } {
+    let b = bind(base, METHOD_IS_CLASS, c"Object", c"is_class", raw.HASH_OBJECT_IS_CLASS.to_i64())
+    let frame = Context.reserve(base, 24)
+    context(base).table.string_name_new_with_latin1_chars(frame + 8, class, 0)
+    point(frame, 0, 8)
+    word(frame).write_at(2, 0)
+    send(base, b, object, frame, frame + 16)
+    let out = std.ffi.Ptr.from_raw<u8>(frame + 16).read() != 0
+    raw.Calls.call_ptr_destructor(context(base).free_string_name, frame + 8)
+    Context.give_back(base, frame)
+    out
 }
 
 priv fn release(base: u64, id: u64) needs { std.Unsafe, raw.Calls } {
@@ -407,10 +421,10 @@ priv fn call_builtin(base: u64, slot: u64, kind: i32, name: std.ffi.CStr, hash: 
 }
 
 /// An empty container at `at`, which must not hold one yet.
-priv fn make(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+pub fn make(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
     raw.Calls.call_ptr_constructor(context(base).table.variant_get_ptr_constructor(kind, 0), at, 0)
 }
-priv fn end(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+pub fn end(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
     raw.Calls.call_ptr_destructor(context(base).table.variant_get_ptr_destructor(kind), at)
 }
 
@@ -446,13 +460,13 @@ priv fn first_item(t: raw.Table, kind: i32, at: u64, write: bool) -> u64 needs {
     if kind == raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY { return if write { t.packed_vector4_array_operator_index(at, 0) } else { t.packed_vector4_array_operator_index_const(at, 0) } }
     0
 }
-priv fn read_items<T: std.Copy>(base: u64, kind: i32, at: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
+pub fn read_items<T: std.Copy>(base: u64, kind: i32, at: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
     let count = length(base, kind, at)
     if count == 0 { return [] }
     let from = std.ffi.Ptr.from_raw<T>(first_item(context(base).table, kind, at, false))
     [from.read_at(i) for i in 0..count]
 }
-priv fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
+pub fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
     make(base, at, kind)
     if list.len() == 0 { return }
     resize(base, kind, at, list.len())
@@ -462,12 +476,12 @@ priv fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) ne
         to.write_at(i, move item)
     }
 }
-priv fn read_texts(base: u64, kind: i32, at: u64) -> Vec<str> needs { std.Unsafe, raw.Calls } {
+pub fn read_texts(base: u64, kind: i32, at: u64) -> Vec<str> needs { std.Unsafe, raw.Calls } {
     let count = length(base, kind, at)
     let t = context(base).table
     [read_text(t, t.packed_string_array_operator_index_const(at, i.to_i64())) for i in 0..count]
 }
-priv fn write_texts(base: u64, kind: i32, at: u64, list: Vec<str>) needs { std.Unsafe, raw.Calls } {
+pub fn write_texts(base: u64, kind: i32, at: u64, list: Vec<str>) needs { std.Unsafe, raw.Calls } {
     make(base, at, kind)
     if list.len() == 0 { return }
     resize(base, kind, at, list.len())
@@ -493,7 +507,8 @@ priv fn step_into(base: u64, at: u64, above: u64) -> u64 needs { std.Unsafe, raw
     word(note).write_at(1, same)
     note
 }
-priv fn read_array(base: u64, at: u64, above: u64) -> Vec<Variant> needs { std.Unsafe, raw.Calls } {
+/// `above` is 0, except inside another container.
+pub fn read_array(base: u64, at: u64, above: u64) -> Vec<Variant> needs { std.Unsafe, raw.Calls } {
     let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
     if count == 0 { return [] }
     let note = step_into(base, at, above)
@@ -503,14 +518,14 @@ priv fn read_array(base: u64, at: u64, above: u64) -> Vec<Variant> needs { std.U
     Context.give_back(base, note)
     out
 }
-priv fn write_array(base: u64, at: u64, list: Vec<Variant>) needs { std.Unsafe, raw.Calls } {
+pub fn write_array(base: u64, at: u64, list: Vec<Variant>) needs { std.Unsafe, raw.Calls } {
     make(base, at, raw.VARIANT_TYPE_ARRAY)
     if list.len() == 0 { return }
     resize(base, raw.VARIANT_TYPE_ARRAY, at, list.len())
     let t = context(base).table
     for i in 0..list.len() { write_variant(base, t.array_operator_index(at, i.to_i64()), list[i]) }
 }
-priv fn read_dictionary(base: u64, at: u64, above: u64) -> Dictionary needs { std.Unsafe, raw.Calls } {
+pub fn read_dictionary(base: u64, at: u64, above: u64) -> Dictionary needs { std.Unsafe, raw.Calls } {
     let out: Vec<DictionaryEntry> = []
     let note = step_into(base, at, above)
     let lists = Context.reserve(base, 16)
@@ -530,7 +545,7 @@ priv fn read_dictionary(base: u64, at: u64, above: u64) -> Dictionary needs { st
     Context.give_back(base, note)
     Dictionary { entries: out }
 }
-priv fn write_dictionary(base: u64, at: u64, value: Dictionary) needs { std.Unsafe, raw.Calls } {
+pub fn write_dictionary(base: u64, at: u64, value: Dictionary) needs { std.Unsafe, raw.Calls } {
     make(base, at, raw.VARIANT_TYPE_DICTIONARY)
     let t = context(base).table
     let key = Context.reserve(base, raw.SIZE_VARIANT)
@@ -881,9 +896,10 @@ const METHOD_SIZE: u64 = 15743
 const METHOD_RESIZE: u64 = 15807
 const METHOD_KEYS: u64 = 15871
 const METHOD_VALUES: u64 = 15872
+const METHOD_IS_CLASS: u64 = 15873
 
 /// Slots `Context.binds` needs.
-pub const METHOD_COUNT: u64 = 15873
+pub const METHOD_COUNT: u64 = 15874
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
