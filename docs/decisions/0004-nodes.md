@@ -72,4 +72,4 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - Making Blood nodes or resources on another thread, which includes `ResourceLoader.load_threaded_request`.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.
 - Most overridable methods. Godot has 1,449, and 64 can be written in Blood: the ones for input, drawing, controls, buttons, style boxes, text editing and effects, mouse picking, physics bodies, pathfinding, meshes, tiles, skeletons and resources. The rule is that a game would write it and Godot calls it on the main thread. Most others replace a part of the engine. `sdk/generated/manifest.json` has both lists.
-- Running in the editor. The editor shows placeholders with the right properties and defaults.
+- Editor plugins. In the editor a class is a placeholder with the right properties and defaults, unless it is listed with `"tool": true`.
