@@ -1,0 +1,93 @@
+/// What stands on the islands and moves between them.
+namespace lanterns
+
+@derive(Copy)
+pub struct Lantern {
+    glow: godot.Color = godot.Color { r: 1.0, g: 0.72, b: 0.3, a: 1.0 }
+    lit: bool = false
+}
+
+pub fn Lantern.new() -> Lantern { Lantern { } }
+
+pub fn Lantern.ready(mut l: Lantern, me: godot.Area3D) needs { godot.Godot } {
+    let own = me.as_object()
+    let _ = own.connect("body_entered", own.callable("on_touch"))
+    show(me, l.glow, false)
+}
+
+/// Makes the glass shine and turns the light on, or the other way round.
+priv fn show(me: godot.Area3D, glow: godot.Color, lit: bool) needs { godot.Godot } {
+    let node = me.as_node()
+    if node.get_node_or_null("Light") is .Some(light) {
+        if godot.OmniLight3D.cast(light.as_object()) is .Some(l) {
+            l.as_light_3d().set_color(glow)
+            l.as_node_3d().set_visible(lit)
+        }
+    }
+    let .Some(glass) = node.get_node_or_null("Glass") else { return }
+    let .Some(mesh) = godot.MeshInstance3D.cast(glass.as_object()) else { return }
+    let look = godot.StandardMaterial3D.new().as_base_material_3d()
+    look.set_albedo(if lit { glow } else { godot.Color { r: 0.2, g: 0.23, b: 0.32, a: 1.0 } })
+    if lit {
+        look.set_feature(godot.BaseMaterial3DFeature.FEATURE_EMISSION, true)
+        look.set_emission(glow)
+        look.set_emission_energy_multiplier(0.35)
+    }
+    mesh.set_surface_override_material(0, .Some(look.as_material()))
+}
+
+pub fn Lantern.on_touch(mut l: Lantern, me: godot.Area3D, body: Option<godot.Node3D>) needs { godot.Godot } {
+    let .Some(who) = body else { return }
+    if l.lit || !who.as_object().is_class("Walker") { return }
+    l.lit = true
+    show(me, l.glow, true)
+    let _ = me.as_object().emit_signal("was_lit", [])
+}
+
+pub fn Lantern.put_out(mut l: Lantern, me: godot.Area3D) needs { godot.Godot } {
+    l.lit = false
+    show(me, l.glow, false)
+}
+
+pub fn Lantern.is_lit(mut l: Lantern, me: godot.Area3D) -> bool { l.lit }
+
+/// Goes from where it stands to `travel` away, and back.
+@derive(Copy)
+pub struct Lift {
+    travel: godot.Vector3 = godot.Vector3 { x: 0.0, y: 3.0, z: 0.0 }
+    /// For the way there and back.
+    seconds: f64 = 6.0
+    home: godot.Vector3 = godot.Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+    passed: f64 = 0.0
+}
+
+pub fn Lift.new() -> Lift { Lift { } }
+
+pub fn Lift.ready(mut l: Lift, me: godot.AnimatableBody3D) needs { godot.Godot } { l.home = me.as_node_3d().get_position() }
+
+pub fn Lift.physics_process(mut l: Lift, me: godot.AnimatableBody3D, delta: f64) needs { godot.Godot } {
+    l.passed += delta
+    if l.passed >= l.seconds { l.passed -= l.seconds }
+    // Slows down at both ends, which gives time to get on.
+    let part = 0.5 - 0.5 * std.f32.cos((l.passed / l.seconds).to_f32() * 6.2831855)
+    me.as_node_3d().set_position(vec3(l.home.x + l.travel.x * part, l.home.y + l.travel.y * part, l.home.z + l.travel.z * part))
+}
+
+/// A camera that keeps its distance to `target`. The target itself is a property Godot keeps.
+@derive(Copy)
+pub struct Follow {
+    offset: godot.Vector3 = godot.Vector3 { x: 0.0, y: 6.0, z: 8.0 }
+    stiffness: f64 = 4.0
+}
+
+pub fn Follow.new() -> Follow { Follow { } }
+
+pub fn Follow.process(mut f: Follow, me: godot.Camera3D, delta: f64) needs { godot.Godot } {
+    let .Some(target) = Follow.target(me) else { return }
+    let node = me.as_node_3d()
+    let at = node.get_global_position()
+    let to = target.get_global_position()
+    let part = (f.stiffness * delta).to_f32()
+    if part > 1.0 { part = 1.0 }
+    node.set_global_position(vec3(at.x + (to.x + f.offset.x - at.x) * part, at.y + (to.y + f.offset.y - at.y) * part, at.z + (to.z + f.offset.z - at.z) * part))
+}

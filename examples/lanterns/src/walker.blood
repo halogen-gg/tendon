@@ -1,0 +1,55 @@
+/// The one who carries the light.
+namespace lanterns
+
+const GRAVITY: f32 = 18.0
+/// Falling this far below the islands counts as a fall.
+const BOTTOM: f32 = -8.0
+
+priv fn vec3(x: f32, y: f32, z: f32) -> godot.Vector3 { godot.Vector3 { x, y, z } }
+
+@derive(Copy)
+pub struct Walker {
+    speed: f64 = 5.0
+    jump: f64 = 7.5
+    playing: bool = false
+    home: godot.Vector3 = godot.Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+    velocity: godot.Vector3 = godot.Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+}
+
+pub fn Walker.new() -> Walker { Walker { } }
+
+pub fn Walker.physics_process(mut w: Walker, me: godot.CharacterBody3D, delta: f64) needs { godot.Godot } {
+    let step = delta.to_f32()
+    let input = godot.Input.singleton()
+    let to = if w.playing { input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") } else { godot.Vector2 { x: 0.0, y: 0.0 } }
+    let speed = w.speed.to_f32()
+    let up = w.velocity.y - GRAVITY * step
+    if me.is_on_floor() {
+        // A little push down keeps it on a lift that sinks.
+        up = -0.5
+        if w.playing && input.is_action_just_pressed("ui_accept") { up = w.jump.to_f32() }
+    }
+    me.set_velocity(vec3(to.x * speed, up, to.y * speed))
+    let _ = me.move_and_slide()
+    // Hitting something from below ends the jump.
+    w.velocity = me.get_velocity()
+
+    if to.x != 0.0 || to.y != 0.0 {
+        if me.as_node().get_node_or_null("Look") is .Some(look) {
+            if godot.Node3D.cast(look.as_object()) is .Some(l) { l.set_rotation(vec3(0.0, std.f32.atan2(-to.x, -to.y), 0.0)) }
+        }
+    }
+    if me.as_node_3d().get_position().y < BOTTOM {
+        me.as_node_3d().set_position(w.home)
+        w.velocity = vec3(0.0, 0.0, 0.0)
+        let _ = me.as_object().emit_signal("fell", [])
+    }
+}
+
+/// Puts the walker at `at`, and comes back there after a fall.
+pub fn Walker.start(mut w: Walker, me: godot.CharacterBody3D, at: godot.Vector3) needs { godot.Godot } {
+    w = Walker { playing: true, home: at, velocity: vec3(0.0, 0.0, 0.0), ..w }
+    me.as_node_3d().set_position(at)
+}
+
+pub fn Walker.stop(mut w: Walker, me: godot.CharacterBody3D) { w.playing = false }

@@ -32,8 +32,8 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 ## Where things stand
 
 > [!WARNING]
-> Tendon is experimental. You can write a small 2D game with it. 3D works in our tests,
-> but has no example yet. Blood is pre-alpha too, so expect both to break.
+> Tendon is experimental. You can write a small 2D or 3D game with it. Blood is
+> pre-alpha too, so expect both to break.
 
 | | Milestone | |
 |---|---|---|
@@ -61,6 +61,10 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 [`examples/sparks`](examples/sparks) is a whole small game:
 
 <img src="assets/sparks.png" alt="Sparks: a red bead among drifting stones and yellow sparks" width="640">
+
+[`examples/lanterns`](examples/lanterns) is one in 3D:
+
+<img src="assets/lanterns.png" alt="Lanterns: a red walker on a lift between floating islands with lit lanterns" width="640">
 
 ## How it works
 

@@ -55,7 +55,8 @@ GUARD_FRAME = 0x80
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("blood", "c", "unchecked", "gdscript")
 # Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
-NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"))
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
+              ("lanterns", "lanterns.entry", "examples/lanterns"))
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -472,30 +473,35 @@ class Gate:
         return out + err
 
     def game(self):
-        """Exports Sparks as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
-        folder = self.work / "examples" / "sparks"
-        def exported(name):
-            to = self.work / name
-            code, _, err = self.tendon("game", "export", folder, "--to", to)
+        return self.played("sparks", "play.gd", 15)
+
+    def game_3d(self):
+        return self.played("lanterns", "lanterns.gd", 19)
+
+    def played(self, name, script, checks):
+        """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
+        folder = self.work / "examples" / name
+        def exported(to):
+            code, _, err = self.tendon(name, "export", folder, "--to", self.work / to)
             require(code == 0, f"the export failed: {err.strip().splitlines()[-1:]}")
-            return to / f"sparks{tendon.EXE}"
-        app = exported("sparks-app")
-        require((folder / "project" / "tendon.gdextension").read_bytes() == (REPO / "examples" / "sparks" / "project" / "tendon.gdextension").read_bytes().replace(b"\r\n", b"\n"),
+            return self.work / to / f"{name}{tendon.EXE}"
+        app = exported(f"{name}-app")
+        require((folder / "project" / "tendon.gdextension").read_bytes() == (REPO / "examples" / name / "project" / "tendon.gdextension").read_bytes().replace(b"\r\n", b"\n"),
                 "the descriptor is stale")
-        self.app("game", app, "--quit-after", "600")
-        code, _, err = self.tendon("game", "export", folder, "--to", app.parent)
+        self.app(name, app, "--quit-after", "600")
+        code, _, err = self.tendon(name, "export", folder, "--to", app.parent)
         require(code == 1 and "is not empty" in err, "an export over an older one was accepted")
 
         project = folder / "project"
-        shutil.copy(self.work / "probes" / "play" / "play.gd", project)
+        shutil.copy(self.work / "probes" / "play" / script, project / "play.gd")
         with open(project / "project.godot", "a", encoding="utf-8", newline="\n") as f:
             f.write('\n[autoload]\n\nPlay="*res://play.gd"\n')
-        self.play("game", *tendon.FIRST_SCAN, project=project)
-        text = self.play("game", "--fixed-fps", "60", project=project)
-        self.checks(text, 15)
+        self.play(name, *tendon.FIRST_SCAN, project=project)
+        text = self.play(name, "--fixed-fps", "60", project=project)
+        self.checks(text, checks)
         require("ERROR" not in text, "the game reported an error")
-        self.checks(self.app("game", exported("sparks-played")), 15)
-        return "15 checks, in Godot and exported"
+        self.checks(self.app(name, exported(f"{name}-played")), checks)
+        return f"{checks} checks, in Godot and exported"
 
     def inventory(self):
         report = inventory.scan(REPO)
@@ -531,7 +537,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")]]
+            groups += [[("swarm", "swarm")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")]]
         return first, groups
 
     def run_steps(self, phase):

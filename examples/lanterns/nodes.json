@@ -1,0 +1,66 @@
+{
+  "classes": [
+    {
+      "name": "Walker",
+      "parent": "CharacterBody3D",
+      "state": "lanterns.Walker",
+      "callbacks": ["physics_process"],
+      "properties": [
+        { "name": "speed", "type": "float", "range": "1,12,0.5" },
+        { "name": "jump", "type": "float", "range": "1,15,0.5" }
+      ],
+      "methods": [
+        { "name": "start", "arguments": [{ "name": "at", "type": "Vector3" }] },
+        { "name": "stop" }
+      ],
+      "signals": [{ "name": "fell" }]
+    },
+    {
+      "name": "Lantern",
+      "parent": "Area3D",
+      "state": "lanterns.Lantern",
+      "callbacks": ["ready"],
+      "properties": [{ "name": "glow", "type": "Color" }],
+      "methods": [
+        { "name": "on_touch", "arguments": [{ "name": "body", "type": "Node3D" }] },
+        { "name": "put_out" },
+        { "name": "is_lit", "returns": "bool" }
+      ],
+      "signals": [{ "name": "was_lit" }]
+    },
+    {
+      "name": "Lift",
+      "parent": "AnimatableBody3D",
+      "state": "lanterns.Lift",
+      "callbacks": ["ready", "physics_process"],
+      "properties": [
+        { "name": "travel", "type": "Vector3" },
+        { "name": "seconds", "type": "float", "range": "1,20,0.5" }
+      ]
+    },
+    {
+      "name": "FollowCamera",
+      "parent": "Camera3D",
+      "state": "lanterns.Follow",
+      "callbacks": ["process"],
+      "properties": [
+        { "name": "target", "type": "Node3D" },
+        { "name": "offset", "type": "Vector3" },
+        { "name": "stiffness", "type": "float", "range": "0.5,20,0.5" }
+      ]
+    },
+    {
+      "name": "LanternRound",
+      "parent": "Node3D",
+      "state": "lanterns.Round",
+      "callbacks": ["ready", "process"],
+      "properties": [{ "name": "seconds", "type": "int", "range": "10,300,5" }],
+      "methods": [
+        { "name": "on_lantern" },
+        { "name": "on_fall" },
+        { "name": "is_playing", "returns": "bool" }
+      ],
+      "signals": [{ "name": "finished", "arguments": [{ "name": "won", "type": "bool" }] }]
+    }
+  ]
+}

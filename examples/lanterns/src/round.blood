@@ -1,0 +1,85 @@
+/// Counts the lanterns and the time, and starts and ends a round.
+namespace lanterns
+
+@derive(Copy)
+pub struct Round {
+    seconds: i64 = 60
+    left: f64 = 0.0
+    lit: i64 = 0
+    falls: i64 = 0
+    playing: bool = false
+}
+
+pub fn Round.new() -> Round { Round { } }
+
+/// Writes `text` on one of the labels.
+priv fn write(me: godot.Node3D, label: str, text: str) needs { godot.Godot } {
+    let .Some(node) = me.as_node().get_node("Screen/$label") else { return }
+    if godot.Label.cast(node.as_object()) is .Some(l) {
+        l.set_text(text)
+        l.as_canvas_item().set_visible(text != "")
+    }
+}
+
+/// The lanterns are the children of one node, so a level can have any number.
+priv fn lanterns(me: godot.Node3D) -> Vec<godot.Node> needs { godot.Godot } {
+    match me.as_node().get_node("Lanterns") { .Some(all) => all.get_children(), .None => [] }
+}
+
+/// Whole seconds, so that the clock ends at 0 and not before.
+priv fn clock(left: f64) -> i64 {
+    let whole = left.to_i64()
+    if whole.to_f64() < left { whole + 1 } else { whole }
+}
+
+pub fn Round.ready(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
+    let own = me.as_object()
+    for lantern in lanterns(me) { let _ = lantern.as_object().connect("was_lit", own.callable("on_lantern")) }
+    if me.as_node().get_node("Walker") is .Some(walker) { let _ = walker.as_object().connect("fell", own.callable("on_fall")) }
+    begin(mut r, me)
+}
+
+priv fn begin(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
+    r = Round { left: r.seconds.to_f64(), lit: 0, falls: 0, playing: true, ..r }
+    if me.as_node().get_node("Walker") is .Some(walker) {
+        let _ = walker.as_object().call("start", [godot.Variant.Vector3 { value: vec3(0.0, 0.7, 1.5) }])
+    }
+    for lantern in lanterns(me) { let _ = lantern.as_object().call("put_out") }
+    write(me, "Lit", "0 of ${lanterns(me).len()}")
+    write(me, "Time", "${clock(r.left)}")
+    write(me, "Message", "")
+}
+
+priv fn end(mut r: Round, me: godot.Node3D, won: bool) needs { godot.Godot } {
+    r.playing = false
+    // Later, because the walker may be the one that is running.
+    if me.as_node().get_node("Walker") is .Some(walker) { let _ = walker.as_object().call_deferred("stop") }
+    let all = lanterns(me).len()
+    let falls = if r.falls == 1 { "1 fall" } else { "${r.falls} falls" }
+    let said = if won { "Every lantern is lit\n${clock(r.left)} seconds left, $falls" } else { "The night is over\n${r.lit} of $all lanterns, $falls" }
+    write(me, "Message", "$said\nPress Enter to play again")
+    let _ = me.as_object().emit_signal("finished", [godot.Variant.Bool { value: won }])
+}
+
+pub fn Round.process(mut r: Round, me: godot.Node3D, delta: f64) needs { godot.Godot } {
+    if !r.playing {
+        if godot.Input.singleton().is_action_just_pressed("ui_accept") { begin(mut r, me) }
+        return
+    }
+    let before = clock(r.left)
+    r.left = if r.left > delta { r.left - delta } else { 0.0 }
+    if clock(r.left) != before { write(me, "Time", "${clock(r.left)}") }
+    if r.left == 0.0 { end(mut r, me, false) }
+}
+
+pub fn Round.on_lantern(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
+    if !r.playing { return }
+    let all = lanterns(me).len().to_i64()
+    r.lit += 1
+    write(me, "Lit", "${r.lit} of $all")
+    if r.lit == all { end(mut r, me, true) }
+}
+
+pub fn Round.on_fall(mut r: Round, me: godot.Node3D) { if r.playing { r.falls += 1 } }
+
+pub fn Round.is_playing(mut r: Round, me: godot.Node3D) -> bool { r.playing }
