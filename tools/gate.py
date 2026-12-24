@@ -11,6 +11,7 @@ import argparse
 import concurrent.futures
 import copy
 import datetime
+import fnmatch
 import hashlib
 import json
 import os
@@ -38,6 +39,8 @@ LOCK = lock.load()
 
 # What gets copied to a clean directory and built there.
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
+# Left behind by Blood, Python and Godot, so neither copied nor hashed.
+BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
 MIN_TESTS = 19
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
@@ -75,7 +78,7 @@ def source_hash():
         files += [path] if path.is_file() else path.rglob("*")
     digest = hashlib.sha256()
     for path in sorted(p for p in files if p.is_file()):
-        if {".blood", "__pycache__"} & set(path.relative_to(REPO).parts):
+        if any(fnmatch.fnmatch(part, pattern) for part in path.relative_to(REPO).parts for pattern in BUILT):
             continue
         digest.update(path.relative_to(REPO).as_posix().encode() + b"\0")
         digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
@@ -551,7 +554,7 @@ def copy_sources(work):
     for name in SOURCES:
         source = REPO / name
         if source.is_dir():
-            shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(".blood", ".godot", "bin", "*.uid"))
+            shutil.copytree(source, work / name, ignore=shutil.ignore_patterns(*BUILT))
         else:
             shutil.copy(source, work / name)
 
