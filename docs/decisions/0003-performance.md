@@ -72,6 +72,39 @@ Methods keep the guard, because game code can fail. We tried two more things on 
 An almost empty method therefore costs about 2.4 times as much as in C, above the target of 2. In P1.09 the
 guard alone brought a method written by hand to 24.9 ns, twice C, so getting below 2 needs a cheaper guard.
 
+## Where the rest of a method call goes
+
+Date: 2026-12-24
+
+The checks before a method returned an `Option`. Its fields were written one by one and read back in one larger
+piece right after, and a processor has to wait for that. They now return a plain struct. Median ns per call, the
+versions in turns, 5 runs each on Windows and 2 on Linux:
+
+| | System | Before | After | C |
+|---|---|---|---|---|
+| Script calls a method | Windows | 28.8 | 26.4 | 12.3 |
+| | Linux | 29.1, 29.5 | 27.2, 27.0 | 12.5 |
+| The same, with an argument | Windows | 28.7 | 25.9 | 11.5 |
+| | Linux | 28.3, 29.5 | 26.4, 26.3 | 11.7 |
+| The same, on an untyped variable | Windows | 43.1 | 35.9 | 22.8 |
+| | Linux | 43.8, 45.0 | 36.5, 36.4 | 23.0 |
+
+A typed call is still above twice the time of C. Moving 10,000 nodes didn't change measurably on Windows. We didn't
+compare that on Linux.
+
+To see what is left, we took steps out of the finished Windows library, for measuring only. Of 26.5 ns, about 12 are
+what the same call takes in C, with the loop around it. The rest:
+
+| Step | ns |
+|---|---|
+| Our checks before the guard, compared with those in C | 4 |
+| The guard, of which `setjmp` is 2 | 8 |
+| The method, with the check that its node still exists | 2.5 |
+
+Most of the guard is Blood saving the state of its memory. It saves less for functions that can't allocate or call
+Godot. With a guarded function for simple methods only, a call took 24.2 ns instead of 27.3 in the same run. That needs
+one more exported function per method, and helps only methods that do nothing but arithmetic. Not done.
+
 ## No bulk calls
 
 Date: 2026-12-23
