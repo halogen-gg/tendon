@@ -87,6 +87,7 @@
         { "name": "add_wave", "arguments": [{ "name": "size", "type": "int" }], "returns": "int" },
         { "name": "describe", "returns": "String" },
         { "name": "clear" },
+        { "name": "finish" },
         { "name": "change_then_trap" }
       ],
       "signals": [{ "name": "grown", "arguments": [{ "name": "size", "type": "int" }] }] },

@@ -26,6 +26,10 @@ pub fn Level.add_wave(mut l: Level, me: godot.Resource, size: i64) -> i64 needs 
     Level.sizes(me).len().to_i64()
 }
 
+pub fn Level.finish(mut l: Level, me: godot.Resource) needs { godot.Godot } {
+    Level.set_title(me, "${Level.title(me)} (done)")
+}
+
 pub fn Level.describe(mut l: Level, me: godot.Resource) -> str needs { godot.Godot } {
     let icon = match Level.icon(me) { .Some(i) => "${i.get_width()} wide", .None => "no icon" }
     let next = match Level.next(me) { .Some(n) => n.get_name(), .None => "nothing" }

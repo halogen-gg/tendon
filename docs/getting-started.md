@@ -38,6 +38,7 @@ To start your own, copy `examples/hello`, change the name in `package.blood`, `n
 ## A node
 
 ```blood
+/// What each Greeter node remembers. The values here are the defaults in the inspector.
 @derive(Copy)
 pub struct Greeter {
     times: i64 = 1
@@ -45,8 +46,17 @@ pub struct Greeter {
 
 pub fn Greeter.new() -> Greeter { Greeter { } }
 
+/// Godot calls this when the node enters the scene. `me` is the node itself.
 pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
-    me.set_text("Hello, Godot!")
+    greet_with(g, me, "Godot")
+}
+
+priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } {
+    let text = ""
+    let i: i64 = 0
+    while i < g.times { text.push("Hello, $who!\n"); i += 1 }
+    me.set_text(text)
+    let _ = me.as_object().emit_signal("greeted", [godot.Variant.Text { value: who.clone() }])
 }
 ```
 
@@ -111,8 +121,9 @@ The function gets what Godot passes, after the state and the node, and returns w
 | `SkeletonModifier3D` | `process_modification_with_delta` |
 
 ```blood
-pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) needs { godot.Godot } {
-    if event.is_action_pressed("jump") { p.jumping = true }
+pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
+    s.drawn += 1
+    me.as_canvas_item().draw_rect(godot.Rect2 { position: godot.Vector2.zero(), size: me.get_size() }, godot.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 })
 }
 ```
 
@@ -122,8 +133,7 @@ pub fn Player.input(mut p: Player, me: godot.Node2D, event: godot.InputEvent) ne
 same results. Blood has no operators for your own types, so they are functions:
 
 ```blood
-let way = from.direction_to(to)
-let next = at.plus(way.times(speed * delta.to_f32()))
+b.push = from.direction_to(me.as_node_2d().get_position()).times(PUSH)
 ```
 
 There are `new`, `zero`, `plus`, `minus`, `times`, `over`, `dot`, `cross`, `length`, `length_squared`, `normalized`,
@@ -154,7 +164,8 @@ calling Godot less: arithmetic alone takes 5 to 8 ns per node, and a node that m
   Its fields are rows, because that is how Godot stores it.
 - Keep a `RefCounted` object longer than one callback with `keep()`, and give it back with `release()`.
 
-[Decision 4](decisions/0004-nodes.md) explains why, and lists what isn't supported yet.
+[Decision 4](decisions/0004-nodes.md) explains why. [SUPPORTED.md](../sdk/generated/SUPPORTED.md) lists every
+method that is left out.
 
 ## Export
 

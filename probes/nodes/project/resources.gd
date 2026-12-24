@@ -66,6 +66,9 @@ func _ready() -> void:
 	check(level.add_wave(8) == 3 and level.sizes == PackedInt32Array([3, 5, 8]) and level.par == 8, "Blood adds to a list")
 	check(level.title.ends_with("🎮!") and level.info["waves"] == 3 and level.info["author"] == "someone", "and to text and a dictionary")
 	check(heard == ["changed", 8], "signals of a resource")
+	var title := level.title
+	level.finish()
+	check(level.title == title + " (done)", "and text again")
 	level.waves.append("more")
 	check(level.waves.size() == 4 and level.describe().contains("4 waves"), "a list is shared with scripts, as in GDScript")
 

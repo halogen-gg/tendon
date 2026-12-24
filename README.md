@@ -45,6 +45,7 @@ and Godot loads it like any other extension. There's no engine fork and no inter
 ## A node in Blood
 
 ```blood
+/// What each Greeter node remembers. The values here are the defaults in the inspector.
 @derive(Copy)
 pub struct Greeter {
     times: i64 = 1
@@ -52,8 +53,17 @@ pub struct Greeter {
 
 pub fn Greeter.new() -> Greeter { Greeter { } }
 
+/// Godot calls this when the node enters the scene. `me` is the node itself.
 pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
-    me.set_text("Hello, Godot!")
+    greet_with(g, me, "Godot")
+}
+
+priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } {
+    let text = ""
+    let i: i64 = 0
+    while i < g.times { text.push("Hello, $who!\n"); i += 1 }
+    me.set_text(text)
+    let _ = me.as_object().emit_signal("greeted", [godot.Variant.Text { value: who.clone() }])
 }
 ```
 
@@ -74,14 +84,15 @@ resources written in Blood:
 ## How it works
 
 - **Generated bindings.** Godot can dump its whole API as JSON. A generator written in Blood turns
-  that into bindings, and lists everything it can't support instead of skipping it quietly.
+  that into bindings, and [lists everything it can't support](sdk/generated/SUPPORTED.md) instead of
+  skipping it quietly.
 - **A checked C ABI.** Struct layouts are compared against a C compiler, not assumed.
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
 - **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
-  protection. We aren't there yet. Small typed methods now cost about the same as in C, but on
-  Linux a scene full of moving nodes is still up to 18% slower. [The numbers](docs/benchmarks/README.md)
-  are public either way.
+  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.5 to 2.2 times as
+  long as in handwritten C. That is 1.3 to 2.5 times as fast as GDScript.
+  [The numbers](docs/benchmarks/README.md) are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run
 the checks.

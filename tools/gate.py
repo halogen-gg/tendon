@@ -44,7 +44,7 @@ SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
 NODE_CHECKS = 107
 CALLBACK_CHECKS = 26
-RESOURCE_CHECKS = 35
+RESOURCE_CHECKS = 36
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
@@ -83,7 +83,8 @@ def source_hash():
         path = REPO / name
         files += [path] if path.is_file() else path.rglob("*")
     digest = hashlib.sha256()
-    for path in sorted(p for p in files if p.is_file()):
+    # Windows would sort paths without regard to case.
+    for path in sorted((p for p in files if p.is_file()), key=lambda p: p.as_posix()):
         if any(fnmatch.fnmatch(part, pattern) for part in path.relative_to(REPO).parts for pattern in BUILT):
             continue
         digest.update(path.relative_to(REPO).as_posix().encode() + b"\0")
@@ -279,7 +280,7 @@ class Gate:
                     "--interface", self.api / "gdextension_interface.json", "--engine", LOCK["godot"]["version"],
                     "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
             made[run] = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-        require(len(made["first"]) == 6 and made["first"] == made["second"], "two runs differ")
+        require(len(made["first"]) == 7 and made["first"] == made["second"], "two runs differ")
         for name, data in made["first"].items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
         for name, namespace, folder in NODE_LISTS:
@@ -302,7 +303,7 @@ class Gate:
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
         require(manifest["typed"]["methods"] == len(bound), "the manifest counts methods wrongly")
-        return f"6 files, same as committed; {len(bound)} methods bound, {len(manifest['callbacks'])} overridable, {len(skipped)} listed as unsupported"
+        return f"7 files, same as committed; {len(bound)} methods bound, {len(manifest['callbacks'])} overridable, {len(skipped)} listed as unsupported"
 
     def layout(self):
         folder = self.work / "build-layout"
@@ -448,6 +449,108 @@ class Gate:
     def tendon(self, log, *args, **kw):
         return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)
 
+    def docs(self):
+        """The Blood in the docs is code that is built and tested. A snippet may leave out whole
+        blocks, but every block it shows has to be in one source file, line by line."""
+        def blocks(text):
+            made = [[line.strip() for line in block.splitlines()] for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").strip("\n"))]
+            return [b for b in made if any(b)]
+        def quoted(block, lines):
+            return any(lines[i:i + len(block)] == block for i in range(len(lines)))
+        sources = {p: [line.strip() for line in p.read_text(encoding="utf-8").splitlines()]
+                   for root in ("examples", "probes") for p in sorted((REPO / root).glob("*/src/*.blood"))}
+        pages = [REPO / "README.md", *sorted((REPO / "docs").rglob("*.md")), REPO / "sdk" / "generated" / "SUPPORTED.md"]
+        snippets = links = 0
+        for page in pages:
+            text = page.read_text(encoding="utf-8").replace("\r\n", "\n")
+            name = page.relative_to(REPO).as_posix()
+            for snippet in re.findall(r"^```blood\n(.*?)^```", text, re.S | re.M):
+                snippets += 1
+                require(any(all(quoted(b, lines) for b in blocks(snippet)) for lines in sources.values()),
+                        f"{name} shows code that is in no example or test: {snippet.strip().splitlines()[0]}")
+            for target in re.findall(r"\]\(([^)#\s]+)", text) + re.findall(r'(?:src|srcset)="([^"]+)"', text):
+                if "://" in target:
+                    continue
+                links += 1
+                require((page.parent / target).exists(), f"{name} links to {target}, which doesn't exist")
+        require(snippets >= 5, "the snippets were not found")
+        return f"{snippets} snippets are tested code, {links} links lead somewhere"
+
+    def changed_api(self):
+        """Godot's own dump, changed the way another version might. The generator follows or refuses."""
+        tool = self.work / ("tendon.exe" if WINDOWS else "tendon")
+        shutil.copytree(self.work / "generator", self.work / "alone")
+        self.ok("changed", self.blood, "build", "tendon.main", "-o", tool, cwd=self.work / "alone")
+        original = (self.api / "extension_api.json").read_text(encoding="utf-8")
+        def entry(items, name):
+            return next(i for i in items if i["name"] == name)
+        def run(label, change, engine="4.8-stable"):
+            text = original
+            if change:
+                api = json.loads(original)
+                change(api)
+                text = json.dumps(api)
+            else:
+                text = original[:-1000]
+            source, out = self.work / f"{label}.json", self.work / label
+            source.write_text(text, encoding="utf-8", newline="\n")
+            code, _, err = self.run("changed", tool, "generate", "--api", source, "--interface", self.api / "gdextension_interface.json",
+                                    "--engine", engine, "--output", out, "--layout", out)
+            return code, err.strip(), out
+        def cls(api, name):
+            return entry(api["classes"], name)
+
+        # It follows
+        def newer(api):
+            methods = cls(api, "Node2D")["methods"]
+            methods.append({**entry(methods, "get_position"), "name": "get_wobble", "hash": 12345})
+            methods.append({**entry(methods, "set_position"), "name": "set_wobble", "arguments": [{"name": "to", "type": "Wobble"}]})
+            methods.remove(entry(methods, "get_position"))
+            entry(cls(api, "Label")["methods"], "set_text")["hash"] = 4242
+            api["header"].update(version_minor=9, version_full_name="Godot Engine v4.9.stable.test")
+        code, err, new = run("newer", newer, "4.9-stable")
+        require(code == 0, f"a newer dump was refused: {err}")
+        text = (new / "api.blood").read_text(encoding="utf-8")
+        require("pub fn Node2D.get_wobble(" in text and 'c"get_wobble", 12345,' in text, "a new method is missing")
+        require("pub fn Node2D.get_position(" not in text and 'c"Label", c"set_text", 4242,' in text, "a method that is gone or changed was kept")
+        require("Node2D.set_wobble" in (new / "manifest.json").read_text(encoding="utf-8"), "a method with an unknown type is not listed")
+
+        # It refuses, says why and writes nothing
+        def field(api):
+            sizes = next(c for c in api["builtin_class_member_offsets"] if c["build_configuration"] == "float_64")["classes"]
+            entry(sizes, "Vector2")["members"][1]["offset"] = 8
+        def constructor(api):
+            entry(api["builtin_classes"], "String")["constructors"] = []
+        def parent(api):
+            cls(api, "Node2D")["inherits"] = "Nothing"
+        def twice(api):
+            api["classes"].append(cls(api, "Sprite2D"))
+        def double(api):
+            api["header"]["precision"] = "double"
+        def reference(api):
+            methods = cls(api, "RefCounted")["methods"]
+            methods.remove(entry(methods, "reference"))
+        refused = (("field", field, "Vector2.y is at 8, not 4"), ("constructor", constructor, "lacks the constructor"),
+                   ("parent", parent, "inherits unknown class Nothing"), ("twice", twice, "two types are called Sprite2D"),
+                   ("double", double, "only single precision"), ("reference", reference, "lacks an entry the runtime needs"), ("cut", None, "bad JSON at byte"))
+        for label, change, why in refused:
+            code, err, out = run(label, change)
+            require(code == 1 and why in err, f"{label}: expected \"{why}\", got {code} {err}")
+            require(not out.exists(), f"{label}: something was written after a refusal")
+
+        # A game that uses what is gone doesn't build, and one built for another Godot doesn't load.
+        generated = self.work / "sdk" / "generated"
+        for name in ("api.blood", "raw.blood"):
+            shutil.copy(new / name, generated / name)
+        code, out, err = self.run("changed", self.blood, "build", "crowd", "--emit", "cdylib", "-o", self.work / "crowd.lib")
+        require(code != 0 and "get_position" in out + err, "a game that uses a method that is gone was built")
+        project = self.work / "examples" / "hello" / "project"
+        self.blood_library("hello", project / "bin", header=False)
+        self.run("changed", self.godot, *map(str, tendon.FIRST_SCAN), "--headless", "--path", project)
+        _, out, err = self.run("changed", self.godot, "--headless", "--path", project, "--quit-after", "30")
+        require("Tendon: this is Godot 4.8, but the extension was built for 4.9" in out + err, "an extension for another Godot was not refused with the reason")
+        return f"a newer API is followed, {len(refused)} broken ones refused, 4.8 refuses an extension for 4.9"
+
     def package(self):
         """`tools/tendon.py`, the way a reader of the docs would use it."""
         code, out, _ = self.tendon("package", "doctor")
@@ -548,7 +651,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase == "P1":
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api")]]
         return first, groups
 
     def run_steps(self, phase):
