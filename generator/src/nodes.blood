@@ -210,7 +210,20 @@ priv struct Family {
     states: Vec<str>
     members: Vec<str>
     callbacks: Vec<Inherited>
+    methods: Vec<Replaceable>
 }
+/// A method a class below can have its own version of. Godot knows only the first one, so it doesn't matter
+/// how a script calls it: that one's arm looks at the class of the node.
+priv struct Replaceable {
+    name: str
+    id: u64
+    /// Its types, as `method_shape` writes them.
+    shape: str
+    /// Which of `Version`s this class uses, from 1, or 0 for the first one.
+    version: u64
+}
+/// What a method does for some classes. `body` is an arm without its label.
+priv struct Version { id: u64, classes: Vec<u64>, body: str }
 priv struct Inherited { name: str, godot: str, label: str, hash: u64, arm: u64 }
 
 /// Where state number `i` of a node starts, as text to add to the address of the first. Each state has a
@@ -244,15 +257,24 @@ priv fn store(f: Family, at: str, value: str) -> str {
 }
 
 /// `body` runs with the state in `s` and the node in `me`, then stores the state.
-priv fn arm(label: str, f: Family, body: str) -> str {
-    "        $label => {\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { ${store(f, "e.state", "s")} }\n        }\n"
+priv fn arm(label: str, f: Family, body: str) -> str { "        $label => ${arm_body(f, body)}" }
+priv fn arm_body(f: Family, body: str) -> str {
+    "{\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { ${store(f, "e.state", "s")} }\n        }\n"
+}
+
+/// The types of a method, to compare it with the one it replaces.
+priv fn method_shape(m: NodeMethod) -> str {
+    let out = "("
+    if m.arguments is .Some(args) { for a in args { out.push("${a.ty},") } }
+    out.push(") ${m.returns ?? ""}")
+    out
 }
 
 /// A member can't have the name of another one, in its class or above it.
 priv fn add_member(mut f: Family, families: Vec<Family>, extended: u64, name: str) fails { GenError } {
     if extended != 0 && any_text(families[extended - 1].members, name) {
         let a = families[extended - 1]
-        fail GenError.Unsupported { why: "${f.name} has a member called $name, and so has ${a.name}, which it extends. Only callbacks can be replaced" }
+        fail GenError.Unsupported { why: "${f.name} has a member called $name, and so has ${a.name}, which it extends. Only callbacks and methods can be replaced" }
     }
     if any_text(f.members, name) { fail GenError.Unsupported { why: "${f.name} has two members called $name" } }
     f.members.push(name.clone())
@@ -398,6 +420,9 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let class_names: Set<str> = Set.new()
     for c in file.classes { let _ = class_names.insert(c.name.clone()) }
     let families: Vec<Family> = []
+    // Methods by their number, and the versions some of them have.
+    let method_arms: Vec<Version> = []
+    let versions: Vec<Version> = []
     let next: u64 = 0
     let next_callback: u64 = 0
     for id in 0..file.classes.len() {
@@ -414,11 +439,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         for i in 0..families.len() { if families[i].name == c.parent { extended = i + 1 } }
         if extended == 0 && class_names.contains(c.parent) { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which has to be listed before it" } }
         // Every kind of member shares one set of names in Godot.
-        let family = Family { name: c.name.clone(), engine: c.parent.clone(), states: [], members: [], callbacks: [] }
+        let family = Family { name: c.name.clone(), engine: c.parent.clone(), states: [], members: [], callbacks: [], methods: [] }
         if extended != 0 {
             let a = families[extended - 1]
             family.engine = a.engine.clone()
             family.states = a.states.clone()
+            for m in a.methods { family.methods.push(Replaceable { name: m.name.clone(), id: m.id, shape: m.shape.clone(), version: m.version }) }
         }
         for s in family.states { if s == c.state { fail GenError.Unsupported { why: "${c.name} has the same state as a class it extends. It needs one of its own, with a field `base`" } } }
         family.states.push(c.state.clone())
@@ -464,12 +490,20 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             }
         }
         if c.methods is .Some(list) {
+            let first_own = next
+            let own: Set<str> = Set.new()
             for m in list {
                 let what = "method ${c.name}.${m.name}"
                 check_name(m.name, "method of ${c.name}")?
-                add_member(mut family, families, extended, m.name)?
+                let replaced: u64 = 0
+                for i in 0..family.methods.len() { if family.methods[i].name == m.name && family.methods[i].id < first_own { replaced = i + 1 } }
+                if replaced == 0 { add_member(mut family, families, extended, m.name)? } else {
+                    if !own.insert(m.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${m.name}" } }
+                    if family.methods[replaced - 1].shape != method_shape(m) { fail GenError.Unsupported { why: "$what replaces one with other types. It needs the same arguments and result" } }
+                }
                 let read = ""
-                arguments_of(known, m.arguments, what, mut register, mut read, mut objects)?
+                let registered = ""
+                arguments_of(known, m.arguments, what, mut registered, mut read, mut objects)?
                 let call = "${c.state}.${function(m.name)}(mut s, me$read)"
                 let kind = "NIL"
                 let class = ""
@@ -479,8 +513,14 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                     if kind == "OBJECT" { class = ty.clone() }
                     body = "            ${write_result(ty, call)}\n"
                 }
-                register.push("    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", ${kind_constant(kind)}, c\"$class\", functions)\n")
-                methods.push(arm("$next", family, body))
+                if replaced != 0 {
+                    versions.push(Version { id: family.methods[replaced - 1].id, classes: [], body: arm_body(family, body) })
+                    family.methods[replaced - 1].version = versions.len()
+                    continue
+                }
+                register.push("$registered    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", ${kind_constant(kind)}, c\"$class\", functions)\n")
+                method_arms.push(Version { id: next, classes: [], body: arm_body(family, body) })
+                family.methods.push(Replaceable { name: m.name.clone(), id: next, shape: method_shape(m), version: 0 })
                 next += 1
             }
         }
@@ -566,8 +606,19 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             }
             share_home(c, list.len() > 0, mut home)?
         }
+        for m in family.methods { if m.version != 0 { versions[m.version - 1].classes.push(id) } }
         if extended != 0 { for name in families[extended - 1].members { family.members.push(name.clone()) } }
         families.push(move family)
+    }
+    for m in method_arms {
+        let others = ""
+        for v in versions {
+            if v.id != m.id { continue }
+            let which = ""
+            for k in v.classes { which.push("${if which == "" { "" } else { " | " }}$k") }
+            others.push("        $which => ${v.body}")
+        }
+        if others == "" { methods.push("        ${m.id} => ${m.body}") } else { methods.push("        ${m.id} => match e.kind() {\n$others        _ => ${m.body}        }\n") }
     }
     let out = "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $namespace_\n"
     let entry = ENTRY.clone()

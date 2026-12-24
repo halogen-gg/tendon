@@ -20,6 +20,8 @@ pub fn Creature.hurt(mut c: Creature, me: godot.Node2D, by: i64) -> i64 needs { 
 pub fn Creature.story(mut c: Creature, me: godot.Node2D) -> str needs { godot.Godot } {
     "${Creature.title(me)}: health ${c.health}, awake ${c.awake}, readied ${c.readied}, frames ${c.frames}"
 }
+pub fn Creature.power(mut c: Creature, me: godot.Node2D) -> i64 { 1 }
+pub fn Creature.greet(mut c: Creature, me: godot.Node2D, who: str) -> str { "hello $who" }
 pub fn Creature.hurt_then_trap(mut c: Creature, me: godot.Node2D, by: i64) {
     c.health = c.health.wrapping_sub(by)
     assert c.health == -12345
@@ -55,6 +57,14 @@ pub fn Boss.roar(mut b: Boss, me: godot.Node2D) -> str needs { godot.Godot } {
     let _ = me.as_object().emit_signal("roared", [])
     "roar ${b.roars.to_i64()} of ${Creature.title(me)}, $left left, ${Boss.loot(me).len()} loot, angry ${b.angry}"
 }
+/// Replaces the one of `Creature`, and uses it.
+pub fn Boss.power(mut b: Boss, me: godot.Node2D) -> i64 { Creature.power(mut b.base, me) + 10 }
+/// Traps for some, after changing something.
+pub fn Boss.greet(mut b: Boss, me: godot.Node2D, who: str) -> str {
+    b.roars += 1
+    assert who != "nobody"
+    "bow, $who"
+}
 pub fn Boss.rage_then_trap(mut b: Boss, me: godot.Node2D) {
     b.rage = 99.0
     b.base.health = 1
@@ -80,6 +90,7 @@ pub fn Dragon.new() -> Dragon {
     Dragon { base: boss }
 }
 pub fn Dragon.enter_tree(mut d: Dragon, me: godot.Node2D) { d.entered += 1 }
+pub fn Dragon.power(mut d: Dragon, me: godot.Node2D) -> i64 { Boss.power(mut d.base, me) + 100 }
 /// Doesn't call the one above, so `frames` stays at 0.
 pub fn Dragon.process(mut d: Dragon, me: godot.Node2D, delta: f64) { d.base.base.health += 1 }
 pub fn Dragon.summary(mut d: Dragon, me: godot.Node2D) -> str needs { godot.Godot } {

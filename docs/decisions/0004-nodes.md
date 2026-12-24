@@ -30,7 +30,7 @@ The parent's block is at the same place in every descendant, so its callbacks, m
 
 Godot makes a node of the class at the top, not of the parent, or it would make the parent's state twice. It also asks only the node's own class for callbacks, so a child lists the ones it inherits.
 
-A child can't replace a method. A typed call in GDScript goes straight to the method of the variable's type, so the same call would run one or the other, depending on how the script is written.
+A child can replace a method, but Godot isn't told. A typed call in GDScript goes straight to the method of the variable's type, so with two of them the same call would run one or the other, depending on how the script is written. Godot only has the first one, and the generated code picks the version for the class of the node. A method nobody replaces has no such check.
 
 ## Text, lists and objects as properties
 

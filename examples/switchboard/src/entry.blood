@@ -503,12 +503,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             std.ffi.MutPtr.from_raw<switchboard.Puzzle>(e.state).write(switchboard.Puzzle { par: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<switchboard.Puzzle>(e.state).read() })
             let _ = e.finish()
         }
-        10 => {
-            let s = std.ffi.Ptr.from_raw<switchboard.Lamp>(e.state).read()
-            let me = godot.Button.from_id(e.object_id)
-            switchboard.Lamp.turn(mut s, me, godot_runtime.arg_bool(args, 0))
-            if e.finish() { std.ffi.MutPtr.from_raw<switchboard.Lamp>(e.state).write(s) }
-        }
         11 => {
             godot_runtime.ret_bool(ret, std.ffi.MutPtr.from_raw<switchboard.Lamp>(e.state).read().lit)
             let _ = e.finish()
@@ -524,6 +518,20 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
         14 => {
             std.ffi.MutPtr.from_raw<switchboard.Lamp>(e.state).write(switchboard.Lamp { place: godot_runtime.arg_plain<godot.Vector2i>(args, 0), ..std.ffi.MutPtr.from_raw<switchboard.Lamp>(e.state).read() })
             let _ = e.finish()
+        }
+        33 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).read().moves)
+            let _ = e.finish()
+        }
+        34 => {
+            std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).write(switchboard.Board { moves: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).read() })
+            let _ = e.finish()
+        }
+        10 => {
+            let s = std.ffi.Ptr.from_raw<switchboard.Lamp>(e.state).read()
+            let me = godot.Button.from_id(e.object_id)
+            switchboard.Lamp.turn(mut s, me, godot_runtime.arg_bool(args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<switchboard.Lamp>(e.state).write(s) }
         }
         19 => {
             let s = std.ffi.Ptr.from_raw<switchboard.Board>(e.state).read()
@@ -548,14 +556,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Control.from_id(e.object_id)
             godot_runtime.ret_bool(ret, switchboard.Board.is_solved(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).write(s) }
-        }
-        33 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).read().moves)
-            let _ = e.finish()
-        }
-        34 => {
-            std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).write(switchboard.Board { moves: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<switchboard.Board>(e.state).read() })
-            let _ = e.finish()
         }
         _ => {}
     }

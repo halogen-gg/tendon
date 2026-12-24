@@ -185,8 +185,10 @@ pub fn Boss.ready(mut b: Boss, me: godot.Node2D) needs { godot.Godot } {
 ```
 
 - The child has every property, method, signal, job and callback of its parent.
-- A callback the child lists too replaces the parent's. To run both, call the parent's function yourself, as
-  `Boss.ready` does.
+- A callback or method the child lists too replaces the parent's. A method needs the same types. To run both, call
+  the parent's function yourself, as `Boss.ready` does.
+- Scripts and Godot always get the version of the node's own class. Blood code that calls `Creature.power(...)` gets
+  that function, whatever the node is.
 - Other members can't be replaced. Two with the same name are an error when you build.
 - Text, lists and objects are read with the parent's functions, such as `Creature.title(me)`.
 - `"tool": true` isn't inherited, like `@tool` in GDScript.

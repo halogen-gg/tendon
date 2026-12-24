@@ -137,6 +137,8 @@
       "methods": [
         { "name": "hurt", "arguments": [{ "name": "by", "type": "int" }], "returns": "int" },
         { "name": "story", "returns": "String" },
+        { "name": "power", "returns": "int" },
+        { "name": "greet", "arguments": [{ "name": "who", "type": "String" }], "returns": "String" },
         { "name": "hurt_then_trap", "arguments": [{ "name": "by", "type": "int" }] },
         { "name": "poke", "arguments": [{ "name": "other", "type": "Node" }], "returns": "Variant" }
       ],
@@ -148,6 +150,8 @@
         { "name": "loot", "type": "Array" }
       ],
       "methods": [
+        { "name": "power", "returns": "int" },
+        { "name": "greet", "arguments": [{ "name": "who", "type": "String" }], "returns": "String" },
         { "name": "roar", "returns": "String" },
         { "name": "rage_then_trap" }
       ],
@@ -159,7 +163,7 @@
         { "name": "home", "type": "Vector2" },
         { "name": "prey", "type": "String", "default": "sheep" }
       ],
-      "methods": [{ "name": "summary", "returns": "String" }] },
+      "methods": [{ "name": "summary", "returns": "String" }, { "name": "power", "returns": "int" }] },
     { "name": "TendonItem", "parent": "Resource", "state": "nodes.Item",
       "properties": [{ "name": "price", "type": "int" }, { "name": "label", "type": "String", "default": "item" }],
       "methods": [{ "name": "worth", "returns": "int" }] },

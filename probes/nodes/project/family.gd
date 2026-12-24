@@ -52,6 +52,14 @@ func _ready() -> void:
 	var untyped: Variant = dragon
 	check(untyped.hurt(1) == 5 and untyped.health == 5, "and an untyped one")
 
+	var kinds: Array[TendonCreature] = [TendonCreature.new(), boss, dragon]
+	check(kinds.map(func(c: TendonCreature) -> int: return c.power()) == [1, 11, 111], "each class has its own version of a method, whatever the variable's type")
+	check(kinds.map(func(c: Variant) -> int: return c.power()) == [1, 11, 111] and kinds.map(func(c: Object) -> int: return c.call("power")) == [1, 11, 111], "also untyped and by name")
+	check(boss.power() == 11 and dragon.power() == 111, "and through its own type")
+	check(kinds.map(func(c: TendonCreature) -> String: return c.greet("you")) == ["hello you", "bow, you", "bow, you"], "a class without its own version has the nearest above")
+	check(Callable(dragon, "greet").call("me") == "bow, me", "a Callable gets it too")
+	kinds[0].free()
+
 	add_child(boss)
 	add_child(dragon)
 	check("readied 1" in boss.story() and boss.loot == ["gold"], "a replaced callback can call the one above", boss.story())
@@ -66,7 +74,7 @@ func _ready() -> void:
 
 	dragon.health = 50
 	dragon.rage = 3.0
-	check(dragon.roar() == "roar 1 of fafnir, 49 left, 1 loot, angry true" and dragon.rage == 6.0 and dragon.health == 49, "a method in the middle changes both states", [dragon.rage, dragon.health])
+	check(dragon.roar() == "roar 3 of fafnir, 49 left, 1 loot, angry true" and dragon.rage == 6.0 and dragon.health == 49, "a method in the middle changes both states", [dragon.rage, dragon.health])
 	check(dragon.poke(boss) == boss.health, "one creature calls another while it runs")
 
 	dragon.start_dream("sheep")
@@ -122,6 +130,7 @@ func _ready() -> void:
 	dragon.rage = 4.0
 	dragon.rage_then_trap()
 	check(dragon.health == 50 and dragon.rage == 4.0, "a trap in the middle undoes both states", [dragon.health, dragon.rage])
+	check(dragon.greet("nobody") == "" and dragon.greet("you") == "bow, you", "a trap in a replaced method is reported like any other")
 	check(dragon.poke(dragon) == null and dragon.health == 50, "a running child can't be entered through its parent")
 	var creature := TendonCreature.new()
 	check(not creature.has_method("roar") and creature.hurt(1) == 9, "the parent works on its own")

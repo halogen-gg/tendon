@@ -495,6 +495,62 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
 
 priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     match which {
+        3 => {
+            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read().speed)
+            let _ = e.finish()
+        }
+        4 => {
+            std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).write(sparks.Bead { speed: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read() })
+            let _ = e.finish()
+        }
+        5 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read().health)
+            let _ = e.finish()
+        }
+        6 => {
+            std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).write(sparks.Bead { health: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read() })
+            let _ = e.finish()
+        }
+        8 => {
+            godot_runtime.ret_plain<godot.Vector2>(ret, std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read().drift)
+            let _ = e.finish()
+        }
+        9 => {
+            std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).write(sparks.Stone { drift: godot_runtime.arg_plain<godot.Vector2>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read() })
+            let _ = e.finish()
+        }
+        10 => {
+            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read().spin)
+            let _ = e.finish()
+        }
+        11 => {
+            std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).write(sparks.Stone { spin: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read() })
+            let _ = e.finish()
+        }
+        13 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).read().seed)
+            let _ = e.finish()
+        }
+        14 => {
+            std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).write(sparks.Spark { seed: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).read() })
+            let _ = e.finish()
+        }
+        19 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read().seconds)
+            let _ = e.finish()
+        }
+        20 => {
+            std.ffi.MutPtr.from_raw<sparks.Round>(e.state).write(sparks.Round { seconds: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read() })
+            let _ = e.finish()
+        }
+        21 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read().score)
+            let _ = e.finish()
+        }
+        22 => {
+            std.ffi.MutPtr.from_raw<sparks.Round>(e.state).write(sparks.Round { score: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read() })
+            let _ = e.finish()
+        }
         0 => {
             let s = std.ffi.Ptr.from_raw<sparks.Bead>(e.state).read()
             let me = godot.CharacterBody2D.from_id(e.object_id)
@@ -513,57 +569,17 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             sparks.Bead.hit(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).write(s) }
         }
-        3 => {
-            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read().speed)
-            let _ = e.finish()
-        }
-        4 => {
-            std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).write(sparks.Bead { speed: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read() })
-            let _ = e.finish()
-        }
-        5 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read().health)
-            let _ = e.finish()
-        }
-        6 => {
-            std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).write(sparks.Bead { health: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Bead>(e.state).read() })
-            let _ = e.finish()
-        }
         7 => {
             let s = std.ffi.Ptr.from_raw<sparks.Stone>(e.state).read()
             let me = godot.Area2D.from_id(e.object_id)
             sparks.Stone.on_touch(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).write(s) }
         }
-        8 => {
-            godot_runtime.ret_plain<godot.Vector2>(ret, std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read().drift)
-            let _ = e.finish()
-        }
-        9 => {
-            std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).write(sparks.Stone { drift: godot_runtime.arg_plain<godot.Vector2>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read() })
-            let _ = e.finish()
-        }
-        10 => {
-            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read().spin)
-            let _ = e.finish()
-        }
-        11 => {
-            std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).write(sparks.Stone { spin: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Stone>(e.state).read() })
-            let _ = e.finish()
-        }
         12 => {
             let s = std.ffi.Ptr.from_raw<sparks.Spark>(e.state).read()
             let me = godot.Area2D.from_id(e.object_id)
             sparks.Spark.on_touch(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).write(s) }
-        }
-        13 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).read().seed)
-            let _ = e.finish()
-        }
-        14 => {
-            std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).write(sparks.Spark { seed: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Spark>(e.state).read() })
-            let _ = e.finish()
         }
         15 => {
             let s = std.ffi.Ptr.from_raw<sparks.Round>(e.state).read()
@@ -588,22 +604,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_bool(ret, sparks.Round.is_playing(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<sparks.Round>(e.state).write(s) }
-        }
-        19 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read().seconds)
-            let _ = e.finish()
-        }
-        20 => {
-            std.ffi.MutPtr.from_raw<sparks.Round>(e.state).write(sparks.Round { seconds: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read() })
-            let _ = e.finish()
-        }
-        21 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read().score)
-            let _ = e.finish()
-        }
-        22 => {
-            std.ffi.MutPtr.from_raw<sparks.Round>(e.state).write(sparks.Round { score: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<sparks.Round>(e.state).read() })
-            let _ = e.finish()
         }
         _ => {}
     }

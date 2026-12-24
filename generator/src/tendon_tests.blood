@@ -609,8 +609,18 @@ test "a class can extend another one in the list" {
     assert out.contains("let me = godot.Node2D.from_id(e.object_id)\n            game.Wolf.howl(mut s, me)")
 }
 
+test "a class can replace a method it inherits" {
+    let pup = ",{\"name\":\"Pup\",\"parent\":\"Wolf\",\"state\":\"game.Pup\"}]}"
+    let out = nodes_of("${FAMILY[0..FAMILY.len() - 2].replace("\"howl\"", "\"bite\"")}$pup")
+    // One method in Godot, with a version for the classes that have another one.
+    assert out.contains("0 => match e.kind() {\n        1 | 2 => {\n            let s = game.Wolf {")
+    assert out.contains("game.Beast.bite(mut s, me)") && out.contains("game.Wolf.bite(mut s, me)")
+    assert !out.contains("c\"Wolf.bite\"")
+}
+
 test "mistakes in classes that extend each other are explained" {
-    assert nodes_of(FAMILY.replace("\"howl\"", "\"bite\"")) == "refused: Wolf has a member called bite, and so has Beast, which it extends. Only callbacks can be replaced"
+    assert nodes_of(FAMILY.replace("{\"name\":\"howl\"}", "{\"name\":\"bite\",\"returns\":\"int\"}")) == "refused: method Wolf.bite replaces one with other types. It needs the same arguments and result"
+    assert nodes_of(FAMILY.replace("{\"name\":\"howl\"}", "{\"name\":\"bite\"},{\"name\":\"bite\"}")) == "refused: Wolf has two members called bite"
     assert nodes_of(FAMILY.replace("\"howl\"", "\"set_speed\"")).starts_with("refused: Wolf has a member called set_speed, and so has Beast")
     assert nodes_of(FAMILY.replace("\"pack\"", "\"base\"")) == "refused: property Wolf.base can't be called base, which is the state of Beast"
     assert nodes_of(FAMILY.replace("game.Wolf", "game.Beast")).starts_with("refused: Wolf has the same state as a class it extends")

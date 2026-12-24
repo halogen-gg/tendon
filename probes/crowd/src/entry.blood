@@ -436,6 +436,14 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
 
 priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     match which {
+        3 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).read().value)
+            let _ = e.finish()
+        }
+        4 => {
+            std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).write(crowd.Probe { value: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).read() })
+            let _ = e.finish()
+        }
         0 => {
             let s = std.ffi.Ptr.from_raw<crowd.Probe>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
@@ -453,14 +461,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, crowd.Probe.ready_count(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).write(s) }
-        }
-        3 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).read().value)
-            let _ = e.finish()
-        }
-        4 => {
-            std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).write(crowd.Probe { value: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<crowd.Probe>(e.state).read() })
-            let _ = e.finish()
         }
         5 => {
             let s = std.ffi.Ptr.from_raw<crowd.Mover>(e.state).read()

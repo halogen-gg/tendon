@@ -643,6 +643,9 @@ priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { 
     })
 }
 
+/// The number of the node's own class, which can extend the one whose method runs.
+pub fn Entered.kind(e: Entered) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<Header>(e.state - std.mem.size_of<Header>()).read().class }
+
 /// Call when the game's code is done. Whether the node still exists, so its state can be stored.
 pub fn Entered.finish(e: Entered) -> bool needs { std.Unsafe } {
     if !Runtime.from_userdata(e.runtime).holds(e.handle) { return false }

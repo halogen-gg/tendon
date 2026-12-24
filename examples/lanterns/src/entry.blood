@@ -505,18 +505,6 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
 
 priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     match which {
-        0 => {
-            let s = std.ffi.Ptr.from_raw<lanterns.Walker>(e.state).read()
-            let me = godot.CharacterBody3D.from_id(e.object_id)
-            lanterns.Walker.start(mut s, me, godot_runtime.arg_plain<godot.Vector3>(args, 0))
-            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).write(s) }
-        }
-        1 => {
-            let s = std.ffi.Ptr.from_raw<lanterns.Walker>(e.state).read()
-            let me = godot.CharacterBody3D.from_id(e.object_id)
-            lanterns.Walker.stop(mut s, me)
-            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).write(s) }
-        }
         2 => {
             godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).read().speed)
             let _ = e.finish()
@@ -532,24 +520,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
         5 => {
             std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).write(lanterns.Walker { jump: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).read() })
             let _ = e.finish()
-        }
-        6 => {
-            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
-            let me = godot.Area3D.from_id(e.object_id)
-            lanterns.Lantern.on_touch(mut s, me, object_Node3D(godot_runtime.arg_object(e, args, 0)))
-            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
-        }
-        7 => {
-            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
-            let me = godot.Area3D.from_id(e.object_id)
-            lanterns.Lantern.put_out(mut s, me)
-            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
-        }
-        8 => {
-            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
-            let me = godot.Area3D.from_id(e.object_id)
-            godot_runtime.ret_bool(ret, lanterns.Lantern.is_lit(mut s, me))
-            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
         }
         9 => {
             godot_runtime.ret_plain<godot.Color>(ret, std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).read().glow)
@@ -591,6 +561,44 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             std.ffi.MutPtr.from_raw<lanterns.Follow>(e.state).write(lanterns.Follow { stiffness: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<lanterns.Follow>(e.state).read() })
             let _ = e.finish()
         }
+        24 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).read().seconds)
+            let _ = e.finish()
+        }
+        25 => {
+            std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).write(lanterns.Round { seconds: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).read() })
+            let _ = e.finish()
+        }
+        0 => {
+            let s = std.ffi.Ptr.from_raw<lanterns.Walker>(e.state).read()
+            let me = godot.CharacterBody3D.from_id(e.object_id)
+            lanterns.Walker.start(mut s, me, godot_runtime.arg_plain<godot.Vector3>(args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).write(s) }
+        }
+        1 => {
+            let s = std.ffi.Ptr.from_raw<lanterns.Walker>(e.state).read()
+            let me = godot.CharacterBody3D.from_id(e.object_id)
+            lanterns.Walker.stop(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Walker>(e.state).write(s) }
+        }
+        6 => {
+            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
+            let me = godot.Area3D.from_id(e.object_id)
+            lanterns.Lantern.on_touch(mut s, me, object_Node3D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
+        }
+        7 => {
+            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
+            let me = godot.Area3D.from_id(e.object_id)
+            lanterns.Lantern.put_out(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
+        }
+        8 => {
+            let s = std.ffi.Ptr.from_raw<lanterns.Lantern>(e.state).read()
+            let me = godot.Area3D.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, lanterns.Lantern.is_lit(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Lantern>(e.state).write(s) }
+        }
         21 => {
             let s = std.ffi.Ptr.from_raw<lanterns.Round>(e.state).read()
             let me = godot.Node3D.from_id(e.object_id)
@@ -608,14 +616,6 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node3D.from_id(e.object_id)
             godot_runtime.ret_bool(ret, lanterns.Round.is_playing(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).write(s) }
-        }
-        24 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).read().seconds)
-            let _ = e.finish()
-        }
-        25 => {
-            std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).write(lanterns.Round { seconds: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<lanterns.Round>(e.state).read() })
-            let _ = e.finish()
         }
         _ => {}
     }

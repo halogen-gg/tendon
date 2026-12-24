@@ -22,8 +22,8 @@ compiler.
   plugins.
 - A text effect in Blood works with `RichTextLabel.push_customfx`, but not as a BBCode tag. Godot asks only scripts
   for the name of the tag.
-- A Blood class that [extends another one](getting-started.md#extending-your-own-class) can replace its callbacks, but
-  not its methods. It can't extend a class from another extension.
+- A Blood class that [extends another one](getting-started.md#extending-your-own-class) can't extend a class from
+  another extension.
 - Blood code runs on the main thread, except for [jobs](getting-started.md#jobs), which can't use the engine. A
   resource written in Blood can't be loaded with `ResourceLoader.load_threaded_request`.
 - Blood code runs in the editor only for classes that [ask for it](getting-started.md#in-the-editor). Editor plugins
