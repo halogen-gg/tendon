@@ -213,7 +213,19 @@ def write_if_changed(path, text):
     data = text.encode()
     if not path.is_file() or path.read_bytes().replace(b"\r\n", b"\n") != data:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        # Whole or not at all, because an open editor may read it. On Windows that also keeps the file from being
+        # replaced for a moment.
+        fresh = path.with_name(f"{path.name}~")
+        fresh.write_bytes(data)
+        for wait in (0.05,) * 60 + (0,):
+            try:
+                fresh.replace(path)
+                break
+            except PermissionError:
+                if not wait:
+                    fresh.unlink()
+                    raise
+                time.sleep(wait)
 
 
 def same_files(source, target, skip):
