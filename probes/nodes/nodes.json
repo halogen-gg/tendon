@@ -124,8 +124,48 @@
     { "name": "TendonMarker", "parent": "Node2D", "state": "nodes.Marker", "tool": true, "callbacks": ["ready", "process", "draw"],
       "properties": [{ "name": "radius", "type": "float" }],
       "jobs": [{ "name": "area", "arguments": [{ "name": "radius", "type": "float" }], "returns": "float" }] },
+    { "name": "TendonBeacon", "parent": "TendonMarker", "state": "nodes.Beacon", "tool": true, "callbacks": ["ready"] },
     { "name": "TendonAsleep", "parent": "Node2D", "state": "nodes.Asleep", "callbacks": ["ready", "process", "draw"],
       "properties": [{ "name": "radius", "type": "float" }] },
+    { "name": "TendonCreature", "parent": "Node2D", "state": "nodes.Creature", "callbacks": ["ready", "process", "exit_tree"],
+      "properties": [
+        { "name": "health", "type": "int", "range": "0,100,1" },
+        { "name": "awake", "type": "bool" },
+        { "name": "title", "type": "String", "default": "creature" },
+        { "name": "friend", "type": "Node" }
+      ],
+      "methods": [
+        { "name": "hurt", "arguments": [{ "name": "by", "type": "int" }], "returns": "int" },
+        { "name": "story", "returns": "String" },
+        { "name": "hurt_then_trap", "arguments": [{ "name": "by", "type": "int" }] },
+        { "name": "poke", "arguments": [{ "name": "other", "type": "Node" }], "returns": "Variant" }
+      ],
+      "signals": [{ "name": "was_hurt", "arguments": [{ "name": "left", "type": "int" }] }],
+      "jobs": [{ "name": "dream", "arguments": [{ "name": "of", "type": "String" }], "returns": "String" }] },
+    { "name": "TendonBoss", "parent": "TendonCreature", "state": "nodes.Boss", "callbacks": ["ready"],
+      "properties": [
+        { "name": "rage", "type": "float" },
+        { "name": "loot", "type": "Array" }
+      ],
+      "methods": [
+        { "name": "roar", "returns": "String" },
+        { "name": "rage_then_trap" }
+      ],
+      "signals": [{ "name": "roared" }],
+      "jobs": [{ "name": "plan", "arguments": [{ "name": "steps", "type": "int" }], "returns": "int" }] },
+    { "name": "TendonDragon", "parent": "TendonBoss", "state": "nodes.Dragon", "callbacks": ["process", "enter_tree"],
+      "properties": [
+        { "name": "hot", "type": "bool" },
+        { "name": "home", "type": "Vector2" },
+        { "name": "prey", "type": "String", "default": "sheep" }
+      ],
+      "methods": [{ "name": "summary", "returns": "String" }] },
+    { "name": "TendonItem", "parent": "Resource", "state": "nodes.Item",
+      "properties": [{ "name": "price", "type": "int" }, { "name": "label", "type": "String", "default": "item" }],
+      "methods": [{ "name": "worth", "returns": "int" }] },
+    { "name": "TendonSword", "parent": "TendonItem", "state": "nodes.Sword",
+      "properties": [{ "name": "edge", "type": "float" }, { "name": "runes", "type": "PackedStringArray" }],
+      "methods": [{ "name": "sharpen", "returns": "int" }] },
     { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }
   ]
 }

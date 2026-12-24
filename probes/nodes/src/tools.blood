@@ -34,6 +34,15 @@ pub fn Marker.draw(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
 pub fn Marker.area(radius: f64) -> f64 { radius * radius * 3.0 }
 pub fn Marker.area_done(mut m: Marker, me: godot.Node2D, area: f64) needs { godot.Godot } { write_down("${place()}: marker area ${area.to_i64()}") }
 
+/// A tool that extends a tool.
+@derive(Copy)
+pub struct Beacon { base: Marker }
+pub fn Beacon.new() -> Beacon { Beacon { base: Marker { radius: 40.0, ..Marker.new() } } }
+pub fn Beacon.ready(mut b: Beacon, me: godot.Node2D) needs { godot.Godot } {
+    write_down("${place()}: beacon ready")
+    Marker.ready(mut b.base, me)
+}
+
 @derive(Copy)
 pub struct Asleep { radius: f64 = 10.0 }
 pub fn Asleep.new() -> Asleep { Asleep { } }

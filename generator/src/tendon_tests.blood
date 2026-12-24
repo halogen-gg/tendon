@@ -457,9 +457,9 @@ priv fn nodes_of(text: str) -> str {
 test "node classes are registered and dispatched with exact types" {
     let out = nodes_of(NODES)
     assert out.contains("rt.begin_classes(1, 3, 2)")
-    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", std.mem.size_of<game.Player>(), false, functions)")
+    assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", c\"Node2D\", 0, std.mem.size_of<game.Player>(), false, functions)")
     assert nodes_of(NODES.replace("\"parent\":\"Node2D\"", "\"parent\":\"Node2D\",\"tool\":true")).contains("std.mem.size_of<game.Player>(), true, functions)")
-    assert out.contains("rt.add_callback(1, 0, c\"_process\", c\"Player._process\", 4, functions)")
+    assert out.contains("rt.add_callback(1, 1, 0, c\"_process\", c\"Player._process\", 4, functions)")
     assert out.contains("rt.add_argument(c\"at\", godot.raw.VARIANT_TYPE_VECTOR2, c\"\")\n    rt.add_signal(0, c\"hit\")")
     assert out.contains("rt.add_argument(c\"other\", godot.raw.VARIANT_TYPE_OBJECT, c\"Node\")")
     assert out.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))")
@@ -590,4 +590,29 @@ test "mistakes in jobs are explained" {
         assert jobs_of(PLAN.replace("PackedVector2Array", ty)).starts_with("refused: result of job Enemy.plan has type $ty, which can't go to another thread")
     }
     for name in ["plan", "start_plan", "plan_done", "_plan_finished"] { assert jobs_of(PLAN.replace("\"hide\"", "\"$name\"")) == "refused: Enemy has two members called $name" }
+}
+
+/// Two classes, the second one extending the first.
+const FAMILY: str = r#"{"classes":[
+{"name":"Beast","parent":"Node2D","state":"game.Beast","callbacks":["ready","process"],"properties":[{"name":"speed","type":"float"}],"methods":[{"name":"bite"}]},
+{"name":"Wolf","parent":"Beast","state":"game.Wolf","callbacks":["ready"],"properties":[{"name":"pack","type":"int"}],"methods":[{"name":"howl"}]}]}"#
+
+test "a class can extend another one in the list" {
+    let out = nodes_of(FAMILY)
+    // Each state has its own place, and the one above comes first.
+    let after = ".wrapping_add(std.mem.size_of<game.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)"
+    assert out.contains("rt.add_class(1, c\"Wolf\", c\"Beast\", c\"Node2D\", 1, std.mem.size_of<game.Wolf>()$after, false, functions)")
+    assert out.contains("let s = game.Wolf { base: std.ffi.Ptr.from_raw<game.Beast>(e.state).read(), ..std.ffi.Ptr.from_raw<game.Wolf>(e.state$after).read() }")
+    // Its own `ready`, and the `process` from above.
+    assert out.contains("rt.add_callback(2, 2, 1, c\"_ready\", c\"Wolf._ready\"")
+    assert out.contains("rt.add_callback(3, 1, 1, c\"_process\", c\"Beast._process\"")
+    assert out.contains("let me = godot.Node2D.from_id(e.object_id)\n            game.Wolf.howl(mut s, me)")
+}
+
+test "mistakes in classes that extend each other are explained" {
+    assert nodes_of(FAMILY.replace("\"howl\"", "\"bite\"")) == "refused: Wolf has a member called bite, and so has Beast, which it extends. Only callbacks can be replaced"
+    assert nodes_of(FAMILY.replace("\"howl\"", "\"set_speed\"")).starts_with("refused: Wolf has a member called set_speed, and so has Beast")
+    assert nodes_of(FAMILY.replace("\"pack\"", "\"base\"")) == "refused: property Wolf.base can't be called base, which is the state of Beast"
+    assert nodes_of(FAMILY.replace("game.Wolf", "game.Beast")).starts_with("refused: Wolf has the same state as a class it extends")
+    assert nodes_of(FAMILY.replace("\"Node2D\"", "\"Wolf\"")) == "refused: Beast extends Wolf, which has to be listed before it"
 }

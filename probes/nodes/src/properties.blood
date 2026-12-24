@@ -106,3 +106,55 @@ pub fn Worker.start_slow(me: godot.Node, rounds: i64) needs { godot.Godot } {
 pub fn Marker.start_area(me: godot.Node2D, radius: f64) needs { godot.Godot } {
     let _ = me.as_object().call("start_area", [godot.Variant.Float { value: radius }])
 }
+
+pub fn Creature.title(me: godot.Node2D) -> str needs { godot.Godot } {
+    match me.as_object().get("title") { .Text { value } => value.clone(), _ => "" }
+}
+pub fn Creature.set_title(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("title", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Creature.friend(me: godot.Node2D) -> Option<godot.Node> needs { godot.Godot } {
+    match me.as_object().get("friend") { .Object { value } => if value.is_alive() { godot.Node.cast(value) } else { .None }, _ => .None }
+}
+pub fn Creature.set_friend(me: godot.Node2D, value: Option<godot.Node>) needs { godot.Godot } {
+    me.as_object().set("friend", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
+}
+
+/// Runs `dream` on another thread. `dream_done` gets its result.
+pub fn Creature.start_dream(me: godot.Node2D, of: str) needs { godot.Godot } {
+    let _ = me.as_object().call("start_dream", [godot.Variant.Text { value: of.clone() }])
+}
+
+pub fn Boss.loot(me: godot.Node2D) -> Vec<godot.Variant> needs { godot.Godot } {
+    match me.as_object().get("loot") { .Array { value } => value.clone(), _ => [] }
+}
+pub fn Boss.set_loot(me: godot.Node2D, value: Vec<godot.Variant>) needs { godot.Godot } {
+    me.as_object().set("loot", godot.Variant.Array { value: value.clone() })
+}
+
+/// Runs `plan` on another thread. `plan_done` gets its result.
+pub fn Boss.start_plan(me: godot.Node2D, steps: i64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_plan", [godot.Variant.Int { value: steps }])
+}
+
+pub fn Dragon.prey(me: godot.Node2D) -> str needs { godot.Godot } {
+    match me.as_object().get("prey") { .Text { value } => value.clone(), _ => "" }
+}
+pub fn Dragon.set_prey(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("prey", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Item.label(me: godot.Resource) -> str needs { godot.Godot } {
+    match me.as_object().get("label") { .Text { value } => value.clone(), _ => "" }
+}
+pub fn Item.set_label(me: godot.Resource, value: str) needs { godot.Godot } {
+    me.as_object().set("label", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Sword.runes(me: godot.Resource) -> Vec<str> needs { godot.Godot } {
+    match me.as_object().get("runes") { .PackedStringArray { value } => value.clone(), _ => [] }
+}
+pub fn Sword.set_runes(me: godot.Resource, value: Vec<str>) needs { godot.Godot } {
+    me.as_object().set("runes", godot.Variant.PackedStringArray { value: value.clone() })
+}

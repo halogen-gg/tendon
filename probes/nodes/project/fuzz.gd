@@ -73,7 +73,11 @@ func _ready() -> void:
 	kinds.sort()
 	var methods := {}
 	for kind: String in kinds:
-		methods[kind] = ClassDB.class_get_method_list(kind, true).filter(func(m: Dictionary) -> bool: return m.name not in SKIP_METHODS)
+		methods[kind] = []
+		var from := kind
+		while from.begins_with("Tendon"):
+			methods[kind].append_array(ClassDB.class_get_method_list(from, true).filter(func(m: Dictionary) -> bool: return m.name not in SKIP_METHODS))
+			from = ClassDB.get_parent_class(from)
 	kinds = kinds.filter(func(k: String) -> bool: return not methods[k].is_empty())
 	Engine.print_error_messages = false
 	# Some things are made on first use and stay.

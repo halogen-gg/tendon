@@ -21,7 +21,8 @@ pub fn Runtime.keep_value(rt: Runtime, id: u64, class: u64, text: std.ffi.CStr) 
     let c = owner.read()
     let getter = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
     let setter = getter.add(1)
-    owner.write(ClassRecord { kept: c.kept + 1, first_kept: if c.kept == 0 { id } else { c.first_kept }, ..c })
+    let inherited = if c.above == 0 { 0 } else { class_at(e, c.above - 1).read().kept }
+    owner.write(ClassRecord { kept: c.kept + 1, first_kept: if c.kept == inherited { id } else { c.first_kept }, ..c })
     getter.write(MethodRecord { open: 0, slot: c.kept + 1, text: text.as_ptr(), ..getter.read() })
     setter.write(MethodRecord { open: 0, slot: c.kept + 1, ..setter.read() })
 }
@@ -37,21 +38,26 @@ priv fn from_variant(rt: Runtime, kind: i32, value: u64, variant: u64) needs { s
     godot.raw.Calls.call_type_from_variant_constructor_func(rt.table().get_variant_to_type_constructor(kind), value, variant)
 }
 
-/// Gives every slot of a new node its first value.
-priv fn start_slots(rt: Runtime, class: ClassRecord, state: u64) needs { std.Unsafe, godot.raw.Calls } {
-    if class.kept == 0 { return }
+/// Gives every slot of a new node its first value. `slots` is where they start, those of the classes above first.
+priv fn start_slots(rt: Runtime, class: ClassRecord, slots: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let done: u64 = 0
+    if class.above != 0 {
+        let above = class_at(extension(rt), class.above - 1).read()
+        start_slots(rt, above, slots)
+        done = above.kept
+    }
+    if class.kept == done { return }
     let methods = std.ffi.Ptr.from_raw<MethodRecord>(extension(rt).methods)
     let cell = rt.alloc(CELL)
     assert cell != 0
     let id = class.first_kept
-    let done: u64 = 0
     while done < class.kept {
         let m = methods.read_at(id)
         id += 1
         if m.slot == 0 || m.count != 0 { continue }
         for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
         if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) { godot.make(rt.user(), cell, m.returns) }
-        to_variant(rt, m.returns, state + slots_at(class.size) + done * SLOT, cell)
+        to_variant(rt, m.returns, slots + done * SLOT, cell)
         drop_cell(rt.user(), cell, m.returns)
         done += 1
     }
@@ -73,11 +79,11 @@ priv fn slot_of(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Un
         return 0
     }
     let head = std.ffi.Ptr.from_raw<Header>(me.value.to_u64())
-    if head.read().class != m.class {
+    if !descends(rt, head.read().class, m.class) {
         rt.reject(c"A Blood node was used as another class", c"property")
         return 0
     }
-    head.add(1).raw() + slots_at(class_at(extension(rt), m.class).read().size) + (m.slot - 1) * SLOT
+    head.add(1).raw() + slots_at(class_at(extension(rt), head.read().class).read().size) + (m.slot - 1) * SLOT
 }
 
 /// Moves the Variant at `fresh` into the slot, then frees the old one. Freeing can run scripts, so the

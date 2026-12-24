@@ -15,7 +15,8 @@ static void add_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePt
 }
 static void remove_class(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr n) { (void)l, (void)n; classes--; }
 static void add_method(GDExtensionClassLibraryPtr l, GDExtensionConstStringNamePtr c, const GDExtensionClassMethodInfo *m) {
-    (void)l, (void)c;
+    (void)l;
+    if (strcmp(text_of(c), "TendonSubject")) return;
     if (!strcmp(text_of(m->name), "label_index")) label_index = *m;
     if (!strcmp(text_of(m->name), "set_health")) set_health = *m;
 }
@@ -116,9 +117,9 @@ int main(int argc, char **argv) {
     GDExtensionInitialization init = {0};
     check(entry(find, &token, &init) == 1, "entry accepts the engine");
     levels(&init, true);
-    check(classes == 28 && properties == 21 && signals == 4 && errors == 0, "classes, properties and signals registered");
+    check(classes == 34 && properties == 34 && signals == 6 && errors == 0, "classes, properties and signals registered");
     init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
-    check(classes == 28, "registering twice does nothing");
+    check(classes == 34, "registering twice does nothing");
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     check(classes == 0 && errors == 0, "unregistering twice does nothing");

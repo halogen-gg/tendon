@@ -2,6 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- A Blood class can extend another Blood class
+
 ## 1.1.0
 
 Please update from 1.0.0: it can read memory that was already freed. Build your game again with this version. Nothing in

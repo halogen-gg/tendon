@@ -161,6 +161,36 @@ Tendon writes that function.
 - When the game quits, running jobs are finished first and waiting ones are dropped. A job can't be stopped, so
   split up one that takes seconds.
 
+### Extending your own class
+
+A class can extend another one of yours. List the parent first, and name it where a class of Godot's would be:
+
+```json
+{ "name": "TendonCreature", "parent": "Node2D", "state": "nodes.Creature", "callbacks": ["ready", "process", "exit_tree"] },
+{ "name": "TendonBoss", "parent": "TendonCreature", "state": "nodes.Boss", "callbacks": ["ready"] }
+```
+
+The child's struct has a field `base`, which holds the parent's state. Its `new()` can change what that starts with:
+
+```blood
+pub struct Boss {
+    angry: bool = false
+    base: Creature
+    rage: f64 = 0.5
+    roars: i32 = 0
+}
+pub fn Boss.new() -> Boss { Boss { base: Creature { health: 100, awake: true, ..Creature.new() } } }
+pub fn Boss.ready(mut b: Boss, me: godot.Node2D) needs { godot.Godot } {
+    Creature.ready(mut b.base, me)
+```
+
+- The child has every property, method, signal, job and callback of its parent.
+- A callback the child lists too replaces the parent's. To run both, call the parent's function yourself, as
+  `Boss.ready` does.
+- Other members can't be replaced. Two with the same name are an error when you build.
+- Text, lists and objects are read with the parent's functions, such as `Creature.title(me)`.
+- `"tool": true` isn't inherited, like `@tool` in GDScript.
+
 ### In the editor
 
 A class normally sleeps in the editor, which only shows its properties. With `"tool": true` in `nodes.json` it runs

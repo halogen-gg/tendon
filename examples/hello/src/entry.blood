@@ -87,8 +87,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
         guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
     }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
-    rt.add_class(0, c"Greeter", c"Label", std.mem.size_of<hello.Greeter>(), false, functions)
-    rt.add_callback(0, 0, c"_ready", c"Greeter._ready", 3218959716, functions)
+    rt.add_class(0, c"Greeter", c"Label", c"Label", 0, std.mem.size_of<hello.Greeter>(), false, functions)
+    rt.add_callback(0, 0, 0, c"_ready", c"Greeter._ready", 3218959716, functions)
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
     rt.add_signal(0, c"greeted")
     rt.add_argument(c"who", godot.raw.VARIANT_TYPE_STRING, c"")
@@ -180,7 +180,7 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
                 let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-                if head.serial == 0 && head.class == lane.class { node = at }
+                if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
             }
         }
         if node != 0 {
@@ -239,7 +239,7 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
                 let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-                if head.serial == 0 && head.class == lane.class { node = at }
+                if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
             }
         }
         if node != 0 {
@@ -303,7 +303,7 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
                 let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-                if head.serial == 0 && head.class == lane.class { node = at }
+                if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
             }
         }
         if node != 0 {
@@ -425,7 +425,7 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
                 let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-                if head.serial == 0 && head.class == lane.class { node = at }
+                if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
             }
         }
         let m = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata)
@@ -457,7 +457,7 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
                 let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-                if head.serial == 0 && head.class == lane.class { node = at }
+                if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
             }
         }
         let m = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata)

@@ -18,9 +18,19 @@ Game code gets the engine through `needs { godot.Godot }`, which only a running 
 
 ## Making and freeing a node
 
-`new()` gives the state first, then Godot makes the parent object, then the two are tied together. `new()` can't use the engine, because there is no node yet. If it traps, the log has the reason, the script gets `null` and nothing is left behind. A Blood class can extend any class Godot can make, but not another Blood class yet.
+`new()` gives the state first, then Godot makes the parent object, then the two are tied together. `new()` can't use the engine, because there is no node yet. If it traps, the log has the reason, the script gets `null` and nothing is left behind. A Blood class can extend any class Godot can make, or another Blood class.
 
 The state is plain memory without anything to clean up, so it is dropped when Godot frees the node, and no Blood code runs then. Code that wants to clean up does so in `exit_tree`.
+
+## A class that extends another one in Blood
+
+The child's struct has its parent's state in a field `base`. In memory they are apart: each class in the chain has a block of its own, the highest one first. A callback of the child gets `base` filled in from the parent's block, and both are stored when it ends. After a trap neither is.
+
+The parent's block is at the same place in every descendant, so its callbacks, methods, properties and jobs run on a child as they are. Nothing is generated twice. The obvious other way, reading a child's struct as its parent's, isn't safe: Blood sorts the fields of a struct by size, so `base` can be anywhere in it.
+
+Godot makes a node of the class at the top, not of the parent, or it would make the parent's state twice. It also asks only the node's own class for callbacks, so a child lists the ones it inherits.
+
+A child can't replace a method. A typed call in GDScript goes straight to the method of the variable's type, so the same call would run one or the other, depending on how the script is written.
 
 ## Text, lists and objects as properties
 

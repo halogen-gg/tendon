@@ -141,7 +141,7 @@ priv fn may_start(rt: Runtime, m: MethodRecord, handle: u64) -> bool needs { std
         rt.reject(c"A Blood node was used after it was freed", c"start")
         return false
     }
-    if std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().class != m.class {
+    if !descends(rt, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().class, m.class) {
         rt.reject(c"A Blood node was used as another class", c"start")
         return false
     }

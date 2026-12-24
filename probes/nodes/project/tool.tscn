@@ -5,5 +5,7 @@
 [node name="Marker" type="TendonMarker" parent="."]
 radius = 20.0
 
+[node name="Beacon" type="TendonBeacon" parent="."]
+
 [node name="Asleep" type="TendonAsleep" parent="."]
 radius = 30.0

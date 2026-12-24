@@ -53,6 +53,7 @@ GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 51
 RESOURCE_CHECKS = 36
 JOB_CHECKS = 22
+FAMILY_CHECKS = 34
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -488,7 +489,7 @@ class Gate:
         errors = [line for line in text.splitlines() if "ERROR" in line]
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         app = self.exported("nodes", project)
-        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS)):
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS)):
             text = self.scene_of("nodes", app, scene)
             self.checks(text, count)
             require("leaked" not in text and "never freed" not in text, "the exported game left something behind")
@@ -510,6 +511,9 @@ class Gate:
         text = self.play("nodes", "--quit-after", "5000", "res://resources.tscn", project=project)
         self.checks(text, RESOURCE_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error, or resources were leaked")
+        text = self.play("nodes", "res://family.tscn", project=project)
+        self.checks(text, FAMILY_CHECKS)
+        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error about classes that extend each other")
         text = self.play("nodes", "res://jobs.tscn", project=project)
         self.checks(text, JOB_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error during the jobs")
@@ -527,14 +531,14 @@ class Gate:
             # TendonBroken can't be made, as above.
             errors = [line for line in text.splitlines() if "ERROR" in line and "nodes.Broken.new" not in line and "p_image.is_null()" not in line]
             require(not errors and "leaked" not in text and "never freed" not in text, f"tool.tscn in the {where} reported {errors[:1] or 'something left behind'}")
-            wanted = {"marker ready, radius 20", "marker process", "marker draw", "marker area 1200", *(["asleep ready, radius 30"] if where == "game" else [])}
+            wanted = ["marker ready, radius 20", "marker area 1200", "beacon ready", "marker ready, radius 40", "marker area 4800", *["marker process", "marker draw"] * 2, *(["asleep ready, radius 30"] if where == "game" else [])]
             found = notes.read_text(encoding="utf-8").splitlines() if notes.is_file() else []
             require(sorted(found) == sorted(f"{where}: {w}" for w in wanted), f"in the {where} the tool scene did {found}")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""

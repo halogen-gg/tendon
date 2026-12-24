@@ -1,0 +1,104 @@
+/// Classes that extend other classes in Blood, three deep. `family.gd` checks them.
+namespace nodes
+
+@derive(Copy)
+pub struct Creature {
+    awake: bool = false
+    health: i64 = 10
+    frames: i64 = 0
+    readied: i64 = 0
+}
+pub fn Creature.new() -> Creature { Creature { } }
+pub fn Creature.ready(mut c: Creature, me: godot.Node2D) { c.readied += 1 }
+pub fn Creature.process(mut c: Creature, me: godot.Node2D, delta: f64) { c.frames += 1 }
+pub fn Creature.exit_tree(mut c: Creature, me: godot.Node2D) { c.awake = false }
+pub fn Creature.hurt(mut c: Creature, me: godot.Node2D, by: i64) -> i64 needs { godot.Godot } {
+    c.health = c.health.wrapping_sub(by)
+    let _ = me.as_object().emit_signal("was_hurt", [godot.Variant.Int { value: c.health }])
+    c.health
+}
+pub fn Creature.story(mut c: Creature, me: godot.Node2D) -> str needs { godot.Godot } {
+    "${Creature.title(me)}: health ${c.health}, awake ${c.awake}, readied ${c.readied}, frames ${c.frames}"
+}
+pub fn Creature.hurt_then_trap(mut c: Creature, me: godot.Node2D, by: i64) {
+    c.health = c.health.wrapping_sub(by)
+    assert c.health == -12345
+}
+/// Calls another creature while this one runs.
+pub fn Creature.poke(mut c: Creature, me: godot.Node2D, other: Option<godot.Node>) -> godot.Variant needs { godot.Godot } {
+    match other { .Some(o) => o.as_object().call("hurt", [godot.Variant.Int { value: 1 }]), .None => godot.Variant.Nil }
+}
+pub fn Creature.dream(of: str) -> str { "dreamt of $of" }
+pub fn Creature.dream_done(mut c: Creature, me: godot.Node2D, text: str) needs { godot.Godot } {
+    c.awake = true
+    Creature.set_title(me, text)
+}
+
+/// Small fields first on purpose: Blood sorts them by size, so `base` ends up anywhere.
+@derive(Copy)
+pub struct Boss {
+    angry: bool = false
+    base: Creature
+    rage: f64 = 0.5
+    roars: i32 = 0
+}
+pub fn Boss.new() -> Boss { Boss { base: Creature { health: 100, awake: true, ..Creature.new() } } }
+pub fn Boss.ready(mut b: Boss, me: godot.Node2D) needs { godot.Godot } {
+    Creature.ready(mut b.base, me)
+    b.angry = true
+    Boss.set_loot(me, [godot.Variant.Text { value: "gold" }])
+}
+pub fn Boss.roar(mut b: Boss, me: godot.Node2D) -> str needs { godot.Godot } {
+    b.roars += 1
+    b.rage = b.rage * 2.0
+    let left = Creature.hurt(mut b.base, me, 1)
+    let _ = me.as_object().emit_signal("roared", [])
+    "roar ${b.roars.to_i64()} of ${Creature.title(me)}, $left left, ${Boss.loot(me).len()} loot, angry ${b.angry}"
+}
+pub fn Boss.rage_then_trap(mut b: Boss, me: godot.Node2D) {
+    b.rage = 99.0
+    b.base.health = 1
+    assert b.roars == -1
+}
+pub fn Boss.plan(steps: i64) -> i64 { steps.wrapping_mul(2) }
+pub fn Boss.plan_done(mut b: Boss, me: godot.Node2D, steps: i64) {
+    b.base.health = steps
+    b.rage = steps.to_f64()
+}
+
+@derive(Copy)
+pub struct Dragon {
+    hot: bool = true
+    base: Boss
+    home: godot.Vector2 = godot.Vector2 { x: 3.0, y: 4.0 }
+    entered: i64 = 0
+}
+pub fn Dragon.new() -> Dragon {
+    let boss = Boss.new()
+    boss.base.health = 1000
+    boss.rage = 8.0
+    Dragon { base: boss }
+}
+pub fn Dragon.enter_tree(mut d: Dragon, me: godot.Node2D) { d.entered += 1 }
+/// Doesn't call the one above, so `frames` stays at 0.
+pub fn Dragon.process(mut d: Dragon, me: godot.Node2D, delta: f64) { d.base.base.health += 1 }
+pub fn Dragon.summary(mut d: Dragon, me: godot.Node2D) -> str needs { godot.Godot } {
+    "${Creature.story(mut d.base.base, me)}, rage ${d.base.rage.to_i64()}, angry ${d.base.angry}, hot ${d.hot}, home ${d.home.x.to_i64()}, entered ${d.entered}, prey ${Dragon.prey(me)}"
+}
+
+@derive(Copy)
+pub struct Item { price: i64 = 5 }
+pub fn Item.new() -> Item { Item { } }
+pub fn Item.worth(mut i: Item, me: godot.Resource) -> i64 needs { godot.Godot } { i.price.wrapping_mul(Item.label(me).len().to_i64()) }
+
+@derive(Copy)
+pub struct Sword { base: Item, edge: f64 = 1.5 }
+pub fn Sword.new() -> Sword { Sword { base: Item { price: 50 } } }
+pub fn Sword.sharpen(mut s: Sword, me: godot.Resource) -> i64 needs { godot.Godot } {
+    s.edge += 1.0
+    s.base.price = s.base.price.wrapping_add(10)
+    let runes = Sword.runes(me)
+    runes.push("sharp")
+    Sword.set_runes(me, runes)
+    Item.worth(mut s.base, me)
+}

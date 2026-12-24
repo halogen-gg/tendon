@@ -110,12 +110,16 @@ pub struct ClassRecord {
     /// `StringName`s, held here until the extension stops.
     name: u64
     parent: u64
-    /// Bytes of game state.
+    /// The class of Godot's that is made for it. The same as `parent`, unless that is a Blood class.
+    engine: u64
+    /// The number of the Blood class it extends, from 1, or 0.
+    above: u64
+    /// Bytes of game state, with those of the classes above, which come first.
     size: u64
     /// Address of the class's first `VirtualRecord`. The others follow.
     callbacks: u64
     callback_count: u64
-    /// How many properties Godot keeps, and the getter of the first.
+    /// How many properties Godot keeps, with those of the classes above, and the getter of the first of its own.
     kept: u64
     first_kept: u64
 }
@@ -195,8 +199,8 @@ pub struct Header {
     class: u64
     /// The node itself. Only good until `free_node`.
     object: u64
-    /// Keeps the state behind this on 16 bytes.
-    spare: u64
+    /// A bit for each class above it with a number under 64, so their methods can run on it without a search.
+    kinds: u64
 }
 
 /// The functions `tendon nodes` exports. The guarded ones are addresses.
@@ -276,16 +280,19 @@ pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64, callbacks:
     true
 }
 
-pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, size: u64, tool: bool, functions: Callbacks)
+/// `above` is the number of the Blood class it extends, from 1, or 0. That one has to be complete.
+pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.ffi.CStr, engine: std.ffi.CStr, above: u64, size: u64, tool: bool, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let at = class_at(extension(rt), id)
     let print_error = t.address(godot.raw.AT_PRINT_ERROR)
+    let kept = if above == 0 { 0 } else { class_at(extension(rt), above - 1).read().kept }
     at.write(ClassRecord {
         calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), id, name: 0, parent: 0, size, callbacks: 0, callback_count: 0, kept: 0, first_kept: 0 })
+        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0 })
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 8, parent.as_ptr(), 0)
+    t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 16, engine.as_ptr(), 0)
 
     let block = rt.alloc(std.mem.size_of<godot.raw.ClassCreationInfo6>())
     if block == 0 { return }
@@ -308,12 +315,13 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     rt.release(block)
 }
 
-/// Adds a callback to the class that was added last. `name` is Godot's, such as `_ready`.
-pub fn Runtime.add_callback(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, functions: Callbacks)
+/// Adds callback number `place` to the class that was added last. `name` is Godot's, such as `_ready`, and `id`
+/// says which function to run. A class that extends another one runs the same as that, unless it has its own.
+pub fn Runtime.add_callback(rt: Runtime, place: u64, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let e = extension(rt)
-    let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(id)
+    let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(place)
     at.write(VirtualRecord {
         calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
         runtime: rt.userdata(), class, id, open: 1, name: 0, hash })
@@ -480,6 +488,7 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         rt.table().classdb_unregister_extension_class(rt.library(), at + NAME_AT)
         free_name(rt, at + NAME_AT)
         free_name(rt, at + NAME_AT + 8)
+        free_name(rt, at + NAME_AT + 16)
     }
     for i in 0..e.callback_count {
         let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(i).raw()
@@ -506,7 +515,7 @@ pub fn begin_node(record: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Cal
     let head = std.mem.size_of<Header>()
     let block = rt.alloc(head + body_size(class))
     if block == 0 { return .None }
-    let object = t.classdb_construct_object3(record + NAME_AT + 8)
+    let object = t.classdb_construct_object3(record + NAME_AT + 16)
     let handle = if object == 0 { 0 } else { rt.add_instance(object) }
     if handle == 0 {
         if object != 0 { t.object_destroy(object) }
@@ -514,8 +523,8 @@ pub fn begin_node(record: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Cal
         return .None
     }
     let _ = rt.set_value(handle, block.to_i64())
-    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, spare: 0 })
-    start_slots(rt, class, block + head)
+    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class) })
+    start_slots(rt, class, block + head + slots_at(class.size))
     t.object_set_instance(object, record + NAME_AT, handle)
     .Some(Made { object, state: block + head })
 }
@@ -570,6 +579,29 @@ pub fn begin(runtime: u64, class: u64, handle: u64, node: u64) -> Option<Entered
     .Some(Entered { context: base, state: head.add(1).raw(), object_id: head.read().object_id, runtime, handle })
 }
 
+/// For `Header.kinds`.
+priv fn kinds_above(rt: Runtime, class: ClassRecord) -> u64 needs { std.Unsafe } {
+    let bits: u64 = 0
+    let above = class.above
+    while above != 0 {
+        if above <= 64 { bits = bits | (1u64 << (above - 1)) }
+        above = class_at(extension(rt), above - 1).read().above
+    }
+    bits
+}
+
+/// Whether class `have` is `want` or extends it.
+priv fn descends(rt: Runtime, have: u64, want: u64) -> bool needs { std.Unsafe } {
+    let e = extension(rt)
+    let at = have
+    while at != want {
+        let above = class_at(e, at).read().above
+        if above == 0 { return false }
+        at = above - 1
+    }
+    true
+}
+
 /// Lets a callback in, or says why not and returns nothing.
 priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
     let rt = Runtime.from_userdata(runtime)
@@ -592,7 +624,7 @@ priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { 
     }
     let head = std.ffi.MutPtr.from_raw<Header>(me.value.to_u64())
     let now = head.read()
-    if now.class != class {
+    if !descends(rt, now.class, class) {
         rt.reject(c"A Blood node was used as another class", c"enter")
         return .None
     }

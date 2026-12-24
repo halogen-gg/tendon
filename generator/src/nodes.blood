@@ -13,8 +13,10 @@ pub struct NodeFile {
 pub struct NodeClass {
     /// The name in Godot.
     name: str
+    /// A class of Godot's, or one listed before this one.
     parent: str
-    /// The Blood struct that holds the state. It has to be `Copy` and have a `new()`.
+    /// The Blood struct that holds the state. It has to be `Copy` and have a `new()`. If the parent is in this
+    /// list, it also has a field `base` with the parent's state.
     state: str
     /// Whether it also runs in the editor.
     tool: Option<bool>
@@ -199,9 +201,61 @@ priv fn any_text(list: Vec<str>, want: str) -> bool {
     false
 }
 
+/// A class with what it has from the ones above it.
+priv struct Family {
+    name: str
+    /// The class of Godot's at the top.
+    engine: str
+    /// The states of the classes above, highest first, and then its own.
+    states: Vec<str>
+    members: Vec<str>
+    callbacks: Vec<Inherited>
+}
+priv struct Inherited { name: str, godot: str, label: str, hash: u64, arm: u64 }
+
+/// Where state number `i` of a node starts, as text to add to the address of the first. Each state has a
+/// place of its own, because Blood decides how a struct is laid out and `base` can be anywhere in it.
+priv fn place(f: Family, i: u64) -> str {
+    let out = ""
+    for j in 0..i { out.push(".wrapping_add(std.mem.size_of<${f.states[j]}>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)") }
+    out
+}
+/// The bytes all states take.
+priv fn room_for(f: Family) -> str {
+    let last = f.states.len() - 1
+    if last == 0 { "std.mem.size_of<${f.states[0]}>()" } else { "std.mem.size_of<${f.states[last]}>()${place(f, last)}" }
+}
+/// Reads the state of the class from `at`, with the ones above it in `base`.
+priv fn load(f: Family, at: str) -> str {
+    let out = "std.ffi.Ptr.from_raw<${f.states[0]}>($at).read()"
+    for i in 1..f.states.len() { out = "${f.states[i]} { base: $out, ..std.ffi.Ptr.from_raw<${f.states[i]}>($at${place(f, i)}).read() }" }
+    out
+}
+/// Stores `value` where `load` finds it.
+priv fn store(f: Family, at: str, value: str) -> str {
+    let out = ""
+    let from = value.clone()
+    for j in 0..f.states.len() {
+        let i = f.states.len() - 1 - j
+        out.push("${if j == 0 { "" } else { "; " }}std.ffi.MutPtr.from_raw<${f.states[i]}>($at${place(f, i)}).write($from)")
+        from.push(".base")
+    }
+    out
+}
+
 /// `body` runs with the state in `s` and the node in `me`, then stores the state.
-priv fn arm(label: str, c: NodeClass, body: str) -> str {
-    "        $label => {\n            let s = std.ffi.Ptr.from_raw<${c.state}>(e.state).read()\n            let me = godot.${c.parent}.from_id(e.object_id)\n$body            if e.finish() { std.ffi.MutPtr.from_raw<${c.state}>(e.state).write(s) }\n        }\n"
+priv fn arm(label: str, f: Family, body: str) -> str {
+    "        $label => {\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { ${store(f, "e.state", "s")} }\n        }\n"
+}
+
+/// A member can't have the name of another one, in its class or above it.
+priv fn add_member(mut f: Family, families: Vec<Family>, extended: u64, name: str) fails { GenError } {
+    if extended != 0 && any_text(families[extended - 1].members, name) {
+        let a = families[extended - 1]
+        fail GenError.Unsupported { why: "${f.name} has a member called $name, and so has ${a.name}, which it extends. Only callbacks can be replaced" }
+    }
+    if any_text(f.members, name) { fail GenError.Unsupported { why: "${f.name} has two members called $name" } }
+    f.members.push(name.clone())
 }
 
 /// What goes into `PLAIN_ENTRY`.
@@ -209,29 +263,30 @@ priv struct PlainArms { typed: str, get: str, set: str }
 
 /// The getter and setter of a property in the state: for scripts that call by name, and for `PLAIN_ENTRY`.
 /// Every plain value is stored in Blood the way Godot passes it, a `bool` as one byte.
-priv fn plain_property(c: NodeClass, p: NodeProperty, id: u64, mut methods: str, mut plain: PlainArms) {
+priv fn plain_property(c: NodeClass, f: Family, p: NodeProperty, id: u64, mut methods: str, mut plain: PlainArms) {
     let name = ident(p.name)
-    let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state)"
+    let own = place(f, f.states.len() - 1)
+    let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state$own)"
     methods.push("        $id => {\n            ${write_result(p.ty, "$state.read().$name")}\n            let _ = e.finish()\n        }\n")
     methods.push("        ${id + 1} => {\n            $state.write(${c.state} { $name: ${read_argument(p.ty, 0)}, ..$state.read() })\n            let _ = e.finish()\n        }\n")
     let held = match p.ty { "int" => "i64", "float" => "f64", "bool" => "u8", _ => "godot.${p.ty}" }
     let kind = "godot.raw.VARIANT_TYPE_${upper(p.ty)}"
-    let load = "std.ffi.load_unchecked<${c.state}>(state)"
+    let load = "std.ffi.load_unchecked<${c.state}>(state$own)"
     // Blood follows a null check only while each step has one way in. So no `if` in a getter, and a setter,
     // which comes after two-part conditions, checks `convert` itself.
     let shown = if p.ty == "bool" { "bool" } else { held }
     let ok = "std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })"
     plain.typed.push("if m.id == $id {\n    std.ffi.store_unchecked<$shown>(ret, $load.$name)\n    return\n}\n")
-    plain.typed.push("if m.id == ${id + 1} {\n    ${set_plain(c, p, held, "std.ffi.load_unchecked<u64>(args)")}\n    return\n}\n")
+    plain.typed.push("if m.id == ${id + 1} {\n    ${set_plain(c, own, p, held, "std.ffi.load_unchecked<u64>(args)")}\n    return\n}\n")
     plain.get.push("if m.id == $id {\n    std.ffi.store_unchecked<$shown>(m.cell, $load.$name)\n    Guarded.convert(convert, ret, m.cell)\n    $ok\n    return\n}\n")
-    plain.set.push("if m.id == ${id + 1} && kind == $kind && convert != 0 {\n    Guarded.convert(convert, m.cell, given)\n    ${set_plain(c, p, held, "m.cell")}\n    $ok\n    return\n}\n")
+    plain.set.push("if m.id == ${id + 1} && kind == $kind && convert != 0 {\n    Guarded.convert(convert, m.cell, given)\n    ${set_plain(c, own, p, held, "m.cell")}\n    $ok\n    return\n}\n")
 }
 
 /// Stores the value at address `from` in the state.
-priv fn set_plain(c: NodeClass, p: NodeProperty, held: str, from: str) -> str {
+priv fn set_plain(c: NodeClass, own: str, p: NodeProperty, held: str, from: str) -> str {
     let given = "std.ffi.load_unchecked<$held>($from)"
     if p.ty == "bool" { given = "$given != 0" }
-    "std.ffi.store_unchecked<${c.state}>(state, ${c.state} { ${ident(p.name)}: $given, ..std.ffi.load_unchecked<${c.state}>(state) })"
+    "std.ffi.store_unchecked<${c.state}>(state$own, ${c.state} { ${ident(p.name)}: $given, ..std.ffi.load_unchecked<${c.state}>(state$own) })"
 }
 
 /// Where a state's functions live: `game` for `game.Player`.
@@ -243,10 +298,10 @@ priv fn home_of(state: str) -> str {
 }
 
 /// The two functions a game uses for a property Godot keeps.
-priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenError } {
+priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str) -> str fails { GenError } {
     let parts = std.text.split(c.state, ".")
     let owner = parts[parts.len() - 1].clone()
-    let me = if c.parent == "Object" { "me" } else { "me.as_object()" }
+    let me = if engine == "Object" { "me" } else { "me.as_object()" }
     let item = packed_item(p.ty)
     let ty = "godot.Dictionary"
     let case = p.ty.clone()
@@ -266,7 +321,7 @@ priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenErr
         get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"
         set = "$me.set(\"${p.name}\", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })"
     }
-    "\npub fn $owner.${function(p.name)}(me: godot.${c.parent}) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.${c.parent}, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
+    "\npub fn $owner.${function(p.name)}(me: godot.$engine) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.$engine, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
 }
 
 /// Functions that go in the game's own namespace can only have one.
@@ -286,10 +341,10 @@ priv fn check_job_type(known: CallbackFile, ty: str, what: str) fails { GenError
 }
 
 /// How the game starts a job.
-priv fn starter(c: NodeClass, job: NodeMethod) -> str {
+priv fn starter(c: NodeClass, engine: str, job: NodeMethod) -> str {
     let parts = std.text.split(c.state, ".")
     let owner = parts[parts.len() - 1].clone()
-    let me = if c.parent == "Object" { "me" } else { "me.as_object()" }
+    let me = if engine == "Object" { "me" } else { "me.as_object()" }
     let takes = ""
     let gives = ""
     if job.arguments is .Some(args) {
@@ -305,7 +360,7 @@ priv fn starter(c: NodeClass, job: NodeMethod) -> str {
             gives.push("godot.Variant.$case { value: $value }")
         }
     }
-    "\n/// Runs `${job.name}` on another thread. `${job.name}_done` gets its result.\npub fn $owner.start_${job.name}(me: godot.${c.parent}$takes) needs { godot.Godot } {\n    let _ = $me.call(\"start_${job.name}\", [$gives])\n}\n"
+    "\n/// Runs `${job.name}` on another thread. `${job.name}_done` gets its result.\npub fn $owner.start_${job.name}(me: godot.$engine$takes) needs { godot.Godot } {\n    let _ = $me.call(\"start_${job.name}\", [$gives])\n}\n"
 }
 
 /// Replaces each line `// NAME` with `text`, as far in as that line.
@@ -341,23 +396,35 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let plain = PlainArms { typed: "", get: "", set: "" }
     let objects: Vec<str> = []
     let class_names: Set<str> = Set.new()
+    for c in file.classes { let _ = class_names.insert(c.name.clone()) }
+    let families: Vec<Family> = []
     let next: u64 = 0
     let next_callback: u64 = 0
     for id in 0..file.classes.len() {
         let c = file.classes[id]
         if !is_class(c.name) || !is_class(c.parent) { fail GenError.Unsupported { why: "class \"${c.name}\" or its parent \"${c.parent}\" is not a valid class name" } }
-        if !class_names.insert(c.name.clone()) { fail GenError.Unsupported { why: "two classes are called ${c.name}" } }
+        for f in families { if f.name == c.name { fail GenError.Unsupported { why: "two classes are called ${c.name}" } } }
         let parts = std.text.split(c.state, ".")
         for part in parts {
             check_name(part, "state of ${c.name}")?
             if ident(part) != part { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" has a word that means something in Blood" } }
         }
         if parts.len() < 2 { fail GenError.Unsupported { why: "state of ${c.name} \"${c.state}\" needs a namespace" } }
+        let extended: u64 = 0
+        for i in 0..families.len() { if families[i].name == c.parent { extended = i + 1 } }
+        if extended == 0 && class_names.contains(c.parent) { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which has to be listed before it" } }
         // Every kind of member shares one set of names in Godot.
-        let members: Set<str> = Set.new()
-        let above = known.above(c.parent)
+        let family = Family { name: c.name.clone(), engine: c.parent.clone(), states: [], members: [], callbacks: [] }
+        if extended != 0 {
+            let a = families[extended - 1]
+            family.engine = a.engine.clone()
+            family.states = a.states.clone()
+        }
+        for s in family.states { if s == c.state { fail GenError.Unsupported { why: "${c.name} has the same state as a class it extends. It needs one of its own, with a field `base`" } } }
+        family.states.push(c.state.clone())
+        let above = known.above(family.engine)
         if above.is_empty() { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which Godot ${known.engine} doesn't have" } }
-        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", std.mem.size_of<${c.state}>(), ${c.tool ?? false}, functions)\n")
+        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", c\"${family.engine}\", $extended, ${room_for(family)}, ${c.tool ?? false}, functions)\n")
         if c.callbacks is .Some(list) {
             let listed: Set<str> = Set.new()
             for name in list {
@@ -367,16 +434,29 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if callback.returns != "" { check_type(known, callback.returns, name)? }
                 if !listed.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
                 let call = "${c.state}.${function(name)}(mut s, me${read_callback(callback, mut objects)})"
-                virtuals.push(arm("$next_callback", c, "            ${return_callback(callback, call)}\n"))
-                register.push("    rt.add_callback($next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, functions)\n")
+                virtuals.push(arm("$next_callback", family, "            ${return_callback(callback, call)}\n"))
+                register.push("    rt.add_callback($next_callback, $next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, functions)\n")
+                family.callbacks.push(Inherited { name: name.clone(), godot: callback.name.clone(), label: "${c.name}.${callback.name}", hash: callback.hash, arm: next_callback })
                 next_callback += 1
             }
         }
-        create.push("            $id => {\n                let first = ${c.state}.new()\n                made = godot_runtime.begin_node(class)\n                if made is .Some(m) { std.ffi.MutPtr.from_raw<${c.state}>(m.state).write(first) }\n            }\n")
+        // Godot only asks the class of the node itself, so it needs those of the ones above too.
+        if extended != 0 {
+            let own = family.callbacks.len()
+            for i in families[extended - 1].callbacks {
+                let replaced = false
+                for j in 0..own { if family.callbacks[j].name == i.name { replaced = true } }
+                if replaced { continue }
+                register.push("    rt.add_callback($next_callback, ${i.arm}, $id, c\"${i.godot}\", c\"${i.label}\", ${i.hash}, functions)\n")
+                family.callbacks.push(i.clone())
+                next_callback += 1
+            }
+        }
+        create.push("            $id => {\n                let first = ${c.state}.new()\n                made = godot_runtime.begin_node(class)\n                if made is .Some(m) { ${store(family, "m.state", "first")} }\n            }\n")
         if c.signals is .Some(list) {
             for sig in list {
                 check_name(sig.name, "signal of ${c.name}")?
-                if !members.insert(sig.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${sig.name}" } }
+                add_member(mut family, families, extended, sig.name)?
                 let unused = ""
                 let no_objects: Vec<str> = []
                 arguments_of(known, sig.arguments, "signal ${c.name}.${sig.name}", mut register, mut unused, mut no_objects)?
@@ -387,7 +467,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             for m in list {
                 let what = "method ${c.name}.${m.name}"
                 check_name(m.name, "method of ${c.name}")?
-                if !members.insert(m.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${m.name}" } }
+                add_member(mut family, families, extended, m.name)?
                 let read = ""
                 arguments_of(known, m.arguments, what, mut register, mut read, mut objects)?
                 let call = "${c.state}.${function(m.name)}(mut s, me$read)"
@@ -400,7 +480,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                     body = "            ${write_result(ty, call)}\n"
                 }
                 register.push("    rt.add_method($next, $id, c\"${m.name}\", c\"${c.name}.${m.name}\", ${kind_constant(kind)}, c\"$class\", functions)\n")
-                methods.push(arm("$next", c, body))
+                methods.push(arm("$next", family, body))
                 next += 1
             }
         }
@@ -409,16 +489,17 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             for p in list {
                 let what = "property ${c.name}.${p.name}"
                 check_name(p.name, "property of ${c.name}")?
+                if extended != 0 && p.name == "base" { fail GenError.Unsupported { why: "$what can't be called base, which is the state of ${c.parent}" } }
                 for name in [p.name.clone(), "get_${p.name}", "set_${p.name}"] {
-                    if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
+                    add_member(mut family, families, extended, name)?
                 }
                 let kind = variant_type(known, p.ty, what)?
                 if kind == "ANY" { fail GenError.Unsupported { why: "$what has type Variant, which a property can't have yet" } }
                 let object = kind == "OBJECT"
                 let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY"], kind) || packed_item(p.ty) != ""
                 let class = if object { p.ty.clone() } else { "" }
-                let family = known.above(p.ty)
-                if object && !any_text(family, "Resource") && !any_text(family, "Node") { fail GenError.Unsupported { why: "$what has type ${p.ty}, but only a Resource or a Node can be a property" } }
+                let kinds = known.above(p.ty)
+                if object && !any_text(kinds, "Resource") && !any_text(kinds, "Node") { fail GenError.Unsupported { why: "$what has type ${p.ty}, but only a Resource or a Node can be a property" } }
                 if p.default is .Some(_) && kind != "STRING" { fail GenError.Unsupported { why: "$what has a default, which only a String takes here. For numbers and value types it is in the struct" } }
                 let start = quote(p.default ?? "", what)?
                 let hint = (p.range ?? "").clone()
@@ -443,12 +524,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 }
                 if hints > 1 { fail GenError.Unsupported { why: "$what can have one of range, choices and files" } }
                 if object {
-                    shown = if any_text(family, "Resource") { "17" } else { "34" }
+                    shown = if any_text(kinds, "Resource") { "17" } else { "34" }
                     hint = p.ty.clone()
                 }
                 let functions = if kept { "functions" } else { "plain" }
                 register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $functions)\n")
-                if kept { accessors.push(accessor(c, p, kind)?) } else { plain_property(c, p, next, mut methods, mut plain) }
+                if kept { accessors.push(accessor(c, family.engine, p, kind)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
                 register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", $functions)\n")
                 if kept { register.push("    rt.keep_value($next, $id, c\"$start\")\n") }
@@ -462,7 +543,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 let what = "job ${c.name}.${job.name}"
                 check_name(job.name, "job of ${c.name}")?
                 for name in [job.name.clone(), "start_${job.name}", "${job.name}_done", "_${job.name}_finished"] {
-                    if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
+                    add_member(mut family, families, extended, name)?
                 }
                 let .Some(result) = job.returns else { fail GenError.Unsupported { why: "$what returns nothing. A job can only hand back a result" } }
                 check_job_type(known, result, "result of $what")?
@@ -478,13 +559,15 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 jobs.push("        $job_count => ${write_result(result, "${c.state}.${function(job.name)}($given)")},\n")
                 let answer = read_argument(result, 0).replace("args, 0", "given, 0")
                 let body = "            let given = godot_runtime.take_job(e, $job_count, godot_runtime.arg_plain<i64>(args, 0))\n            if given != 0 {\n                ${c.state}.${job.name}_done(mut s, me, $answer)\n            }\n"
-                methods.push(arm("${next + 1}", c, body))
-                accessors.push(starter(c, job))
+                methods.push(arm("${next + 1}", family, body))
+                accessors.push(starter(c, family.engine, job))
                 next += 2
                 job_count += 1
             }
             share_home(c, list.len() > 0, mut home)?
         }
+        if extended != 0 { for name in families[extended - 1].members { family.members.push(name.clone()) } }
+        families.push(move family)
     }
     let out = "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $namespace_\n"
     let entry = ENTRY.clone()
@@ -841,7 +924,7 @@ const FIND: str = """
         if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
             let at = slot.instance.value.to_u64()
             let head = std.ffi.load_unchecked<godot_runtime.Header>(at)
-            if head.serial == 0 && head.class == lane.class { node = at }
+            if head.serial == 0 && (head.class == lane.class || (lane.class < 64 && (head.kinds >> (lane.class & 63)) & 1 != 0)) { node = at }
         }
     }
     """
