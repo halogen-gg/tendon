@@ -60,6 +60,8 @@ pub const PLAIN: [str; 17] = [
     "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i",
     "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "RID",
 ]
+/// The other types that aren't objects and can go to and from a callback.
+pub const DIRECT: [str; 7] = ["bool", "int", "float", "String", "Variant", "Array", "Dictionary"]
 const MAX_ARGUMENTS: u64 = 8
 
 priv fn is_identifier(name: str) -> bool {
@@ -94,6 +96,11 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
     }
 }
 
+priv fn check_type(known: CallbackFile, ty: str, callback: str) fails { GenError } {
+    let _ = variant_type(known, ty, "callback $callback")?
+    if !is_class(ty) && !any(DIRECT, ty) { fail GenError.Unsupported { why: "callback $callback has a type with a bad name" } }
+}
+
 /// Text inside quotes in Blood.
 priv fn quote(text: str, what: str) -> str fails { GenError } {
     for i in 0..text.len() { if text.byte(i) < 32 || text.byte(i) == 127 { fail GenError.Unsupported { why: "$what has text with a control character" } } }
@@ -110,6 +117,9 @@ priv fn packed_item(ty: str) -> str {
     }
     ""
 }
+
+/// What the game calls its function. Blood keeps two names for itself, so they get `_` on the end, as in the bindings.
+priv fn function(name: str) -> str { if name == "copy" || name == "clone" { "${name}_" } else { ident(name) } }
 
 priv fn read_argument(ty: str, i: u64) -> str {
     let item = packed_item(ty)
@@ -151,7 +161,7 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
         if a.required {
             out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, $i))")
         } else {
-            if !any(["bool", "int", "float", "String", "Variant"], a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+            if !any(DIRECT, a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
             out.push(", ${read_argument(a.ty, i)}")
         }
     }
@@ -252,7 +262,7 @@ priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenErr
         get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"
         set = "$me.set(\"${p.name}\", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })"
     }
-    "\npub fn $owner.${ident(p.name)}(me: godot.${c.parent}) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.${c.parent}, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
+    "\npub fn $owner.${function(p.name)}(me: godot.${c.parent}) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.${c.parent}, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
 }
 
 /// Replaces each line `// NAME` with `text`, as far in as that line.
@@ -307,8 +317,11 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             let listed: Set<str> = Set.new()
             for name in list {
                 let callback = known.find(name, above, c.name)?
+                // From a file that could be damaged, or made by another version.
+                for a in callback.arguments { check_type(known, a.ty, name)? }
+                if callback.returns != "" { check_type(known, callback.returns, name)? }
                 if !listed.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
-                let call = "${c.state}.${ident(name)}(mut s, me${read_callback(callback, mut objects)})"
+                let call = "${c.state}.${function(name)}(mut s, me${read_callback(callback, mut objects)})"
                 virtuals.push(arm("$next_callback", c, "            ${return_callback(callback, call)}\n"))
                 register.push("    rt.add_callback($next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, functions)\n")
                 next_callback += 1
@@ -332,7 +345,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if !members.insert(m.name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called ${m.name}" } }
                 let read = ""
                 arguments_of(known, m.arguments, what, mut register, mut read, mut objects)?
-                let call = "${c.state}.${ident(m.name)}(mut s, me$read)"
+                let call = "${c.state}.${function(m.name)}(mut s, me$read)"
                 let kind = "NIL"
                 let class = ""
                 let body = "            $call\n"

@@ -107,3 +107,112 @@ pub fn Bend.process_modification_with_delta(mut s: Bend, me: godot.SkeletonModif
     if s.times == 0 { log(me.as_object(), "bend:${me.get_skeleton() is .Some(_)}") }
     s.times += 1
 }
+pub fn Bend.skeleton_changed(mut s: Bend, me: godot.SkeletonModifier3D, old: Option<godot.Skeleton3D>, new: Option<godot.Skeleton3D>) needs { godot.Godot } {
+    log(me.as_object(), "skeleton:${old is .Some(_)}:${new is .Some(_)}")
+}
+pub fn Bend.validate_bone_names(mut s: Bend, me: godot.SkeletonModifier3D) needs { godot.Godot } { log(me.as_object(), "names") }
+
+/// Point 2 is closed, and point 3 costs more to enter.
+@derive(Copy)
+pub struct Route { }
+pub fn Route.new() -> Route { Route { } }
+pub fn Route.filter_neighbor(mut s: Route, me: godot.AStar2D, from: i64, to: i64) -> bool { to == 2 }
+pub fn Route.estimate_cost(mut s: Route, me: godot.AStar2D, from: i64, end: i64) -> f64 needs { godot.Godot } { log(me.as_object(), "estimate:$from:$end"); 0.0 }
+pub fn Route.compute_cost(mut s: Route, me: godot.AStar2D, from: i64, to: i64) -> f64 { if to == 3 { 100.0 } else { 1.0 } }
+
+@derive(Copy)
+pub struct Climb { }
+pub fn Climb.new() -> Climb { Climb { } }
+pub fn Climb.filter_neighbor(mut s: Climb, me: godot.AStar3D, from: i64, to: i64) -> bool { to == 2 }
+pub fn Climb.estimate_cost(mut s: Climb, me: godot.AStar3D, from: i64, end: i64) -> f64 needs { godot.Godot } { log(me.as_object(), "estimate:$from:$end"); 0.0 }
+pub fn Climb.compute_cost(mut s: Climb, me: godot.AStar3D, from: i64, to: i64) -> f64 { if to == 3 { 100.0 } else { 1.0 } }
+
+/// The middle row is slow.
+@derive(Copy)
+pub struct Grid { }
+pub fn Grid.new() -> Grid { Grid { } }
+pub fn Grid.estimate_cost(mut s: Grid, me: godot.AStarGrid2D, from: godot.Vector2i, end: godot.Vector2i) -> f64 needs { godot.Godot } { log(me.as_object(), "estimate:${end.x},${end.y}"); 0.0 }
+pub fn Grid.compute_cost(mut s: Grid, me: godot.AStarGrid2D, from: godot.Vector2i, to: godot.Vector2i) -> f64 { if to.y == 1 && to.x < 2 { 50.0 } else { 1.0 } }
+
+@derive(Copy)
+pub struct Frame { }
+pub fn Frame.new() -> Frame { Frame { } }
+pub fn Frame.draw(mut s: Frame, me: godot.StyleBox, to: godot.RID, rect: godot.Rect2) needs { godot.Godot } {
+    godot.RenderingServer.singleton().canvas_item_add_rect(to, rect, godot.Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 })
+    log(me.as_object(), "draw:${to.id != 0}:${rect.size.x.to_i64()}x${rect.size.y.to_i64()}")
+}
+pub fn Frame.get_draw_rect(mut s: Frame, me: godot.StyleBox, rect: godot.Rect2) -> godot.Rect2 needs { godot.Godot } {
+    log(me.as_object(), "rect")
+    godot.Rect2 { position: godot.Vector2 { x: rect.position.x - 5.0, y: rect.position.y - 5.0 }, size: godot.Vector2 { x: rect.size.x + 10.0, y: rect.size.y + 10.0 } }
+}
+pub fn Frame.get_minimum_size(mut s: Frame, me: godot.StyleBox) -> godot.Vector2 { godot.Vector2 { x: 44.0, y: 33.0 } }
+pub fn Frame.test_mask(mut s: Frame, me: godot.StyleBox, point: godot.Vector2, rect: godot.Rect2) -> bool { point.x < rect.size.x / 2.0 }
+
+/// Writes in capitals, and does nothing for the other five.
+@derive(Copy)
+pub struct Notes { }
+pub fn Notes.new() -> Notes { Notes { } }
+pub fn Notes.handle_unicode_input(mut s: Notes, me: godot.TextEdit, letter: i64, caret: i64) needs { godot.Godot } {
+    log(me.as_object(), "letter:$letter:$caret")
+    me.insert_text_at_caret("<$letter>", caret.to_i32())
+}
+pub fn Notes.backspace(mut s: Notes, me: godot.TextEdit, caret: i64) needs { godot.Godot } { log(me.as_object(), "backspace:$caret") }
+pub fn Notes.cut(mut s: Notes, me: godot.TextEdit, caret: i64) needs { godot.Godot } { log(me.as_object(), "cut:$caret") }
+pub fn Notes.copy_(mut s: Notes, me: godot.TextEdit, caret: i64) needs { godot.Godot } { log(me.as_object(), "copy:$caret") }
+pub fn Notes.paste(mut s: Notes, me: godot.TextEdit, caret: i64) needs { godot.Godot } { log(me.as_object(), "paste:$caret") }
+pub fn Notes.paste_primary_clipboard(mut s: Notes, me: godot.TextEdit, caret: i64) needs { godot.Godot } { log(me.as_object(), "primary:$caret") }
+
+@derive(Copy)
+pub struct Wave { letters: i64 = 0 }
+pub fn Wave.new() -> Wave { Wave { } }
+pub fn Wave.process_custom_fx(mut s: Wave, me: godot.RichTextEffect, letter: Option<godot.CharFXTransform>) -> bool needs { godot.Godot } {
+    let .Some(c) = letter else { return false }
+    c.set_offset(godot.Vector2 { x: 0.0, y: 3.0 })
+    if s.letters < 3 { log(me.as_object(), "letter:${c.get_relative_index()}") }
+    s.letters += 1
+    true
+}
+
+/// Lets keys through and nothing else.
+@derive(Copy)
+pub struct Port { }
+pub fn Port.new() -> Port { Port { } }
+pub fn Port.propagate_input_event(mut s: Port, me: godot.SubViewportContainer, event: godot.InputEvent) -> bool needs { godot.Godot } {
+    log(me.as_object(), "asked:${kind(event)}")
+    godot.InputEventKey.cast(event.as_object()) is .Some(_)
+}
+
+@derive(Copy)
+pub struct Limb { moved: bool = false }
+pub fn Limb.new() -> Limb { Limb { } }
+pub fn Limb.integrate_forces(mut s: Limb, me: godot.PhysicalBone3D, state: godot.PhysicsDirectBodyState3D) needs { godot.Godot } {
+    if !s.moved { log(me.as_object(), "forces:${state.get_step() > 0.0}") }
+    s.moved = true
+}
+
+@derive(Copy)
+pub struct Shape { }
+pub fn Shape.new() -> Shape { Shape { } }
+pub fn Shape.get_aabb(mut s: Shape, me: godot.VisualInstance3D) -> godot.AABB {
+    godot.AABB { position: godot.Vector3 { x: 1.0, y: 2.0, z: 3.0 }, size: godot.Vector3 { x: 4.0, y: 5.0, z: 6.0 } }
+}
+
+/// One triangle. Godot wants a list with a fixed place for each kind of data.
+@derive(Copy)
+pub struct Sheet { }
+pub fn Sheet.new() -> Sheet { Sheet { } }
+pub fn Sheet.create_mesh_array(mut s: Sheet, me: godot.PrimitiveMesh) -> Vec<godot.Variant> {
+    let up = godot.Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    let out: Vec<godot.Variant> = [
+        godot.Variant.PackedVector3Array { value: [godot.Vector3 { x: 0.0, y: 0.0, z: 0.0 }, godot.Vector3 { x: 1.0, y: 0.0, z: 0.0 }, godot.Vector3 { x: 0.0, y: 0.0, z: 2.0 }] },
+        godot.Variant.PackedVector3Array { value: [up, up, up] },
+    ]
+    while out.len() < 13 { out.push(godot.Variant.Nil) }
+    out
+}
+
+@derive(Copy)
+pub struct Card { }
+pub fn Card.new() -> Card { Card { } }
+pub fn Card.setup_local_to_scene(mut s: Card, me: godot.Resource) needs { godot.Godot } { log(me.as_object(), "local:${me.get_local_scene() is .Some(_)}") }
+pub fn Card.reset_state(mut s: Card, me: godot.Resource) needs { godot.Godot } { log(me.as_object(), "reset") }

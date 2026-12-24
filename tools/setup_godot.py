@@ -1,14 +1,14 @@
-"""Installs the pinned Godot editor into .toolchain/godot/<system>.
+"""Installs a pinned Godot editor into .toolchain/godot.
 
     python tools/setup_godot.py               the editor for this system
     python tools/setup_godot.py --templates   also the release export template (1.3 GB download)
+    python tools/setup_godot.py --godot 4.7   another supported version, next to the default one
 
 TENDON_TOOLCHAIN overrides .toolchain, as in the other setup scripts.
 """
 
 import argparse
 import hashlib
-import os
 import shutil
 import sys
 import urllib.request
@@ -17,10 +17,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock
+import tendon
 
-LOCK = lock.load()["godot"]
-SYSTEM = "windows" if sys.platform == "win32" else "linux"
-ROOT = Path(os.environ.get("TENDON_TOOLCHAIN") or Path(__file__).resolve().parent.parent / ".toolchain")
+SYSTEM = tendon.SYSTEM
+ROOT = tendon.TOOLCHAIN
 
 
 def sha256(path):
@@ -28,12 +28,12 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def fetch(entry):
+def fetch(url, entry):
     path = ROOT / "dl" / entry["archive"]
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         part = path.with_name(path.name + ".part")
-        with urllib.request.urlopen(f"{LOCK['url']}/{entry['archive']}") as response, open(part, "wb") as out:
+        with urllib.request.urlopen(f"{url}/{entry['archive']}") as response, open(part, "wb") as out:
             shutil.copyfileobj(response, out, 1 << 20)
         part.replace(path)
     if sha256(path) != entry["sha256"]:
@@ -51,18 +51,20 @@ def extract(archive, member, path):
 def main():
     parser = argparse.ArgumentParser(description="Install the pinned Godot")
     parser.add_argument("--templates", action="store_true", help="also install the release export template")
+    parser.add_argument("--godot", choices=tendon.ENGINES, default=tendon.DEFAULT.minor, help="the Godot version")
     args = parser.parse_args()
-    here = LOCK[SYSTEM]
-    out = ROOT / "godot" / SYSTEM
+    engine = tendon.ENGINES[args.godot]
+    here, url = engine.lock[SYSTEM], engine.lock["url"]
+    out = engine.binary.parent
     out.mkdir(parents=True, exist_ok=True)
-    with fetch(here) as archive:
+    with fetch(url, here) as archive:
         for member in archive.namelist():
             if "/" not in member:
                 extract(archive, member, out / member)
     if sha256(out / here["binary"]) != here["binary_sha256"]:
         sys.exit("the editor is not the pinned one")
     if args.templates:
-        with fetch(LOCK["templates"]) as archive:
+        with fetch(url, engine.lock["templates"]) as archive:
             extract(archive, f"templates/{here['template']}", out / here["template"])
 
 

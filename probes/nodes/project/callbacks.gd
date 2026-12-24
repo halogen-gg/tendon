@@ -12,7 +12,7 @@ func check(ok: bool, what: String, got: Variant = null) -> void:
 	print("PASS " if ok else "FAIL ", what, "" if ok else " got: %s" % [got])
 
 
-func said(node: Node) -> String:
+func said(node: Object) -> String:
 	return node.get_meta("log", "")
 
 
@@ -59,6 +59,10 @@ func _ready() -> void:
 	await widgets()
 	await physics()
 	await tiles_and_bones()
+	paths()
+	await boxes_and_text()
+	await shapes()
+	resources()
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -211,5 +215,139 @@ func tiles_and_bones() -> void:
 	skeleton.add_child(bend)
 	add(skeleton)
 	await frames(3)
-	check(said(bend) == "bend:true ", "_process_modification_with_delta", said(bend))
+	check(said(bend).count("bend:true ") == 1, "_process_modification_with_delta", said(bend))
+	check(said(bend).contains("skeleton:false:true") and said(bend).contains("names"), "_skeleton_changed and _validate_bone_names", said(bend))
 	skeleton.free()
+
+
+## Four corners: from 1 to 4 over 2 or 3 or 5.
+func corners(graph: Object, at: Callable) -> void:
+	for i in range(1, 6):
+		graph.add_point(i, at.call(i))
+	for middle in [2, 3, 5]:
+		graph.connect_points(1, middle)
+		graph.connect_points(middle, 4)
+
+
+func paths() -> void:
+	for graph: Object in [TendonRoute.new(), TendonClimb.new()]:
+		var flat := graph is AStar2D
+		corners(graph, func(i: int) -> Variant: return Vector2(i, 0) if flat else Vector3(i, 0, 0))
+		check(graph.get_id_path(1, 4)[1] != 3, "_compute_cost in %s" % ["2D" if flat else "3D"], graph.get_id_path(1, 4))
+		graph.neighbor_filter_enabled = true
+		check(Array(graph.get_id_path(1, 4)) == [1, 5, 4], "_filter_neighbor in %s" % ["2D" if flat else "3D"], graph.get_id_path(1, 4))
+		check(said(graph).contains("estimate:5:4"), "_estimate_cost in %s" % ["2D" if flat else "3D"], said(graph))
+	var grid := TendonGrid.new()
+	grid.region = Rect2i(0, 0, 3, 3)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	var path := grid.get_id_path(Vector2i(0, 0), Vector2i(0, 2))
+	check(path.has(Vector2i(2, 1)) and path.size() == 7, "_compute_cost on a grid", path)
+	check(said(grid).contains("estimate:0,2"), "_estimate_cost on a grid", said(grid))
+
+
+func boxes_and_text() -> void:
+	var frame := TendonFrame.new()
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", frame)
+	add(panel)
+	await frames(3)
+	check(said(frame).contains("draw:true:44x33"), "_draw of a style box", said(frame))
+	check(panel.size == Vector2(44, 33), "_get_minimum_size of a style box", panel.size)
+	check(frame.test_mask(Vector2(10, 5), Rect2(0, 0, 44, 33)) and not frame.test_mask(Vector2(30, 5), Rect2(0, 0, 44, 33)), "_test_mask")
+	panel.free()
+	# Godot asks when it draws a box upside down, as for a title at the bottom.
+	var fold := FoldableContainer.new()
+	fold.title_position = FoldableContainer.POSITION_BOTTOM
+	fold.add_theme_stylebox_override("title_panel", frame)
+	add(fold)
+	await frames(3)
+	check(said(frame).contains("rect "), "_get_draw_rect", said(frame))
+	fold.free()
+
+	var notes := TendonNotes.new()
+	notes.size = Vector2(200, 100)
+	add(notes)
+	notes.grab_focus()
+	await frames(2)
+	var e := InputEventKey.new()
+	e.keycode = KEY_B
+	e.unicode = 98
+	e.pressed = true
+	get_viewport().push_input(e)
+	check(notes.text == "<98>" and said(notes).contains("letter:98:"), "_handle_unicode_input", [notes.text, said(notes)])
+	notes.backspace()
+	notes.cut()
+	notes.copy()
+	notes.paste()
+	check(notes.text == "<98>" and said(notes).ends_with("backspace:-1 cut:-1 copy:-1 paste:-1 "), "_backspace, _cut, _copy and _paste", said(notes))
+	notes.paste_primary_clipboard()
+	check(said(notes).ends_with("primary:-1 "), "_paste_primary_clipboard", said(notes))
+	notes.free()
+
+	var wave := TendonWave.new()
+	var label := RichTextLabel.new()
+	label.size = Vector2(300, 50)
+	label.push_customfx(wave, {})
+	label.add_text("wavy")
+	label.pop()
+	add(label)
+	await frames(5)
+	check(said(wave).begins_with("letter:0 letter:1 letter:2"), "_process_custom_fx", said(wave))
+	label.free()
+
+	var port := TendonPort.new()
+	port.size = Vector2(100, 100)
+	var inner := SubViewport.new()
+	port.add_child(inner)
+	var keys := TendonKeys.new()
+	inner.add_child(keys)
+	add(port)
+	await frames(2)
+	click(Vector2(10, 10))
+	check(said(port).contains("asked:InputEventMouseButton") and said(keys) == "", "_propagate_input_event stops a click", [said(port), said(keys)])
+	get_viewport().push_input(e)
+	check(said(keys).contains("input:InputEventKey"), "_propagate_input_event lets a key through", said(keys))
+	port.free()
+
+
+func shapes() -> void:
+	var shape: TendonShape = add(TendonShape.new())
+	check(shape.get_aabb() == AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)), "_get_aabb", shape.get_aabb())
+	shape.free()
+	var sheet := TendonSheet.new()
+	var made := sheet.get_mesh_arrays()
+	check(made.size() == Mesh.ARRAY_MAX and made[Mesh.ARRAY_VERTEX] == PackedVector3Array([Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 0, 2)]), "_create_mesh_array", made)
+	check(sheet.get_aabb().size == Vector3(1, 0, 2), "Godot uses the mesh Blood made", sheet.get_aabb())
+
+	var skeleton := Skeleton3D.new()
+	skeleton.add_bone("root")
+	var simulator := PhysicalBoneSimulator3D.new()
+	var limb := TendonLimb.new()
+	limb.bone_name = "root"
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	limb.add_child(box)
+	simulator.add_child(limb)
+	skeleton.add_child(simulator)
+	add(skeleton)
+	simulator.physical_bones_start_simulation()
+	await frames(5)
+	check(said(limb) == "forces:true ", "_integrate_forces of a bone", said(limb))
+	skeleton.free()
+
+
+func resources() -> void:
+	var card := TendonCard.new()
+	card.reset_state()
+	check(said(card) == "reset ", "_reset_state", said(card))
+	card.remove_meta("log")
+	card.resource_local_to_scene = true
+	var holder := Node.new()
+	holder.set_meta("card", card)
+	var scene := PackedScene.new()
+	scene.pack(holder)
+	var copy := scene.instantiate()
+	check(copy.get_meta("card") != card and said(copy.get_meta("card")).contains("local:true"), "_setup_local_to_scene", said(copy.get_meta("card")))
+	copy.free()
+	holder.free()

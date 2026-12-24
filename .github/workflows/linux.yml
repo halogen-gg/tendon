@@ -27,6 +27,7 @@ jobs:
         env:
           BLOOD_CC: /usr/bin/clang-18
       - run: python3 tools/setup_godot.py --templates
+      - run: python3 tools/setup_godot.py --templates --godot 4.7
       - run: python3 tools/gate.py --quick
         env:
           BLOOD_CC: /usr/bin/clang-18

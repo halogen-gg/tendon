@@ -4,6 +4,8 @@
     python tools/tendon.py build examples/hello            writes the callbacks, the library and the descriptor
     python tools/tendon.py export examples/hello --to DIR  a game that runs without the editor
 
+Each takes `--godot 4.7` for another supported Godot than the default one.
+
 Close Godot before building, and start it again afterwards. It loads a library only once.
 """
 
@@ -28,8 +30,6 @@ EXE = ".exe" if WINDOWS else ""
 TOOLCHAIN = Path(os.environ.get("TENDON_TOOLCHAIN") or REPO / ".toolchain")
 LOCK = lock.load()
 BLOOD = TOOLCHAIN / SYSTEM / "blood" / f"blood{EXE}"
-GODOT = TOOLCHAIN / "godot" / SYSTEM / LOCK["godot"][SYSTEM]["binary"]
-TEMPLATE = GODOT.with_name(LOCK["godot"][SYSTEM]["template"])
 LLVM = TOOLCHAIN / f"llvm-{LOCK['llvm']['version']}" / "bin"
 CLANG = str(LLVM / "clang.exe") if WINDOWS else os.environ.get("BLOOD_CC") or shutil.which("clang") or "clang"
 
@@ -37,8 +37,8 @@ CLANG = str(LLVM / "clang.exe") if WINDOWS else os.environ.get("BLOOD_CC") or sh
 DESCRIPTOR = """[configuration]
 
 entry_symbol = "tendon_entry"
-compatibility_minimum = "4.8"
-compatibility_maximum = "4.8"
+compatibility_minimum = "{godot}"
+compatibility_maximum = "{godot}"
 reloadable = false
 
 [libraries]
@@ -46,6 +46,20 @@ reloadable = false
 windows.x86_64.single = "res://bin/{name}.dll"
 linux.x86_64.single = "res://bin/lib{name}.so"
 """
+
+
+class Engine:
+    """A Godot version that games can be built for."""
+    def __init__(self, minor, locked, default):
+        self.minor, self.lock, self.default = minor, locked, default
+        folder = TOOLCHAIN / "godot" / SYSTEM if default else TOOLCHAIN / "godot" / minor / SYSTEM
+        self.binary = folder / locked[SYSTEM]["binary"]
+        self.template = folder / locked[SYSTEM]["template"]
+        self.setup = "python tools/setup_godot.py" + ("" if default else f" --godot {minor}")
+
+
+ENGINES = {minor: Engine(minor, locked, locked is LOCK["godot"]) for minor, locked in lock.engines(LOCK).items()}
+DEFAULT = next(e for e in ENGINES.values() if e.default)
 
 # Lets the editor import a fresh project, after `list_extensions`.
 FIRST_SCAN = ("--editor", "--quit-after", "300")
@@ -123,7 +137,7 @@ def pinned(path, want):
 
 # Doctor
 
-def doctor():
+def doctor(engine):
     """Prints one line per requirement, and how to fix what is wrong."""
     problems = 0
 
@@ -148,8 +162,8 @@ def doctor():
         report("Clang", bool(version) and int(version[1]) >= 16, version[0] if version else "unknown", "Blood needs Clang 16 or newer")
     except (OSError, Failed):
         report("Clang", False, "missing", f"run {setup}" if WINDOWS else "sudo apt install clang lld")
-    pinned("Godot", GODOT, LOCK["godot"][SYSTEM]["binary_sha256"], "run python tools/setup_godot.py")
-    pinned("export template", TEMPLATE, LOCK["godot"][SYSTEM]["template_sha256"], "only for export: python tools/setup_godot.py --templates")
+    pinned(f"Godot {engine.minor}", engine.binary, engine.lock[SYSTEM]["binary_sha256"], f"run {engine.setup}")
+    pinned("export template", engine.template, engine.lock[SYSTEM]["template_sha256"], f"only for export: {engine.setup} --templates")
     print("\nReady." if problems == 0 else f"\n{problems} to fix.")
     return problems
 
@@ -199,25 +213,76 @@ def write_if_changed(path, text):
         path.write_bytes(data)
 
 
-def build(folder):
+def same_files(source, target, skip):
+    """Makes `target` a copy of `source`, but leaves files alone that are the same, so Blood can reuse its work."""
+    names = {p.name for p in source.iterdir() if not skip(p)}
+    target.mkdir(parents=True, exist_ok=True)
+    for path in target.iterdir():
+        if path.name != ".blood" and path.name not in names:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    for name in names:
+        if (source / name).is_dir():
+            same_files(source / name, target / name, skip)
+        elif not (target / name).is_file() or (target / name).read_bytes() != (source / name).read_bytes():
+            shutil.copy(source / name, target / name)
+
+
+def dump_api(engine, to):
+    """Godot's description of its own API, which has to be the pinned one."""
+    need(f"Godot {engine.minor}", pinned(engine.binary, engine.lock[SYSTEM]["binary_sha256"]), engine.setup)
+    for words in (("--dump-extension-api", "--dump-gdextension-interface"), ("--dump-gdextension-interface-json",)):
+        run(engine.binary, "--headless", *words, "--quit", cwd=to)
+    for name, want in engine.lock["dumps"].items():
+        if sha256(to / name) != want:
+            raise Failed(f"Godot {engine.minor} wrote another {name} than the pinned one")
+
+
+def workspace_for(root, engine):
+    """The workspace to build in. The one at `root` has the bindings for the default Godot. For another
+    version this is a copy in build/, with bindings made for it."""
+    if engine.default:
+        return root
+    copy = root / "build" / f"godot-{engine.minor}"
+    members = re.findall(r'"([^"]+)"', re.search(r"members: \[(.*?)\]", (root / "workspace.blood").read_text(encoding="utf-8"), re.S)[1])
+    bindings = {"sdk": root / "sdk" / "generated", "layout": root / "probes" / "layout" / "generated"}
+    def skip(path):
+        # Godot projects can be large, and Blood doesn't read them.
+        return path.name == ".blood" or path in bindings.values() or (path / "project.godot").is_file()
+    for member in members:
+        same_files(root / member, copy / member, skip)
+    write_if_changed(copy / "workspace.blood", (root / "workspace.blood").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
+        tmp = Path(tmp).resolve()
+        dump_api(engine, tmp)
+        run(generator(root), "generate", "--api", tmp / "extension_api.json", "--interface", tmp / "gdextension_interface.json",
+            "--engine", engine.lock["version"], "--output", tmp / "sdk", "--layout", tmp / "layout")
+        for made, place in bindings.items():
+            if place.parent.relative_to(root).as_posix() in members:
+                same_files(tmp / made, copy / place.relative_to(root), lambda _: False)
+    return copy
+
+
+def build(folder, engine=DEFAULT):
     folder = folder.resolve()
     name, root, project = package_name(folder), workspace_of(folder), folder / "project"
     need(f"the compiler at {BLOOD}", compiler(), "python tools/tendon.py doctor")
     if not (project / "project.godot").is_file():
         raise Failed(f"no Godot project at {project}")
+    workspace = workspace_for(root, engine)
+    source = workspace / folder.relative_to(root)
     with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp).resolve()
         entry = tmp / "entry.blood"
-        run(generator(root), "nodes", "--input", folder / "nodes.json", "--callbacks", root / "sdk" / "generated" / "callbacks.json", "--namespace", f"{name}.entry", "--output", entry, "--properties", tmp / "properties.blood")
-        write_if_changed(folder / "src" / "entry.blood", entry.read_text(encoding="utf-8"))
-        properties = folder / "src" / "properties.blood"
+        run(generator(root), "nodes", "--input", folder / "nodes.json", "--callbacks", workspace / "sdk" / "generated" / "callbacks.json", "--namespace", f"{name}.entry", "--output", entry, "--properties", tmp / "properties.blood")
+        write_if_changed(source / "src" / "entry.blood", entry.read_text(encoding="utf-8"))
+        properties = source / "src" / "properties.blood"
         if (tmp / "properties.blood").is_file():
             write_if_changed(properties, (tmp / "properties.blood").read_text(encoding="utf-8"))
         elif properties.is_file() and properties.read_text(encoding="utf-8").startswith("// Generated by Tendon"):
             properties.unlink()
         file = f"{name}.dll" if WINDOWS else f"lib{name}.so"
-        run(BLOOD, "build", name, "--emit", "cdylib", "--lto", "thin", "-o", tmp / file, cwd=root)
-        write_if_changed(project / "tendon.gdextension", DESCRIPTOR.format(name=name))
+        run(BLOOD, "build", name, "--emit", "cdylib", "--lto", "thin", "-o", tmp / file, cwd=workspace)
+        write_if_changed(project / "tendon.gdextension", DESCRIPTOR.format(name=name, godot=engine.minor))
         library = project / "bin" / file
         library.parent.mkdir(exist_ok=True)
         # Next to its place first, so an interrupted copy never leaves half a library.
@@ -253,32 +318,32 @@ application/modify_resources=false
 '''
 
 
-def godot(project, *args):
+def godot(project, *args, engine=DEFAULT):
     """Godot can exit with 0 after an error, so its words count too."""
     with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
-        text = run(GODOT, "--headless", "--path", project, *args, env=own_temp(tmp))
+        text = run(engine.binary, "--headless", "--path", project, *args, env=own_temp(tmp))
     if re.search(r"^(SCRIPT )?ERROR:", text, re.M):
         raise Failed(f"{text.strip()}\nGodot reported an error")
     return text
 
 
-def export(folder, to):
+def export(folder, to, engine=DEFAULT):
     folder, to = folder.resolve(), to.resolve()
     if to.exists() and any(to.iterdir()):
         raise Failed(f"{to} is not empty")
-    for path, file, fix in ((GODOT, "binary", ""), (TEMPLATE, "template", " --templates")):
-        need(path, pinned(path, LOCK["godot"][SYSTEM][f"{file}_sha256"]), f"python tools/setup_godot.py{fix}")
-    library = build(folder)
+    for path, file, fix in ((engine.binary, "binary", ""), (engine.template, "template", " --templates")):
+        need(path, pinned(path, engine.lock[SYSTEM][f"{file}_sha256"]), engine.setup + fix)
+    library = build(folder, engine)
     app = to / f"{package_name(folder)}{EXE}"
     # From a copy, because the presets hold paths of this machine.
     with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
         project = Path(tmp).resolve() / "project"
         shutil.copytree(folder / "project", project, ignore=shutil.ignore_patterns(".godot"))
-        (project / "export_presets.cfg").write_text(presets(TEMPLATE), encoding="utf-8")
+        (project / "export_presets.cfg").write_text(presets(engine.template), encoding="utf-8")
         to.mkdir(parents=True, exist_ok=True)
         list_extensions(project)
-        godot(project, *FIRST_SCAN)
-        godot(project, "--export-release", "release", app)
+        godot(project, *FIRST_SCAN, engine=engine)
+        godot(project, "--export-release", "release", app, engine=engine)
     if not app.is_file() or not (to / library.name).is_file():
         raise Failed(f"the export is not complete, see {to}")
     return app
@@ -287,17 +352,19 @@ def export(folder, to):
 def main():
     parser = argparse.ArgumentParser(description="Build and export games written in Blood")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("doctor", help="check what is installed")
-    for name, words in (("build", "build the library into the project"), ("export", "make a game that runs without the editor")):
+    for name, words in (("doctor", "check what is installed"), ("build", "build the library into the project"), ("export", "make a game that runs without the editor")):
         command = commands.add_parser(name, help=words)
-        command.add_argument("folder", type=Path)
+        command.add_argument("--godot", choices=ENGINES, default=DEFAULT.minor, help="the Godot version")
+        if name != "doctor":
+            command.add_argument("folder", type=Path)
         if name == "export":
             command.add_argument("--to", type=Path, required=True, help="a new or empty folder")
     args = parser.parse_args()
+    engine = ENGINES[args.godot]
     try:
         if args.command == "doctor":
-            return 1 if doctor() else 0
-        print(build(args.folder) if args.command == "build" else export(args.folder, args.to))
+            return 1 if doctor(engine) else 0
+        print(build(args.folder, engine) if args.command == "build" else export(args.folder, args.to, engine))
         return 0
     except Failed as e:
         print(f"FAIL  {e}", file=sys.stderr)

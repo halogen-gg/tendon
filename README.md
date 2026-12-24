@@ -106,6 +106,7 @@ Godot into `.toolchain/` and leaves the rest of your system alone.
 ```sh
 tools/setup-linux.sh
 python3 tools/setup_godot.py --templates
+python3 tools/setup_godot.py --templates --godot 4.7
 python3 tools/gate.py --quick
 ```
 
@@ -114,6 +115,7 @@ python3 tools/gate.py --quick
 ```powershell
 pwsh tools/setup-windows.ps1
 python tools/setup_godot.py --templates
+python tools/setup_godot.py --templates --godot 4.7
 python tools/gate.py --quick
 ```
 
@@ -128,7 +130,7 @@ failures get noticed.
 |---|---|
 | **Windows** | Windows 11, x86-64, native (WSL doesn't count) |
 | **Linux** | Ubuntu 24.04, x86-64 |
-| **Godot** | 4.8-stable |
+| **Godot** | 4.8-stable, or 4.7.2-stable [with `--godot 4.7`](docs/getting-started.md#godot-47) |
 | **Blood** | 0.0.21, with [a patch](patches/blood) that setup applies |
 
 The CPU needs AVX2. macOS, ARM and other Godot versions don't work yet. [Versions, limits and upgrading](docs/support.md)

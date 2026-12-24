@@ -75,3 +75,36 @@ sha256 = "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78"
 "extension_api.json" = "c0be5e2f1eaf3243e32acaf7bce04c591bcae6a6cab1246c446db9c6e3e81af5"
 "gdextension_interface.h" = "c312ed1dfe6bba973018f0937b38220069467c000ee2aa3f23c34997b56f299a"
 "gdextension_interface.json" = "24bf12720a6fdef3f9d270c792c5abe9ef5f645d67335615383d7e42d77143f3"
+
+# The other Godot versions games can be built for, with `--godot 4.7`. Their bindings are made when they are
+# needed, from the dumps of the editor below. [godot] above is the default, and its bindings are in the repo.
+[godot_4_7]
+version = "4.7.2-stable"
+commit = "ed1daf0bf001b61586d9930840f2f1394092c079"
+url = "https://github.com/godotengine/godot/releases/download/4.7.2-stable"
+license = "MIT"
+
+[godot_4_7.linux]
+archive = "Godot_v4.7.2-stable_linux.x86_64.zip"
+sha256 = "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
+binary = "Godot_v4.7.2-stable_linux.x86_64"
+binary_sha256 = "8d106cbe6144c2dc7e881d61d2429c1a8a76e6b22ef48bd5e48dcf934953f71e"
+template = "linux_release.x86_64"
+template_sha256 = "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63"
+
+[godot_4_7.windows]
+archive = "Godot_v4.7.2-stable_win64.exe.zip"
+sha256 = "731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953"
+binary = "Godot_v4.7.2-stable_win64.exe"
+binary_sha256 = "ab1824f85bfd8e0e4128182c000c4003a3e042245b2967848d089b2a04b22424"
+template = "windows_release_x86_64.exe"
+template_sha256 = "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562"
+
+[godot_4_7.templates]
+archive = "Godot_v4.7.2-stable_export_templates.tpz"
+sha256 = "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011"
+
+[godot_4_7.dumps]
+"extension_api.json" = "d0e4c08c03b165156dabe6bfb6a906baf0069189f62035341230a246c86d6986"
+"gdextension_interface.h" = "640b48188708ba0016f8d7ace9e0e1d3279a41fa1226c59ff3193b15538bd254"
+"gdextension_interface.json" = "7d8c0a039d9743eb8ebf88681ae0c641d8d3aa5ffca11081745a84da803e09a1"

@@ -56,6 +56,9 @@ rules.
 `python tools/setup_godot.py` installs the pinned editor for the system it runs on. Add `--templates`
 for the release export template (1.3 GB download). The gate, the benchmark and exporting need it.
 
+`--godot 4.7` installs the other supported version next to it. The gate needs both, with templates. [Decision 5](decisions/0005-godot-versions.md)
+says how to add one.
+
 ## Bindings
 
 `sdk/generated` and `probes/layout/generated` are written by the generator. Don't edit them; the gate
@@ -80,12 +83,13 @@ release template. It takes about two minutes. Baselines are in `docs/benchmarks`
 | Command | What it does |
 |---|---|
 | `python tools/gate.py --quick` | Every check on this machine |
-| `python tools/gate.py --phase P2` | The same, plus passing evidence from both systems for these exact sources |
+| `python tools/gate.py --only nodes "4.7: *"` | Only the groups with these steps, while working on something |
+| `python tools/gate.py --phase P3` | The same, plus passing evidence from both systems for these exact sources |
 | `python tools/fuzz.py GENERATOR --dumps DIR --first 1000 --seeds 1000` | Broken and strange input for the generator, from other seeds than the gate's 0 to 999. The same seed makes the same input |
 | `godot --headless --path probes/nodes/project res://fuzz.tscn -- --seed=4` | 20,000 random calls to the test classes. The gate uses seeds 1 to 3 |
-| `python tools/gate.py --phase P2 --record` | Also saves this machine's result in `docs/evidence/P2/` |
+| `python tools/gate.py --phase P3 --record` | Also saves this machine's result in `docs/evidence/P3/` |
 
-`--phase H0`, `P0` and `P1` run what each earlier milestone needed. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
+`--phase H0`, `P0`, `P1` and `P2` run what each earlier milestone needed. Independent groups of steps run at the same time. Logs land in `build/gate/<system>/`.
 
 Changing anything the gate builds makes the old evidence stale. Record it again on both systems.
 

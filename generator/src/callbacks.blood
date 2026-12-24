@@ -3,7 +3,7 @@
 namespace tendon
 
 /// The ones games use. The others are listed as unsupported in the manifest.
-pub const CALLBACKS: [str; 37] = [
+pub const CALLBACKS: [str; 64] = [
     "Node._enter_tree", "Node._ready", "Node._process", "Node._physics_process", "Node._exit_tree",
     "Node._input", "Node._shortcut_input", "Node._unhandled_input", "Node._unhandled_key_input",
     "CanvasItem._draw",
@@ -15,7 +15,15 @@ pub const CALLBACKS: [str; 37] = [
     "CollisionObject3D._input_event", "CollisionObject3D._mouse_enter", "CollisionObject3D._mouse_exit",
     "RigidBody2D._integrate_forces", "RigidBody3D._integrate_forces",
     "TileMapLayer._use_tile_data_runtime_update", "TileMapLayer._tile_data_runtime_update",
-    "SkeletonModifier3D._process_modification_with_delta",
+    "SkeletonModifier3D._process_modification_with_delta", "SkeletonModifier3D._skeleton_changed", "SkeletonModifier3D._validate_bone_names",
+    "AStar2D._filter_neighbor", "AStar2D._estimate_cost", "AStar2D._compute_cost",
+    "AStar3D._filter_neighbor", "AStar3D._estimate_cost", "AStar3D._compute_cost",
+    "AStarGrid2D._estimate_cost", "AStarGrid2D._compute_cost",
+    "Resource._setup_local_to_scene", "Resource._reset_state",
+    "StyleBox._draw", "StyleBox._get_draw_rect", "StyleBox._get_minimum_size", "StyleBox._test_mask",
+    "TextEdit._handle_unicode_input", "TextEdit._backspace", "TextEdit._cut", "TextEdit._copy", "TextEdit._paste", "TextEdit._paste_primary_clipboard",
+    "RichTextEffect._process_custom_fx", "SubViewportContainer._propagate_input_event",
+    "PhysicalBone3D._integrate_forces", "VisualInstance3D._get_aabb", "PrimitiveMesh._create_mesh_array",
 ]
 
 @derive(std.Json)
@@ -50,7 +58,7 @@ pub struct CallbackArgument {
 
 /// Types `tendon nodes` knows how to pass to and from a callback.
 priv fn is_passed(ty: str, classes: Set<str>) -> bool {
-    any(["bool", "int", "float", "String", "Variant"], ty) || any(PLAIN, ty) || classes.contains(ty)
+    any(DIRECT, ty) || any(PLAIN, ty) || classes.contains(ty)
 }
 
 pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { GenError } {

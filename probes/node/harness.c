@@ -30,7 +30,14 @@ _Static_assert(sizeof(Variant) == 24, "same size as Godot's");
 
 static int checks, failures, blocks, allocations, names, errors, objects;
 static const char *missing = "";
-static uint32_t minor = 8;
+#define NUMBER_OF(x) #x
+#define NUMBER(x) NUMBER_OF(x)
+// The version the library was built for, and another one.
+#ifndef ENGINE_MINOR
+#define ENGINE_MINOR 8
+#endif
+#define OTHER_MINOR 6
+static uint32_t minor = ENGINE_MINOR;
 static GDExtensionClassCreationInfo6 class_info;
 static struct { char name[32]; GDExtensionClassMethodInfo info; } methods[16];
 static int method_count, registered;
@@ -178,12 +185,12 @@ int main(int argc, char **argv) {
     check(!entry(get_proc, &token, &init) && blocks == 0, "engine without an allocator refused");
     missing = "classdb_register_extension_class6";
     check(!entry(get_proc, &token, &init) && blocks == 0, "engine with a missing function refused");
-    check(strstr(last_error, "no classdb_register_extension_class6.") && strstr(last_error, "needs Godot 4.8"), "the error names the function");
+    check(strstr(last_error, "no classdb_register_extension_class6.") && strstr(last_error, "needs Godot 4." NUMBER(ENGINE_MINOR)), "the error names the function");
     missing = "";
-    minor = 7;
+    minor = OTHER_MINOR;
     check(!entry(get_proc, &token, &init) && blocks == 0 && names == 0, "engine of another version refused");
-    check(strstr(last_error, "this is Godot 4.7") && strstr(last_error, "built for 4.8"), "the error names both versions");
-    minor = 8;
+    check(strstr(last_error, "this is Godot 4." NUMBER(OTHER_MINOR)) && strstr(last_error, "built for 4." NUMBER(ENGINE_MINOR)), "the error names both versions");
+    minor = ENGINE_MINOR;
     check(errors == 3 && init.initialize == NULL, "each refusal is reported, nothing is filled in");
 
     check(entry(get_proc, &token, &init) == 1, "entry accepts the right engine");

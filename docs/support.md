@@ -4,18 +4,24 @@
 
 | Tendon | Godot | Blood | Windows | Linux |
 |---|---|---|---|---|
+| main | 4.8-stable or 4.7.2-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 | 1.0 | 4.8-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 
 The CPU needs AVX2. Every release passes the same checks on both systems, and `docs/evidence` has the
 results. Other Linux distributions may work, but nobody has checked. macOS, ARM, phones, the web and double
 precision don't work.
 
-An extension only loads in Godot 4.8. `tools/tendon.py` refuses to build with another compiler.
+An extension is built for one minor version of Godot and only loads in that. 4.8 is the default;
+[`--godot 4.7`](getting-started.md#godot-47) picks the other one. `tools/tendon.py` refuses to build with another
+compiler.
 
 ## Limits
 
-- 37 of Godot's 1,449 overridable methods can be written in Blood. [SUPPORTED.md](../sdk/generated/SUPPORTED.md)
-  lists them, and every method that is left out.
+- 64 of Godot's 1,449 overridable methods can be written in Blood. [SUPPORTED.md](../sdk/generated/SUPPORTED.md)
+  lists them, and every method that is left out. Most of those replace a part of the engine or belong to editor
+  plugins.
+- A text effect in Blood works with `RichTextLabel.push_customfx`, but not as a BBCode tag. Godot asks only scripts
+  for the name of the tag.
 - A Blood class can't extend another Blood class.
 - Blood code runs on the main thread only. That includes loading a resource written in Blood with
   `ResourceLoader.load_threaded_request`.

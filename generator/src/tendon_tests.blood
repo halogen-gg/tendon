@@ -464,6 +464,8 @@ test "node classes are registered and dispatched with exact types" {
     assert out.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))")
     assert out.contains("godot_runtime.ret_text(e, ret, game.Player.r#match(mut s, me, godot_runtime.arg_plain<i64>(args, 0), object_Node(godot_runtime.arg_object(e, args, 1))))")
     assert out.contains("rt.add_property(0, c\"speed\", godot.raw.VARIANT_TYPE_FLOAT, c\"\", 1, c\"0,10,0.5\", c\"set_speed\", c\"get_speed\")")
+    // Blood keeps this name for itself.
+    assert nodes_of(NODES.replace("\"match\"", "\"copy\"")).contains("game.Player.copy_(mut s, me, ")
     assert out.contains("write(game.Player { speed: godot_runtime.arg_plain<f64>(args, 0), ..")
 }
 
@@ -475,6 +477,9 @@ test "a callback is looked up in what the class extends" {
     assert style.contains("c\"Player._draw\", 7, functions)") && style.contains("godot_runtime.ret_object(e, ret, match game.Player.draw(mut s, me)")
     assert nodes_of(NODES.replace("\"ready\"", "\"drop\"")) == "refused: Player can't have the callback \"drop\", which needs a Control"
     assert nodes_of(NODES.replace("\"ready\"", "\"draw\"")) == "refused: Player can't have the callback \"draw\", which needs a Control or StyleBox"
+    let damaged: CallbackFile = std.json.decode(KNOWN.replace("\"type\":\"float\"", "\"type\":\"no) evil(\""))?
+    let why = try { let _ = emit_nodes(std.json.decode(NODES)?, damaged, "game.entry")?; "accepted" } catch { GenError.Unsupported { why } => why.clone(), std.json.Bad { .. } => "bad JSON" }
+    assert why == "callback process has unknown type \"no) evil(\""
     assert nodes_of(NODES.replace("Node2D", "Nod2D")) == "refused: Player extends Nod2D, which Godot 4.8-stable doesn't have"
 }
 

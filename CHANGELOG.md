@@ -2,6 +2,15 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Games can be built for Godot 4.7 too, with `--godot 4.7`. 4.8 stays the default
+- 27 more overridable methods, 64 in all: pathfinding costs, style boxes, text editing, text effects, generated
+  meshes, resources, physical bones, viewport input, and the box around a 3D object
+- Fixed: Godot crashed while closing if it had refused an extension built for another version
+- A method or callback called `copy` or `clone` is `copy_` or `clone_` in Blood, which keeps those names for itself.
+  Before, a game with one didn't build
+
 ## 1.0.0
 
 The first release. For Godot 4.8-stable and Blood 0.0.21, on x86-64 Windows 11 and Ubuntu 24.04.

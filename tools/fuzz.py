@@ -27,7 +27,7 @@ TEXTS = ("", " ", "a b", "1x", "self", "fn", "Ünï", 'a"b', "$x", "${x}", "\\",
 VALUES = (None, True, -1, 0, 1e308, 2**63, "", [], {}, [[]], {"name": "x"})
 # One in this many inputs is a changed API dump. Those are 7 MB.
 DUMP_EVERY = 20
-VERSION = "4.8-stable"
+VERSION = tendon.DEFAULT.lock["version"]
 
 
 def spots(value, path=()):

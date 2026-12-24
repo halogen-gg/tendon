@@ -112,7 +112,7 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     let alloc = godot.raw.Calls.get_proc_address(get_proc, c"mem_alloc2".as_ptr())
     let release = godot.raw.Calls.get_proc_address(get_proc, c"mem_free2".as_ptr())
     if alloc == 0 || release == 0 {
-        report(get_proc, c"Tendon needs Godot 4.8")
+        report(get_proc, c"Tendon needs a newer Godot")
         return .None
     }
     let head = std.mem.size_of<State>()
@@ -120,6 +120,12 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     let size = head + procs + NAME_CAPACITY * 8
     let base = godot.raw.Calls.mem_alloc2(alloc, std.ffi.CSize.from_u64(size), 0)
     if base == 0 { return .None }
+    // Before anything can be refused, because Godot unloads a library that refuses to start.
+    if !pin(own_address, base) {
+        report(get_proc, c"Tendon: could not keep the library loaded")
+        godot.raw.Calls.mem_free2(release, base, 0)
+        return .None
+    }
 
     let table = std.ffi.MutPtr.from_raw<u64>(base + head)
     for i in 0..godot.raw.PROC_COUNT {
@@ -147,14 +153,6 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
             explain(get_proc, text, "Tendon: this is Godot $major.$minor, but the extension was built for ${godot.raw.ENGINE_MAJOR}.${godot.raw.ENGINE_MINOR}. Use that version, or generate the bindings again and rebuild")
             rt.release(text)
         }
-        rt.stop()
-        return .None
-    }
-    let scratch = rt.alloc(32)
-    let pinned = scratch != 0 && pin(own_address, scratch)
-    rt.release(scratch)
-    if !pinned {
-        report(get_proc, c"Tendon: could not keep the library loaded")
         rt.stop()
         return .None
     }

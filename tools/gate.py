@@ -1,8 +1,10 @@
 """Tendon's verification gate.
 
     python tools/gate.py --quick              checks for this machine only
-    python tools/gate.py --phase P1           full phase gate, also needs evidence from both systems
-    python tools/gate.py --phase P1 --record  same, and saves this machine's result as evidence
+    python tools/gate.py --phase P3           full phase gate, also needs evidence from both systems
+    python tools/gate.py --phase P3 --record  same, and saves this machine's result as evidence
+
+    python tools/gate.py --only nodes         only the groups with these steps, while working on something
 
 Exits 0 only if every required step ran and passed. Logs go to build/gate/<system>/.
 """
@@ -48,7 +50,7 @@ NODE_CHECKS = 117
 # What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
 FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
-CALLBACK_CHECKS = 26
+CALLBACK_CHECKS = 51
 RESOURCE_CHECKS = 36
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
@@ -121,9 +123,40 @@ class Gate:
             self.env["BLOOD_CC"] = self.clang
         else:
             self.clang = os.environ.get("BLOOD_CC") or shutil.which("clang") or "clang"
-        self.godot = TOOLCHAIN / "godot" / SYSTEM / LOCK["godot"][SYSTEM]["binary"]
+        self.engine = tendon.DEFAULT
         self.api = work / "api"
         self.project = work / "probes" / "node" / "project"
+
+    def on(self, minor):
+        """The same gate with another Godot. The steps in it work as they do with the default one."""
+        engine = tendon.ENGINES[minor]
+        if engine is self.engine:
+            return self
+        twin = copy.copy(self)
+        twin.engine = engine
+        twin.api = self.work / f"api-{minor}"
+        twin.logs = self.logs / minor
+        twin.logs.mkdir(exist_ok=True)
+        return twin
+
+    def use_sources(self, work):
+        """Works in a copy of the sources of its own. For another Godot than the default one, with bindings
+        and descriptors for that."""
+        self.building = threading.Lock()
+        self.project = work / "probes" / "node" / "project"
+        copy_sources(work)
+        if not self.engine.default:
+            shutil.copytree(self.bindings(), work, dirs_exist_ok=True)
+            for path in work.rglob("*.gdextension"):
+                text = path.read_text(encoding="utf-8")
+                path.write_text(text.replace(f'"{tendon.DEFAULT.minor}"', f'"{self.engine.minor}"'), encoding="utf-8", newline="\n")
+        self.work = work
+
+    def bindings(self):
+        return self.api.with_name(f"bindings-{self.engine.minor}")
+
+    def fact(self, name):
+        return name if self.engine.default else f"{name}_{self.engine.minor}"
 
     def step(self, name, body):
         start = time.monotonic()
@@ -133,7 +166,7 @@ class Gate:
             detail, ok = str(e), False
         seconds = round(time.monotonic() - start, 2)
         self.results.append({"step": name, "ok": ok, "seconds": seconds, "detail": detail})
-        print(f"{'PASS' if ok else 'FAIL'}  {name:<18} {seconds:6.2f}s  {detail}", flush=True)
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<20} {seconds:6.2f}s  {detail}", flush=True)
         return ok
 
     def run(self, log, *cmd, cwd=None, timeout=300, env={}):
@@ -245,7 +278,7 @@ class Gate:
         project = project or self.project
         tendon.list_extensions(project)
         with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
-            code, out, err = self.run(log, self.godot, "--headless", "--path", project, *args, timeout=timeout, env=tendon.own_temp(tmp))
+            code, out, err = self.run(log, self.engine.binary, "--headless", "--path", project, *args, timeout=timeout, env=tendon.own_temp(tmp))
         text = out + err
         require("tmpproject.binary" not in text, f"another export got in the way (see {log}.log)")
         require(code == 0, f"Godot exited with {code} (see {log}.log)")
@@ -261,22 +294,56 @@ class Gate:
         require(f"done: {count} checks, 0 failures" in text and text.count("PASS ") == count, f"expected {count} passes")
 
     def godot_editor(self):
-        require(self.godot.is_file(), f"no Godot at {self.godot}; run tools/setup_godot.py")
-        self.facts["godot_sha256"] = sha256(self.godot)
-        require(self.facts["godot_sha256"] == LOCK["godot"][SYSTEM]["binary_sha256"], "not the pinned Godot")
-        out, _ = self.ok("godot", self.godot, "--version")
-        self.facts["godot"] = out.strip()
-        commit = LOCK["godot"]["commit"][:9]
-        require(out.strip() == f"4.8.stable.official.{commit}", f"wrong Godot: {out.strip()}")
-        return self.facts["godot"]
+        engine = self.engine
+        for path, file in ((engine.binary, "binary"), (engine.template, "template")):
+            require(tendon.pinned(path, engine.lock[SYSTEM][f"{file}_sha256"]) == "pinned version", f"not the pinned file, or none: {path}; run {engine.setup} --templates")
+        self.facts[self.fact("godot_sha256")] = engine.lock[SYSTEM]["binary_sha256"]
+        out, _ = self.ok("godot", engine.binary, "--version")
+        self.facts[self.fact("godot")] = out.strip()
+        want = f"{engine.lock['version'].replace('-', '.')}.official.{engine.lock['commit'][:9]}"
+        require(out.strip() == want, f"wrong Godot: {out.strip()}")
+        return want
 
     def api_dumps(self):
         self.api.mkdir()
-        self.ok("dumps", self.godot, "--headless", "--dump-extension-api", "--dump-gdextension-interface", "--quit", cwd=self.api)
-        self.ok("dumps", self.godot, "--headless", "--dump-gdextension-interface-json", "--quit", cwd=self.api)
-        for name, want in LOCK["godot"]["dumps"].items():
-            require(sha256(self.api / name) == want, f"{name} is not the frozen one")
-        return f"{len(LOCK['godot']['dumps'])} files match"
+        try:
+            tendon.dump_api(self.engine, self.api)
+        except tendon.Failed as e:
+            raise Failed(str(e))
+        return f"{len(self.engine.lock['dumps'])} files match"
+
+    def older_bindings(self):
+        """What `tendon.py --godot` makes for this Godot. It isn't committed, so there is nothing to compare with."""
+        try:
+            tool = tendon.generator(REPO)
+        except tendon.Failed as e:
+            raise Failed(str(e))
+        made = self.generated(tool, self.bindings(), self.bindings().with_name(f"again-{self.engine.minor}"))
+        return self.accounted(made)
+
+    def generated(self, tool, *folders):
+        """Runs the generator once per folder. The results have to be the same."""
+        made = []
+        for out in folders:
+            self.ok("generate", tool, "generate", "--api", self.api / "extension_api.json",
+                    "--interface", self.api / "gdextension_interface.json", "--engine", self.engine.lock["version"],
+                    "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
+            made.append({p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()})
+        require(len(made[0]) == 7 and all(m == made[0] for m in made), "two runs differ")
+        return made[0]
+
+    def accounted(self, made):
+        """Every method of the dump is bound or listed. Counted here from the dump, so a method the generator
+        drops silently shows up."""
+        dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
+        manifest = json.loads(made["sdk/generated/manifest.json"])
+        wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
+        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["sdk/generated/api.blood"])
+        bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
+        skipped = [name for names in manifest["unsupported"].values() for name in names]
+        require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
+        require(manifest["typed"]["methods"] == len(bound), "the manifest counts methods wrongly")
+        return f"{len(bound)} methods bound, {len(manifest['callbacks'])} overridable, {len(skipped)} listed as unsupported"
 
     def generate(self):
         """Builds the generator outside the workspace, so it can't depend on its own old output."""
@@ -284,15 +351,8 @@ class Gate:
         shutil.copytree(self.work / "generator", alone)
         tool = self.work / ("tendon.exe" if WINDOWS else "tendon")
         self.ok("generate", self.blood, "build", "tendon.main", "-o", tool, cwd=alone)
-        made = {}
-        for run in ("first", "second"):
-            out = self.work / run
-            self.ok("generate", tool, "generate", "--api", self.api / "extension_api.json",
-                    "--interface", self.api / "gdextension_interface.json", "--engine", LOCK["godot"]["version"],
-                    "--output", out / "sdk" / "generated", "--layout", out / "probes" / "layout" / "generated")
-            made[run] = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-        require(len(made["first"]) == 7 and made["first"] == made["second"], "two runs differ")
-        for name, data in made["first"].items():
+        made = self.generated(tool, self.work / "first", self.work / "second")
+        for name, data in made.items():
             require((self.work / name).read_bytes().replace(b"\r\n", b"\n") == data, f"{name} is stale or was edited")
         for name, namespace, folder in NODE_LISTS:
             self.ok("generate", tool, "nodes", "--input", self.work / folder / "nodes.json", "--callbacks", self.work / "sdk" / "generated" / "callbacks.json", "--namespace", namespace, "--output", self.work / "entry.blood", "--properties", self.work / "properties.blood")
@@ -305,16 +365,7 @@ class Gate:
                               "--interface", self.api / "gdextension_interface.json", "--engine", "4.7-stable",
                               "--output", self.work / "wrong", "--layout", self.work / "wrong")
         require(code == 1 and not (self.work / "wrong").exists(), "a dump of another version was accepted")
-        # Counted here from the dump, so a method the generator drops silently shows up.
-        dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
-        manifest = json.loads(made["first"]["sdk/generated/manifest.json"])
-        wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
-        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
-        bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
-        skipped = [name for names in manifest["unsupported"].values() for name in names]
-        require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")
-        require(manifest["typed"]["methods"] == len(bound), "the manifest counts methods wrongly")
-        return f"7 files, same as committed; {len(bound)} methods bound, {len(manifest['callbacks'])} overridable, {len(skipped)} listed as unsupported"
+        return f"7 files, same as committed; {self.accounted(made)}"
 
     def layout(self):
         folder = self.work / "build-layout"
@@ -334,6 +385,10 @@ class Gate:
         require(count == 12, f"expected 12 structs, compared {count}")
         return f"{count} structs match Godot's header"
 
+    def engine_flag(self):
+        """Which Godot the C harness pretends to be."""
+        return f"-DENGINE_MINOR={self.engine.minor.split('.')[1]}"
+
     def harness(self):
         lib = self.blood_library("node_probe", self.project / "bin")
         tools = Path(self.clang).parent if WINDOWS else None
@@ -349,7 +404,7 @@ class Gate:
         require(not self.guarded(lib, "tendon_ptrcall_simple"), "tendon_ptrcall_simple can trap, so Blood guards it")
         exe = self.work / ("harness.exe" if WINDOWS else "harness")
         link = [] if WINDOWS else ["-ldl", "-pthread"]
-        self.cc("harness", "-Wno-cast-function-type", self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
+        self.cc("harness", "-Wno-cast-function-type", self.engine_flag(), self.work / "probes" / "node" / "harness.c", *link, "-o", exe)
         out, _ = self.ok("harness", exe, lib)
         self.checks(out.replace("harness: ", "done: "), 37)
         return "37 checks without Godot"
@@ -360,7 +415,7 @@ class Gate:
         # about us. See docs/decisions/0002-gdextension.md. Every other run lists the extension first.
         found = self.work / "found"
         shutil.copytree(self.project, found, ignore=shutil.ignore_patterns(".godot"))
-        _, out, err = self.run("editor", self.godot, "--headless", "--path", found, *tendon.FIRST_SCAN)
+        _, out, err = self.run("editor", self.engine.binary, "--headless", "--path", found, *tendon.FIRST_SCAN)
         require("tendon: initialize editor" in out + err and "ERROR" not in out + err, "Godot didn't find the extension, or reported an error")
         tendon.list_extensions(self.project)
         ours, godots = ((p / ".godot" / "extension_list.cfg").read_text(encoding="utf-8").split() for p in (self.project, found))
@@ -463,7 +518,7 @@ class Gate:
         project = self.work / "probes" / "nodes" / "project"
         lib = self.blood_library("nodes", project / "bin", header=False)
         exe = self.work / f"nodes_harness{tendon.EXE}"
-        self.cc("shutdown", "-Wno-cast-function-type", self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
+        self.cc("shutdown", "-Wno-cast-function-type", self.engine_flag(), self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
         out, _ = self.ok("shutdown", exe, lib)
         self.checks(out, 13)
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
@@ -477,7 +532,7 @@ class Gate:
         require(count == 1, "could not change a method hash")
         api.write_text(changed, encoding="utf-8", newline="\n")
         self.blood_library("nodes", project / "bin", header=False)
-        _, out, err = self.run("shutdown", self.godot, "--headless", "--path", project, "--quit-after", "2000")
+        _, out, err = self.run("shutdown", self.engine.binary, "--headless", "--path", project, "--quit-after", "2000")
         require("This engine lacks a method the bindings need" in out + err and "set_text" in out + err, "a changed method went unnoticed")
         return f"13 checks, {LAUNCHES} clean runs, changed method refused"
 
@@ -582,8 +637,9 @@ class Gate:
         project = self.work / "examples" / "hello" / "project"
         self.blood_library("hello", project / "bin", header=False)
         tendon.list_extensions(project)
-        self.run("changed", self.godot, *map(str, tendon.FIRST_SCAN), "--headless", "--path", project)
-        _, out, err = self.run("changed", self.godot, "--headless", "--path", project, "--quit-after", "30")
+        self.run("changed", self.engine.binary, *map(str, tendon.FIRST_SCAN), "--headless", "--path", project)
+        code, out, err = self.run("changed", self.engine.binary, "--headless", "--path", project, "--quit-after", "30")
+        require(code == 0, f"Godot exited with {code} after refusing an extension")
         require("Tendon: this is Godot 4.8, but the extension was built for 4.9" in out + err, "an extension for another Godot was not refused with the reason")
         return f"a newer API is followed, {len(refused)} broken ones refused, 4.8 refuses an extension for 4.9"
 
@@ -602,7 +658,7 @@ class Gate:
             require(not (hello / "project" / "bin").exists(), f"{command} went ahead with other tools")
         refuses("build", why="compiler at .*: missing; run")
         refuses("export", "--to", self.work / "no-app", why="(?i)godot.*: missing; run")
-        for path in (tendon.BLOOD, tendon.GODOT):
+        for path in (tendon.BLOOD, tendon.DEFAULT.binary):
             fake = other / path.relative_to(tendon.TOOLCHAIN)
             fake.parent.mkdir(parents=True, exist_ok=True)
             fake.write_bytes(b"another one")
@@ -625,7 +681,7 @@ class Gate:
         # Taking it out of a project again, as docs/toolchain.md says. Godot misses it once.
         (hello / "project" / "tendon.gdextension").unlink()
         shutil.rmtree(hello / "project" / "bin")
-        self.run("package", self.godot, "--headless", "--path", hello / "project", *tendon.FIRST_SCAN)
+        self.run("package", self.engine.binary, "--headless", "--path", hello / "project", *tendon.FIRST_SCAN)
         text = self.play("package", *tendon.FIRST_SCAN, project=hello / "project")
         require("GDExtension" not in text.replace("Verifying GDExtensions", ""), "Godot still looks for an extension that was removed")
         return "doctor, two identical builds, hello runs and can be removed, other tool versions refused"
@@ -634,7 +690,7 @@ class Gate:
         """The project as a release build, as it is."""
         app = self.work / f"{log}-app" / f"{log}{tendon.EXE}"
         app.parent.mkdir()
-        (project / "export_presets.cfg").write_text(tendon.presets(tendon.TEMPLATE), encoding="utf-8")
+        (project / "export_presets.cfg").write_text(tendon.presets(self.engine.template), encoding="utf-8")
         self.play(log, "--export-release", "release", app, project=project)
         require(app.is_file(), f"the export produced nothing (see {log}.log)")
         return app
@@ -674,14 +730,14 @@ class Gate:
         """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
         folder = self.work / "examples" / name
         def exported(to):
-            code, _, err = self.tendon(name, "export", folder, "--to", self.work / to)
+            code, _, err = self.tendon(name, "export", folder, "--to", self.work / to, "--godot", self.engine.minor)
             require(code == 0, f"the export failed: {err.strip().splitlines()[-1:]}")
             return self.work / to / f"{name}{tendon.EXE}"
         app = exported(f"{name}-app")
-        require((folder / "project" / "tendon.gdextension").read_bytes() == (REPO / "examples" / name / "project" / "tendon.gdextension").read_bytes().replace(b"\r\n", b"\n"),
-                "the descriptor is stale")
+        kept = (REPO / "examples" / name / "project" / "tendon.gdextension").read_text(encoding="utf-8").replace(f'"{tendon.DEFAULT.minor}"', f'"{self.engine.minor}"')
+        require((folder / "project" / "tendon.gdextension").read_text(encoding="utf-8") == kept, "the descriptor is stale")
         self.app(name, app, "--quit-after", "600")
-        code, _, err = self.tendon(name, "export", folder, "--to", app.parent)
+        code, _, err = self.tendon(name, "export", folder, "--to", app.parent, "--godot", self.engine.minor)
         require(code == 1 and "is not empty" in err, "an export over an older one was accepted")
 
         project = folder / "project"
@@ -697,6 +753,53 @@ class Gate:
         require("ERROR" not in text, "the game reported an error")
         self.checks(self.app(name, exported(f"{name}-played")), checks)
         return f"{checks} checks, in Godot and exported"
+
+    def other_godot(self):
+        """`tendon.py --godot` builds for this Godot and leaves the game's sources alone. A library for one
+        Godot is refused by the other, also if the descriptor doesn't say so."""
+        clean = self.work / "clean"
+        copy_sources(clean)
+        hello = clean / "examples" / "hello"
+        project = hello / "project"
+        descriptor = project / "tendon.gdextension"
+        # A game may have a folder with the name of the one for the bindings.
+        more = hello / "src" / "generated" / "more.blood"
+        more.parent.mkdir()
+        more.write_text("namespace hello\n\npub fn more() -> i64 { 1 }\n", encoding="utf-8", newline="\n")
+        greeter = hello / "src" / "hello.blood"
+        text = greeter.read_text(encoding="utf-8")
+        require(text.count("let i: i64 = 0") == 1, "could not change hello")
+        greeter.write_text(text.replace("let i: i64 = 0", "let i: i64 = more() - 1"), encoding="utf-8", newline="\n")
+        def sources():
+            return {p: p.read_bytes() for p in clean.rglob("*.blood") if p.is_file() and "build" not in p.relative_to(clean).parts}
+        before = sources()
+        for mine, other in ((self.engine, tendon.DEFAULT), (tendon.DEFAULT, self.engine)):
+            code, _, err = self.tendon("other", "build", hello, "--godot", mine.minor)
+            require(code == 0, f"could not build for {mine.minor}: {err.strip().splitlines()[-1:]}")
+            text = descriptor.read_text(encoding="utf-8")
+            require(text.count(f'"{mine.minor}"') == 2, "the descriptor names another Godot")
+            if mine is self.engine:
+                require(sources() == before, "building for another Godot changed the sources")
+            # In a project of its own each time, because .godot belongs to one version.
+            def play(name, engine, allow):
+                there = self.work / f"{name}-{mine.minor}"
+                shutil.copytree(project, there, ignore=shutil.ignore_patterns(".godot"))
+                if allow:
+                    (there / descriptor.name).write_text(text.replace(f'"{mine.minor}"', f'"{other.minor}"'), encoding="utf-8")
+                tendon.list_extensions(there)
+                self.run("other", engine.binary, "--headless", "--path", there, *tendon.FIRST_SCAN)
+                code, out, err = self.run("other", engine.binary, "--headless", "--path", there, "--quit-after", "30")
+                out += err
+                require(code == 0, f"Godot {engine.minor} exited with {code} with a library for {mine.minor}")
+                if name == "right":
+                    require("ERROR" not in out, f"hello for {mine.minor} reported an error")
+                elif name == "forced":
+                    require(f"this is Godot {other.minor}, but the extension was built for {mine.minor}" in out, f"Godot {other.minor} ran a library for {mine.minor}")
+                else:
+                    require("GDExtension" in out and "ERROR" in out, f"Godot {other.minor} didn't refuse a descriptor for {mine.minor}")
+            with concurrent.futures.ThreadPoolExecutor(3) as pool:
+                list(pool.map(lambda case: play(*case), (("right", mine, False), ("wrong", other, False), ("forced", other, True))))
+        return f"{self.engine.minor} and {tendon.DEFAULT.minor} refuse each other's libraries, sources untouched"
 
     def release(self):
         """What tools/release.py uploads: the same archives twice, and every game in them starts."""
@@ -762,28 +865,41 @@ class Gate:
             [("check", "check"), ("test", "test"), ("lint", "lint")],
             [("failing test", "failing_test"), ("executable", "executable"), ("C ABI", "c_abi")],
         ]
-        if phase in ("P0", "P1", "P2"):
+        if phase != "H0":
             first += [("Godot", "godot_editor"), ("API dumps", "api_dumps")]
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
-        if phase in ("P1", "P2"):
+        if phase in ("P1", "P2", "P3"):
             groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
-        if phase == "P2":
+        if phase in ("P2", "P3"):
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
+        if phase == "P3":
+            for minor in tendon.ENGINES:
+                if minor == tendon.DEFAULT.minor:
+                    continue
+                first += [(f"{minor}: Godot", "godot_editor"), (f"{minor}: API dumps", "api_dumps"), (f"{minor}: bindings", "older_bindings")]
+                groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
+                    [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
+                    [("nodes", "nodes")], [("shutdown", "shutdown")], [("other Godot", "other_godot")], [("game", "game")],
+                    [("3D game", "game_3d")], [("puzzle game", "game_ui")])]
         return first, groups
 
-    def run_steps(self, phase):
+    def of(self, name):
+        """The gate for the Godot in a step's name."""
+        return self.on(name.split(":")[0]) if ":" in name else self
+
+    def run_steps(self, phase, only=()):
         first, groups = self.steps(phase)
-        if not all([self.step(name, getattr(self, body)) for name, body in first]):
+        if only:
+            groups = [g for g in groups if any(fnmatch.fnmatch(name, o) for name, _ in g for o in only)]
+            require(groups, f"no step is called {' or '.join(only)}")
+        if not all([self.step(name, getattr(self.of(name), body)) for name, body in first]):
             return False
 
         def run_group(number):
-            twin = copy.copy(self)
-            twin.building = threading.Lock()
-            twin.work = self.work / f"group{number}"
-            twin.project = twin.work / "probes" / "node" / "project"
-            copy_sources(twin.work)
+            twin = copy.copy(self.of(groups[number][0][0]))
+            twin.use_sources(self.work / f"group{number}")
             return all([twin.step(name, getattr(twin, body)) for name, body in groups[number]])
 
         # Everything at once on a small machine makes single steps so slow that they run into their timeout.
@@ -855,10 +971,13 @@ def build_swarm(gate, variant):
 
 def main():
     parser = argparse.ArgumentParser(description="Tendon verification gate")
-    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2"], default="P2")
+    parser.add_argument("--phase", choices=["H0", "P0", "P1", "P2", "P3"], default="P3")
     parser.add_argument("--quick", action="store_true", help="skip the evidence check for the other system")
+    parser.add_argument("--only", nargs="+", metavar="STEP", help="only the groups with these steps, such as nodes or '4.7: *'. Proves nothing about the phase")
     parser.add_argument("--record", action="store_true", help="save this machine's result under docs/evidence")
     args = parser.parse_args()
+    if args.only and args.record:
+        parser.error("--only is not a whole phase, so it can't be recorded")
 
     if platform.machine().lower() not in ("amd64", "x86_64"):
         print(f"FAIL  unsupported machine: {platform.machine()}")
@@ -867,13 +986,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tendon-gate-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp).resolve()
         gate = Gate(work)
-        passed = gate.run_steps(args.phase)
+        passed = gate.run_steps(args.phase, args.only)
         if passed and args.record:
             gate.record(args.phase)
-        if passed and not args.quick:
+        if passed and not args.quick and not args.only:
             passed = gate.step("evidence", lambda: gate.evidence(args.phase))
 
-    print(f"\n{args.phase} {'quick check' if args.quick else 'gate'} on {SYSTEM}: {'PASSED' if passed else 'FAILED'}")
+    print(f"\n{args.phase} {'part' if args.only else 'quick check' if args.quick else 'gate'} on {SYSTEM}: {'PASSED' if passed else 'FAILED'}")
     return 0 if passed else 1
 
 

@@ -182,7 +182,7 @@ def main():
     parser.add_argument("--record", metavar="NAME", help="save the result under docs/benchmarks/NAME")
     args = parser.parse_args()
     g.require(not args.record or re.fullmatch(r"[\w.-]+", args.record), "NAME is a plain directory name")
-    template = g.TOOLCHAIN / "godot" / g.SYSTEM / g.LOCK["godot"][g.SYSTEM]["template"]
+    template = tendon.DEFAULT.template
     g.require(template.is_file(), f"no release template at {template}; run tools/setup_godot.py --templates")
 
     with tempfile.TemporaryDirectory(prefix="tendon-bench-", ignore_cleanup_errors=True) as tmp:

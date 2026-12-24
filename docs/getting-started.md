@@ -178,7 +178,21 @@ python tools/tendon.py export examples/sparks --to build/sparks
 The folder holds the game, its data and the library. They have to stay together. Export on the system
 you build for; there is no cross-building.
 
+## Godot 4.7
+
+The commands build for Godot 4.8. With `--godot 4.7` they build for 4.7:
+
+```sh
+python tools/setup_godot.py --godot 4.7                      # once; add --templates to export
+python tools/tendon.py build examples/hello --godot 4.7
+```
+
+The first build makes the bindings for 4.7 from that Godot's own API files, in `build/godot-4.7`. 386 methods are new in
+4.8, so a game that uses one doesn't build for 4.7, and the compiler names the method.
+
+A project holds the library of the last build. To go back to 4.8, build again without `--godot`.
+
 ## Supported targets
 
-Godot 4.8 with single precision, on x86-64 Windows 11 or Ubuntu 24.04, with a CPU that has AVX2. The
+Godot 4.8 or 4.7 with single precision, on x86-64 Windows 11 or Ubuntu 24.04, with a CPU that has AVX2. The
 descriptor and the extension itself refuse anything else, and say what they expected.
