@@ -5,6 +5,7 @@
 ## Unreleased
 
 - Passing arrays between Godot and Blood is faster, most of all large packed arrays
+- `property_len`, `property_item` and `property_entry` read a part of a list or dictionary without copying the rest
 
 ## 1.2.0
 

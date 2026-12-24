@@ -108,6 +108,15 @@ pub fn Level.finish(mut l: Level, me: godot.Resource) needs { godot.Godot } {
 | `choices` | `int`, `String` | A menu, from `"Easy,Normal,Hard"` |
 | `files` | `String` | A file picker, from `"*.txt,*.json"` |
 
+Getting a list copies all of it. For a part of a large one, ask the object. This works for any property that a script
+could read, also of other nodes:
+
+| | |
+|---|---|
+| `me.as_object().property_len("loot")` | How many items an array, packed array or dictionary has |
+| `me.as_object().property_item("loot", 5)` | One item of an array or packed array, or `.None` |
+| `me.as_object().property_entry("info", key)` | The value for one key of a dictionary, or `.None`. The key is a `godot.Variant` |
+
 If a callback fails, changes to these values stay, unlike changes to the struct.
 
 ### Resources

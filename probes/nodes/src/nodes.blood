@@ -165,6 +165,16 @@ priv fn text_of(v: godot.Variant) -> str {
 // Containers and objects as arguments and results
 
 pub fn Subject.same(mut s: Subject, me: godot.Node2D, value: godot.Variant) -> godot.Variant { value.clone() }
+/// The size of a list or dictionary, and what is at `key`, in a list of its own if there is something.
+pub fn Subject.peek(mut s: Subject, me: godot.Node2D, object: Option<godot.Node>, property: str, key: godot.Variant) -> Vec<godot.Variant> needs { godot.Godot } {
+    let .Some(node) = object else { return [] }
+    let from = node.as_object()
+    let found = from.property_entry(property, key)
+    if found is .None && key is .Int { value } && value >= 0 { found = from.property_item(property, value.to_u64()) }
+    let out = [godot.Variant.Int { value: from.property_len(property).to_i64() }]
+    if found is .Some(v) { out.push(v) }
+    out
+}
 pub fn Subject.reverse(mut s: Subject, me: godot.Node2D, list: Vec<godot.Variant>) -> Vec<godot.Variant> {
     let out: Vec<godot.Variant> = []
     for i in 0..list.len() { out.push(list[list.len() - 1 - i].clone()) }

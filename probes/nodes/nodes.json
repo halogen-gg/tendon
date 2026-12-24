@@ -25,6 +25,7 @@
         { "name": "build_world" },
         { "name": "step_world", "returns": "bool" },
         { "name": "same", "arguments": [{ "name": "value", "type": "Variant" }], "returns": "Variant" },
+        { "name": "peek", "arguments": [{ "name": "object", "type": "Node" }, { "name": "property", "type": "String" }, { "name": "key", "type": "Variant" }], "returns": "Array" },
         { "name": "reverse", "arguments": [{ "name": "list", "type": "Array" }], "returns": "Array" },
         { "name": "merge", "arguments": [{ "name": "a", "type": "Dictionary" }, { "name": "b", "type": "Dictionary" }], "returns": "Dictionary" },
         { "name": "double", "arguments": [{ "name": "points", "type": "PackedVector2Array" }], "returns": "PackedVector2Array" },

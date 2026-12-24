@@ -72,6 +72,7 @@ Text crosses as `str`. The strings Godot needs are made for one call and freed a
 They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<godot.Variant>`, a typed array a `Vec` of its type, and a `Dictionary` a list of entries in Godot's order. Nothing has to be freed, and changing a copy changes nothing in Godot until it is passed back. In Godot these are shared, so this differs from GDScript on purpose.
 
 - Packed arrays cross in blocks of 64 items, and a list goes into a property without a second copy. An `Array` crosses one item at a time, so it costs far more per item.
+- `Object.property_len`, `property_item` and `property_entry` read a part of a list in a property. They look it up each time and copy only what they return, so Blood never holds a list that a script could change or free. One item took about 0.8 µs on Windows, whatever the length, and copying an `Array` of 100,000 numbers 3.7 ms. Reading most of a list is faster with a copy.
 - A null object in a typed array is a handle that is not alive.
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.

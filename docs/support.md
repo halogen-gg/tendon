@@ -31,7 +31,7 @@ compiler.
 - An open editor can [load a new build](getting-started.md#building-while-the-editor-is-open), but a running game
   can't.
 - Arrays and dictionaries are copied on every call. Packed arrays are quick to copy. A large `Array` or `Dictionary`
-  costs time.
+  costs time, unless you [ask for one entry](getting-started.md#text-lists-and-objects-as-properties).
 - There is no cross-building. Export for Windows on Windows and for Linux on Linux.
 - Exported libraries aren't signed, so Windows may warn about a downloaded game.
 - Blood itself is an early version. Expect sharp edges in the language and its error messages.

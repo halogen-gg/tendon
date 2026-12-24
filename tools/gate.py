@@ -46,7 +46,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 118
+NODE_CHECKS = 124
 # What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
 FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
@@ -345,7 +345,10 @@ class Gate:
         api = made["sdk/generated/api.blood"]
         kinds = sorted(c["name"][6:-5].lower() for c in dump["builtin_classes"] if c["name"].startswith("Packed"))
         require(sorted(k.decode() for k in re.findall(setter, api, re.S)) == kinds, "a packed array has no setter, or more than one")
-        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', re.sub(setter, b"", api, flags=re.S))
+        # And three for `Object.get`.
+        getter = rb"pub fn Object\.property_(len|item|entry)\(.*?\n}\n"
+        require(re.findall(getter, api, re.S) == [b"len", b"item", b"entry"], "the ways to read a part of a list have changed")
+        calls = re.findall(rb'Godot\.call(?:_on|_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', re.sub(getter, b"", re.sub(setter, b"", api, flags=re.S), flags=re.S))
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped + manifest["callbacks"]) == wanted, "some methods are neither bound nor listed as unsupported")

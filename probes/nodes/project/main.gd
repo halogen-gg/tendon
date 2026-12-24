@@ -8,6 +8,13 @@ var hurt: Array[int] = []
 var deaths := 0
 
 
+var stash: Variant
+
+## What Blood finds under each key when `value` is a property of this script.
+func peek(value: Variant, keys: Array) -> Array:
+	stash = value
+	return keys.map(func(key: Variant) -> Array: return $Subject.peek(self, "stash", key))
+
 func check(ok: bool, what: String) -> void:
 	checks += 1
 	if not ok:
@@ -139,6 +146,21 @@ func _ready() -> void:
 				wrong.append([type_string(typeof(list)), count])
 	if not wrong.is_empty(): print(wrong)
 	check(wrong.is_empty(), "lists of any length come back as they were")
+	check(peek([5, "six", null, [7]], [0, 1, 2, 3, 4, -1, "x"]) == [[4, 5], [4, "six"], [4, null], [4, [7]], [4], [4], [4]], "one item of an array")
+	check(peek(PackedInt32Array([1, 2]), [1, 2]) == [[2, 2], [2]] and peek(PackedStringArray(["a", ""]), [0, 1]) == [[2, "a"], [2, ""]]
+		and peek(PackedVector3Array([Vector3.ONE]), [0, 9223372036854775807]) == [[1, Vector3.ONE], [1]] and peek(PackedColorArray(), [0]) == [[0]], "and of a packed array")
+	check(peek({"a": 1, 2: "two", Vector2(1, 2): null, null: 4}, ["a", 2, Vector2(1, 2), null, "b", 3]) == [[4, 1], [4, "two"], [4, null], [4, 4], [4], [4]], "one entry of a dictionary")
+	check(peek("text", [0, "t"]) == [[0], [0]] and peek(null, [0]) == [[0]] and peek(Vector2(1, 2), [0, "x"]) == [[0], [0]] and subject.peek(self, "no_such_thing", 0) == [0], "and nothing of anything else")
+	stash = [1, [2]]
+	var part: Array = subject.peek(self, "stash", 1)[1]
+	part.append(3)
+	check(stash == [1, [2]], "what Blood got is a copy")
+	stash = []
+	stash.append(stash)
+	stash.append(8)
+	check(subject.peek(self, "stash", 1) == [2, 8], "one item of an array that contains itself")
+	stash.clear()
+	stash = null
 	var inner := Node.new()
 	inner.name = "Inner"
 	subject.add_child(inner)

@@ -275,9 +275,8 @@ priv fn emit_item(ty: Ty, mut out: str) {
     out.push("        out.push(match x {\n            $case,\n            _ => { assert false; continue }\n        })\n    }\n    out\n}\n")
 }
 
-/// `Object.set` for each kind of packed array, without a `Variant` that would need a copy of the list.
-priv fn emit_list_setters(containers: Vec<Container>, class: str, mut out: str) {
-    let head = "pub fn Object.set(this: Object, property: str, value: Variant)"
+/// The text of the function in `class` that starts with `head`, or nothing.
+priv fn function_text(class: str, head: str) -> str {
     let body = ""
     let inside = false
     for line in class.split("\n") {
@@ -285,12 +284,35 @@ priv fn emit_list_setters(containers: Vec<Container>, class: str, mut out: str) 
         if inside { body.push("$line\n") }
         if line == "}" { inside = false }
     }
+    body
+}
+
+/// `Object.set` for each kind of packed array, without a `Variant` that would need a copy of the list.
+priv fn emit_list_setters(containers: Vec<Container>, class: str, mut out: str) {
+    let head = "pub fn Object.set(this: Object, property: str, value: Variant)"
+    let body = function_text(class, head)
     if body == "" { return }
     for c in containers {
         if c.item == "" { continue }
         let name = packed_name(c.name)
         out.push("/// `set` with a list as it is.\n")
         out.push(body.replace(head, "pub fn Object.set_$name(this: Object, property: str, value: Vec<${c.item}>)").replace("Godot.put_variant(", "Godot.put_variant_$name("))
+    }
+}
+
+/// `Object.get` for a part of a list or dictionary, without a copy of the rest.
+priv fn emit_part_getters(class: str, mut out: str) {
+    let head = "pub fn Object.get(this: Object, property: str) -> Variant"
+    let body = function_text(class, head)
+    if body == "" { return }
+    for (doc, name, more, result, part) in [
+        ("How many items a list or dictionary in a property has. 0 for anything else.", "len", "", "u64", "len_of("),
+        ("One item of an array or packed array in a property, without copying the others.", "item", ", index: u64", "Option<Variant>", "item_of("),
+        ("The value for one key of a dictionary in a property, without copying the others.", "entry", ", key: Variant", "Option<Variant>", "entry_of("),
+    ] {
+        let last = if name == "len" { "" } else if name == "item" { ", index" } else { ", key" }
+        out.push("/// $doc\n")
+        out.push(body.replace(head, "pub fn Object.property_$name(this: Object, property: str$more) -> $result").replace("Godot.get_variant(frame + 16)", "Godot.${part}frame + 16$last)"))
     }
 }
 
@@ -351,7 +373,10 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
             next += 1
         }
         out.push(text)
-        if c.name == "Object" { emit_list_setters(ir.containers, text, mut out) }
+        if c.name == "Object" {
+            emit_list_setters(ir.containers, text, mut out)
+            emit_part_getters(text, mut out)
+        }
     }
     out
 }

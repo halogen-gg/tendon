@@ -95,6 +95,10 @@ pub const SUPPORT: str = """
         priv fn get_objects(at: u64) -> Vec<u64>;
         priv fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary);
         priv fn get_dictionary(at: u64) -> Dictionary;
+        // Of the Variant at `at`, without reading the rest of it.
+        priv fn len_of(at: u64) -> u64;
+        priv fn item_of(at: u64, index: u64) -> Option<Variant>;
+        priv fn entry_of(at: u64, key: Variant) -> Option<Variant>;
         priv fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant;
         priv fn construct(class: std.ffi.CStr) -> u64;
         priv fn singleton(class: std.ffi.CStr) -> u64;
@@ -579,6 +583,52 @@ pub const SUPPORT: str = """
         Context.give_back(base, inside)
     }
 
+    /// Packed arrays are the last of Godot's types.
+    priv fn is_list(kind: i32) -> bool { kind >= raw.VARIANT_TYPE_ARRAY }
+    pub fn read_length(base: u64, at: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let kind = context(base).table.variant_get_type(at)
+        if !is_list(kind) && kind != raw.VARIANT_TYPE_DICTIONARY { return 0 }
+        let b = unwrap(base, at, kind)
+        let count = length(base, kind, b)
+        end(base, b, kind)
+        Context.give_back(base, b)
+        count
+    }
+    pub fn read_item(base: u64, at: u64, index: u64) -> Option<Variant> needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        // Godot counts negative numbers from the end.
+        if !is_list(t.variant_get_type(at)) || index > 0x7fffffffffffffff { return .None }
+        // The item, whether there is one, and whether the index is too large.
+        let item = Context.reserve(base, raw.SIZE_VARIANT + 16)
+        let valid = item + raw.SIZE_VARIANT
+        word(valid).write(0)
+        word(valid).write_at(1, 0)
+        t.variant_get_indexed(at, index.to_i64(), item, valid, valid + 8)
+        take(base, item, std.ffi.Ptr.from_raw<u8>(valid).read() != 0 && std.ffi.Ptr.from_raw<u8>(valid + 8).read() == 0)
+    }
+    pub fn read_entry(base: u64, at: u64, key: Variant) -> Option<Variant> needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        if t.variant_get_type(at) != raw.VARIANT_TYPE_DICTIONARY { return .None }
+        let name = Context.reserve(base, raw.SIZE_VARIANT)
+        write_variant(base, name, key)
+        let item = Context.reserve(base, raw.SIZE_VARIANT + 16)
+        let valid = item + raw.SIZE_VARIANT
+        word(valid).write(0)
+        let found = t.variant_has_key(at, name, valid) != 0
+        if found { t.variant_get_keyed(at, name, item, valid) } else { t.variant_new_nil(item) }
+        t.variant_destroy(name)
+        let out = take(base, item, found)
+        Context.give_back(base, name)
+        out
+    }
+    /// Reads the Variant at the start of a reserved block, and cleans both up.
+    priv fn take(base: u64, item: u64, found: bool) -> Option<Variant> needs { std.Unsafe, raw.Calls } {
+        let out: Option<Variant> = if found { .Some(read_variant(base, item)) } else { .None }
+        context(base).table.variant_destroy(item)
+        Context.give_back(base, item)
+        out
+    }
+
     /// Writes `value` over the memory at `at`, which must not hold a Variant that owns anything.
     pub fn write_variant(base: u64, at: u64, value: Variant) needs { std.Unsafe, raw.Calls } {
         let c = context(base)
@@ -679,6 +729,9 @@ pub const SUPPORT: str = """
         fn get_objects(at: u64) -> Vec<u64> { read_objects(base, at) }
         fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary) { point(frame, slot, at); write_dictionary(base, frame + at, value) }
         fn get_dictionary(at: u64) -> Dictionary { read_dictionary(base, at, 0) }
+        fn len_of(at: u64) -> u64 { read_length(base, at) }
+        fn item_of(at: u64, index: u64) -> Option<Variant> { read_item(base, at, index) }
+        fn entry_of(at: u64, key: Variant) -> Option<Variant> { read_entry(base, at, key) }
         fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant {
             let object = live(base, id, name)
             let b = bind(base, method, class, name, hash)
