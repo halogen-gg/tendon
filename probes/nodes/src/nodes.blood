@@ -143,6 +143,149 @@ pub fn Subject.report(mut s: Subject, me: godot.Node2D) -> str needs { godot.God
     out
 }
 
+priv fn text_of(v: godot.Variant) -> str {
+    match v {
+        .Text { value } => value.clone(),
+        .Int { value } => "$value",
+        .Nil => "nil",
+        .Array { value } => {
+            let out = "["
+            for x in value { out.push("${text_of(x)},") }
+            "$out]"
+        }
+        .Dictionary { value } => {
+            let out = "{"
+            for e in value.entries { out.push("${text_of(e.key)}:${text_of(e.value)},") }
+            "$out}"
+        }
+        _ => "?",
+    }
+}
+
+/// What Blood sees in a value GDScript left in the node's metadata.
+pub fn Subject.read_meta(mut s: Subject, me: godot.Node2D, key: str) -> str needs { godot.Godot } { text_of(me.as_object().get_meta(key)) }
+
+pub fn Subject.pass_freed_in_array(mut s: Subject, me: godot.Node2D) needs { godot.Godot } {
+    let n = godot.Node.new()
+    n.as_object().destroy()
+    me.as_object().set_meta("freed", godot.Variant.Array { value: [godot.Variant.Object { value: n.as_object() }] })
+}
+
+/// Copies every kind of container back and forth, to see whether anything is left behind.
+pub fn Subject.churn(mut s: Subject, me: godot.Node2D, times: i64) needs { godot.Godot } {
+    let d = godot.Dictionary.new()
+    d.set("list", godot.Variant.Array { value: [godot.Variant.Text { value: "some text" }, godot.Variant.PackedStringArray { value: ["a", "b"] }] })
+    d.set("bytes", godot.Variant.PackedByteArray { value: Vec.filled(4096, 7u8) })
+    for _ in 0..times {
+        me.as_object().set_meta("churn", godot.Variant.Dictionary { value: d.clone() })
+        let _ = me.as_object().get_meta("churn")
+        let _ = me.as_node().get_children()
+    }
+    me.as_object().remove_meta("churn")
+}
+
+/// Arrays and dictionaries, which cross as copies.
+pub fn Subject.copies(mut s: Subject, me: godot.Node2D) -> str needs { godot.Godot } {
+    let out = ""
+    let object = me.as_object()
+    let v2: Vec<godot.Vector2> = [godot.Vector2 { x: 1.0, y: 2.0 }, godot.Vector2 { x: -3.5, y: 4.0 }]
+
+    let line = godot.Line2D.new()
+    note(mut out, line.get_points().is_empty(), "an empty packed array")
+    line.set_points(v2)
+    let points = line.get_points()
+    note(mut out, points.len() == 2 && points[1].x == -3.5 && points[1].y == 4.0, "PackedVector2Array")
+    points[0] = godot.Vector2 { x: 9.0, y: 9.0 }
+    note(mut out, line.get_points()[0].x == 1.0, "changing a copy leaves Godot's alone")
+    line.as_object().destroy()
+
+    let bytes: Vec<u8> = [(i % 251).to_u8() for i in 0u64..16384u64]
+    let image = godot.Image.create_from_data(64, 64, false, godot.ImageFormat.FORMAT_RGBA8, bytes)
+    note(mut out, match image { .Some(i) => i.get_data() == bytes, .None => false }, "PackedByteArray through a static call")
+
+    let dialog = godot.FileDialog.new()
+    dialog.set_filters(["*.png", "", "Zoë 🎮"])
+    note(mut out, dialog.get_filters() == ["*.png", "", "Zoë 🎮"], "PackedStringArray")
+    dialog.as_object().destroy()
+
+    let v3 = godot.Vector3 { x: 1.0, y: 2.0, z: 3.0 }
+    let v4 = godot.Vector4 { x: 1.0, y: 2.0, z: 3.0, w: 4.0 }
+    object.set_meta("p", godot.Variant.Array { value: [
+        godot.Variant.PackedByteArray { value: [1u8, 255u8] },
+        godot.Variant.PackedInt32Array { value: [-1i32, 2i32] },
+        godot.Variant.PackedInt64Array { value: [-1, 1 << 40] },
+        godot.Variant.PackedFloat32Array { value: [0.5f32] },
+        godot.Variant.PackedFloat64Array { value: [0.1, 0.2] },
+        godot.Variant.PackedStringArray { value: ["a", "ü"] },
+        godot.Variant.PackedVector2Array { value: v2.clone() },
+        godot.Variant.PackedVector3Array { value: [v3, v3] },
+        godot.Variant.PackedColorArray { value: [godot.Color { r: 0.25, g: 0.5, b: 0.75, a: 1.0 }] },
+        godot.Variant.PackedVector4Array { value: [v4] },
+    ] })
+    let seen = ""
+    if object.get_meta("p") is .Array { value } {
+        for x in value {
+            let ok = match x {
+                .PackedByteArray { value } => value == [1u8, 255u8],
+                .PackedInt32Array { value } => value == [-1i32, 2i32],
+                .PackedInt64Array { value } => value == [-1, 1 << 40],
+                .PackedFloat32Array { value } => value == [0.5f32],
+                .PackedFloat64Array { value } => value == [0.1, 0.2],
+                .PackedStringArray { value } => value == ["a", "ü"],
+                .PackedVector2Array { value } => value.len() == 2 && value[1].x == -3.5,
+                .PackedVector3Array { value } => value.len() == 2 && value[1].z == 3.0,
+                .PackedColorArray { value } => value.len() == 1 && value[0].b == 0.75,
+                .PackedVector4Array { value } => value.len() == 1 && value[0].w == 4.0,
+                _ => false,
+            }
+            seen.push(if ok { "y" } else { "n" })
+        }
+    }
+    note(mut out, seen == "yyyyyyyyyy", "all ten packed arrays, inside an array")
+    object.remove_meta("p")
+
+    let holder = godot.Node.new()
+    holder.add_child(godot.Node2D.new().as_node())
+    holder.add_child(godot.Label.new().as_node())
+    let children = holder.get_children()
+    note(mut out, children.len() == 2 && godot.Label.cast(children[1].as_object()) is .Some(_), "an array of nodes")
+    holder.add_to_group("one")
+    holder.add_to_group("two")
+    let groups = holder.get_groups()
+    note(mut out, groups.len() == 2 && groups.contains("one") && groups.contains("two"), "an array of StringName")
+    holder.as_object().destroy()
+
+    let font = godot.FontFile.new().as_font()
+    let other = godot.FontFile.new().as_font()
+    font.set_fallbacks([other])
+    let back = font.get_fallbacks()
+    note(mut out, back.len() == 1 && back[0].instance_id() == other.instance_id(), "a typed array of objects goes both ways")
+    font.set_fallbacks([])
+    note(mut out, font.get_fallbacks().is_empty(), "an empty typed array")
+
+    let code = godot.CodeEdit.new()
+    code.set_line_length_guidelines([80, 120])
+    note(mut out, code.get_line_length_guidelines() == [80, 120], "a typed array of int")
+    code.set_comment_delimiters(["#", "/* */"])
+    note(mut out, code.get_comment_delimiters().len() == 2, "a typed array of String")
+    code.as_object().destroy()
+
+    let time = godot.Time.singleton()
+    let date = time.get_datetime_dict_from_unix_time(86400)
+    note(mut out, date.get("year") is .Some(.Int { value: 1970 }) && date.get("day") is .Some(.Int { value: 2 }) && date.get("nope") is .None, "a dictionary")
+    date.set("day", godot.Variant.Int { value: 3 })
+    note(mut out, time.get_unix_time_from_datetime_dict(date) == 172800, "a changed dictionary goes back")
+
+    object.set_meta("missing", godot.Variant.Array { value: [godot.Variant.Object { value: object }, godot.Variant.Nil] })
+    let pair = match object.get_meta("missing") {
+        .Array { value } => value.len() == 2 && value[0] is .Object { .. } && value[1] is .Nil,
+        _ => false,
+    }
+    note(mut out, pair, "an object and nothing in one array")
+    object.remove_meta("missing")
+    out
+}
+
 @derive(Copy)
 pub struct Plain { size: i64 = 3 }
 pub fn Plain.new() -> Plain { Plain { } }

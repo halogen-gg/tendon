@@ -4,7 +4,7 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 "version_full_name":"Godot Engine v4.8.stable.official","precision":"single"},
 "builtin_class_sizes":[{"build_configuration":"double_64","sizes":[{"name":"Vector2","size":16}]},
 {"build_configuration":"float_64","sizes":[{"name":"String","size":8},{"name":"StringName","size":8},{"name":"Variant","size":24},
-{"name":"Vector2","size":8},{"name":"Rect2","size":16},{"name":"RID","size":8}]}],
+{"name":"Vector2","size":8},{"name":"Rect2","size":16},{"name":"RID","size":8},{"name":"Dictionary","size":8},{"name":"Array","size":8},{"name":"PackedInt32Array","size":16}]}],
 "builtin_class_member_offsets":[{"build_configuration":"float_64","classes":[
 {"name":"Vector2","members":[{"member":"x","offset":0,"meta":"float"},{"member":"y","offset":4,"meta":"float"}]},
 {"name":"Rect2","members":[{"member":"position","offset":0,"meta":"Vector2"},{"member":"size","offset":8,"meta":"Vector2"}]}]}],
@@ -14,6 +14,8 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"String","constructors":[{"index":0},{"index":1,"arguments":[{"name":"from","type":"String"}]},{"index":2,"arguments":[{"name":"from","type":"StringName"}]},{"index":3,"arguments":[{"name":"from","type":"NodePath"}]}]},
 {"name":"StringName","constructors":[{"index":2,"arguments":[{"name":"from","type":"String"}]}]},
 {"name":"NodePath","constructors":[{"index":2,"arguments":[{"name":"from","type":"String"}]}]},
+{"name":"Array","constructors":[{"index":0}],"methods":[{"name":"size","hash":40},{"name":"resize","hash":41},{"name":"front","hash":44}]},
+{"name":"Dictionary","constructors":[{"index":0}],"methods":[{"name":"size","hash":40},{"name":"keys","hash":42},{"name":"values","hash":42}]},
 {"name":"Callable","constructors":[{"index":2,"arguments":[{"name":"object","type":"Object"},{"name":"method","type":"StringName"}]}]}],
 "singletons":[{"name":"World","type":"World"}],
 "classes":[
@@ -34,6 +36,7 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"meta","is_static":false,"is_vararg":false,"is_virtual":false,"hash":15,"arguments":[{"name":"early","type":"int","default_value":"3"},{"name":"key","type":"StringName"}],"return_value":{"type":"Variant"}},
 {"name":"load","is_static":false,"is_vararg":false,"is_virtual":false,"hash":10,"return_value":{"type":"Resource"}},
 {"name":"emit","is_static":false,"is_vararg":true,"is_virtual":false,"hash":11},
+{"name":"wire","is_static":true,"is_vararg":false,"is_virtual":false,"hash":16,"arguments":[{"name":"nodes","type":"typedarray::Node"},{"name":"extra","type":"Dictionary","default_value":"{}"}],"return_value":{"type":"PackedInt32Array"}},
 {"name":"poke","is_static":false,"is_vararg":false,"is_virtual":false,"hash":12,"arguments":[{"name":"at","type":"uint8_t*"}]}]},
 {"name":"Node2D","is_refcounted":false,"is_instantiable":true,"inherits":"Node","methods":[{"name":"set_position","is_static":false,"is_vararg":false,"is_virtual":false,"hash":5,"arguments":[{"name":"position","type":"Vector2"}]},
 {"name":"get_rect","is_static":false,"is_vararg":false,"is_virtual":false,"hash":13,"return_value":{"type":"Rect2"}}]},
@@ -105,7 +108,7 @@ test "names become snake case" {
 
 /// Everything the generator writes after the fixed support code for the API above.
 const GOLDEN: str = r#"
-pub const METHOD_COUNT: u64 = 13
+pub const METHOD_COUNT: u64 = 145
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
@@ -148,6 +151,19 @@ pub const NodeProcessFlags.FLAG_A: NodeProcessFlags = NodeProcessFlags { value: 
 pub const NodeProcessFlags.FLAG_B: NodeProcessFlags = NodeProcessFlags { value: 2 }
 pub fn NodeProcessFlags.with(this: NodeProcessFlags, more: NodeProcessFlags) -> NodeProcessFlags { NodeProcessFlags { value: this.value | more.value } }
 pub fn NodeProcessFlags.has(this: NodeProcessFlags, all: NodeProcessFlags) -> bool { (this.value & all.value) == all.value }
+
+priv fn pack_node(list: Vec<Node>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
+priv fn unpack_node(list: Vec<Variant>) -> Vec<Node> {
+    let out: Vec<Node> = []
+    for x in list {
+        out.push(match x {
+            .Object { value } => Node { id: value.id },
+            .Nil => Node { id: 0 },
+            _ => { assert false; continue }
+        })
+    }
+    out
+}
 
 @derive(Copy)
 pub struct Node { priv id: u64 }
@@ -197,11 +213,19 @@ pub fn Node.rename(this: Node, name: str, quick: bool = false, scale: f64 = 1.0,
     Godot.end_string(frame + 40)
     Godot.close(frame)
 }
+pub fn Node.set_data(this: Node, early: i64 = 3, list: Vec<Variant> = []) needs { Godot } {
+    let frame = Godot.open(32)
+    Godot.put_i64(frame, 0, 16, early)
+    Godot.put_array(frame, 1, 24, list)
+    Godot.call(4, c"Node", c"set_data", 14, this.id, frame, 0)
+    Godot.end_container(frame + 24, raw.VARIANT_TYPE_ARRAY)
+    Godot.close(frame)
+}
 pub fn Node.meta(this: Node, early: i64, key: str) -> Variant needs { Godot } {
     let frame = Godot.open(56)
     Godot.put_i64(frame, 0, 16, early)
     Godot.put_string_name(frame, 1, 24, key)
-    Godot.call(4, c"Node", c"meta", 15, this.id, frame, frame + 32)
+    Godot.call(5, c"Node", c"meta", 15, this.id, frame, frame + 32)
     let out = Godot.get_variant(frame + 32)
     Godot.end_string_name(frame + 24)
     Godot.end_variant(frame + 32)
@@ -210,13 +234,25 @@ pub fn Node.meta(this: Node, early: i64, key: str) -> Variant needs { Godot } {
 }
 pub fn Node.load(this: Node) -> Option<Resource> needs { Godot } {
     let frame = Godot.open(8)
-    Godot.call(5, c"Node", c"load", 10, this.id, frame, frame + 0)
+    Godot.call(6, c"Node", c"load", 10, this.id, frame, frame + 0)
     let out = Godot.get_object(frame + 0)
     Godot.close(frame)
     if out == 0 { .None } else { .Some(Resource { id: out }) }
 }
 pub fn Node.emit(this: Node, more: Vec<Variant> = []) needs { Godot } {
-    let _ = Godot.call_many(6, c"Node", c"emit", 11, this.id, [], more)
+    let _ = Godot.call_many(7, c"Node", c"emit", 11, this.id, [], more)
+}
+pub fn Node.wire(nodes: Vec<Node>, extra: Dictionary = Dictionary { entries: [] }) -> Vec<i32> needs { Godot } {
+    let frame = Godot.open(48)
+    Godot.put_array(frame, 0, 16, pack_node(nodes))
+    Godot.put_dictionary(frame, 1, 24, extra)
+    Godot.call_container(8, c"Node", c"wire", 16, true, 0, frame, frame + 32, raw.VARIANT_TYPE_PACKED_INT32_ARRAY)
+    let out = Godot.get_packed_int32_array(frame + 32)
+    Godot.end_container(frame + 16, raw.VARIANT_TYPE_ARRAY)
+    Godot.end_container(frame + 24, raw.VARIANT_TYPE_DICTIONARY)
+    Godot.end_container(frame + 32, raw.VARIANT_TYPE_PACKED_INT32_ARRAY)
+    Godot.close(frame)
+    out
 }
 
 @derive(Copy)
@@ -234,12 +270,12 @@ pub fn Node2D.as_object(this: Node2D) -> Object { Object { id: this.id } }
 pub fn Node2D.set_position(this: Node2D, position: Vector2) needs { Godot } {
     let frame = Godot.open(16)
     Godot.put_vector2(frame, 0, 8, position)
-    Godot.call(7, c"Node2D", c"set_position", 5, this.id, frame, 0)
+    Godot.call(9, c"Node2D", c"set_position", 5, this.id, frame, 0)
     Godot.close(frame)
 }
 pub fn Node2D.get_rect(this: Node2D) -> Rect2 needs { Godot } {
     let frame = Godot.open(16)
-    Godot.call(8, c"Node2D", c"get_rect", 13, this.id, frame, frame + 0)
+    Godot.call(10, c"Node2D", c"get_rect", 13, this.id, frame, frame + 0)
     let out = Godot.get_rect2(frame + 0)
     Godot.close(frame)
     out
@@ -258,7 +294,7 @@ pub fn Object.new() -> Object needs { Godot } { Object { id: Godot.construct(c"O
 pub const Object.NOTIFICATION_POSTINITIALIZE: i64 = 0
 pub fn Object.notification(this: Object) needs { Godot } {
     let frame = Godot.open(0)
-    Godot.call(9, c"Object", c"notification", 3, this.id, frame, 0)
+    Godot.call(11, c"Object", c"notification", 3, this.id, frame, 0)
     Godot.close(frame)
 }
 
@@ -324,7 +360,7 @@ test "what can't be bound is listed with its reason" {
     let ir = normalize(std.json.decode(API)?)?
     let list = ""
     for u in ir.unsupported { list.push("${u.name}: ${u.why}\n") }
-    assert list == "Node._process: virtual\nNode._enter_tree: virtual\nNode._exit_tree: virtual\nNode._physics_process: virtual\nNode._ready: virtual\nNode.set_data: type Array\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
+    assert list == "Node._process: virtual\nNode._enter_tree: virtual\nNode._exit_tree: virtual\nNode._physics_process: virtual\nNode._ready: virtual\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
 }
 
 test "colliding names stay apart" {
@@ -347,6 +383,12 @@ test "an unknown parent is refused" {
 
 test "a dump without what the text conversions need is refused" {
     assert typed(API.replace("{\"name\":\"from\",\"type\":\"NodePath\"}", "")) == "refused: extension_api.json lacks the constructor STRING_FROM_NODEPATH"
+}
+
+test "containers without their builtin methods, or with odd ones, are refused" {
+    assert typed(API.replace("\"name\":\"keys\"", "\"name\":\"other\"")) == "refused: extension_api.json lacks size, resize, keys or values"
+    assert typed(API.replace("\"name\":\"size\",\"hash\":40},{\"name\":\"keys\"", "\"name\":\"size\",\"hash\":49},{\"name\":\"keys\"")) == "refused: Dictionary.size has a signature of its own"
+    assert typed(API.replace("\"name\":\"PackedInt32Array\",\"size\":16", "\"name\":\"PackedInt32Array\",\"size\":12")) == "refused: PackedInt32Array is 12 bytes"
 }
 
 test "a double precision or malformed dump is refused" {

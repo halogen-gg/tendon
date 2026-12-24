@@ -66,6 +66,23 @@ func _ready() -> void:
 	for line in subject.report().split("\n", false):
 		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))
 
+	# Arrays and dictionaries
+	for line in subject.copies().split("\n", false):
+		check(line.begins_with("PASS "), "from Blood: " + line.substr(5))
+	var nested: Array = [1, "two", {"three": [3, null], 4: {}}, [], [&"name", ^"path"]]
+	subject.set_meta("nested", nested)
+	check(subject.read_meta("nested") == "[1,two,{three:[3,nil,],4:{},},[],[name,path,],]", "nested values in order")
+	var twice := [7]
+	subject.set_meta("twice", [twice, twice])
+	check(subject.read_meta("twice") == "[[7,],[7,],]", "one array in two places is no loop")
+	var typed_ints: Array[int] = [1, 2]
+	subject.set_meta("ints", typed_ints)
+	check(subject.read_meta("ints") == "[1,2,]", "a typed array in a Variant")
+	subject.churn(20)
+	var memory := Performance.get_monitor(Performance.MEMORY_STATIC)
+	subject.churn(2000)
+	check(Performance.get_monitor(Performance.MEMORY_STATIC) - memory < 65536, "2000 copies each way leave nothing behind")
+
 	# Reference counting
 	var thing := RefCounted.new()
 	var seen: int = subject.count_references(thing)
@@ -99,6 +116,24 @@ func _ready() -> void:
 		subject.hold_then_trap()
 	subject.echo("")
 	check(Performance.get_monitor(Performance.OBJECT_COUNT) <= before, "objects held by a trapped call are let go")
+	var looped := []
+	looped.append(looped)
+	subject.set_meta("loop", looped)
+	check(subject.read_meta("loop") == "", "an array that contains itself is refused")
+	looped.clear()
+	var round := {}
+	round["again"] = [round]
+	subject.set_meta("loop", round)
+	check(subject.read_meta("loop") == "", "and so is a dictionary")
+	round.clear()
+	var deep := []
+	for i in 200:
+		deep = [deep]
+	subject.set_meta("loop", deep)
+	check(subject.read_meta("loop") == "", "and nesting without end")
+	subject.remove_meta("loop")
+	subject.pass_freed_in_array()
+	check(not subject.has_meta("freed") and subject.echo("ok") == "ok!", "a freed object in an array is refused")
 	subject.call_myself()
 	check(subject.health == 6, "a running node can't be entered again")
 	check(subject.echo("again") == "again!", "and works afterwards")

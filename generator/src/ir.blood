@@ -4,12 +4,17 @@ namespace tendon
 
 pub struct Ir {
     values: Vec<Value>
+    containers: Vec<Container>
+    /// What the typed arrays of the bound methods hold, each once.
+    items: Vec<Ty>
     enums: Vec<Enumeration>
     classes: Vec<ClassIr>
     methods: Vec<MethodIr>
     unsupported: Vec<Skipped>
     /// Which constructor turns one text type into another, such as `STRING_FROM_STRINGNAME`.
     constructors: Vec<EnumValue>
+    /// Hashes of the builtin container methods, such as `HASH_SIZE`.
+    hashes: Vec<EnumValue>
 }
 
 /// A builtin type that is plain numbers, such as `Vector2`.
@@ -17,6 +22,14 @@ pub struct Value {
     name: str
     size: u64
     fields: Vec<Field>
+}
+
+/// An array or dictionary. These cross as copies.
+pub struct Container {
+    name: str
+    size: u64
+    /// What a packed array holds, as a Blood type. Empty for `Array` and `Dictionary`.
+    item: str
 }
 
 pub struct Field {
@@ -63,7 +76,7 @@ pub struct Param {
 
 /// How a value travels in a typed call. Godot widens every number to 64 bits there.
 @derive(Copy, Eq)
-pub enum Kind { Bool, Int, Float, Enum, Value, Object, Text, Variant, Callable }
+pub enum Kind { Bool, Int, Float, Enum, Value, Object, Text, Variant, Callable, Array, Dictionary, Packed }
 
 pub struct Ty {
     kind: Kind
@@ -72,6 +85,8 @@ pub struct Ty {
     /// For `Text`, the type Godot wants: `string`, `string_name` or `node_path`.
     text: str
     nullable: bool
+    /// Godot's name for a container, or for what a typed array holds.
+    source: str
 }
 
 /// Why one method can't be bound yet.
@@ -95,6 +110,7 @@ priv fn flat(name: str) -> str { name.replace(".", "") }
 priv struct Known {
     enums: Map<str, str>
     values: Set<str>
+    containers: Map<str, Container>
     /// Every class, and whether it is reference-counted.
     counted: Map<str, bool>
     parents: Map<str, str>
@@ -155,14 +171,56 @@ priv fn add_enums(owner: str, list: Vec<EnumDef>, mut names: Names, mut known: K
     }
 }
 
+/// Packed arrays and what they hold.
+const PACKED: [(str, str); 10] = [
+    ("PackedByteArray", "u8"), ("PackedInt32Array", "i32"), ("PackedInt64Array", "i64"), ("PackedFloat32Array", "f32"),
+    ("PackedFloat64Array", "f64"), ("PackedStringArray", "str"), ("PackedVector2Array", "Vector2"),
+    ("PackedVector3Array", "Vector3"), ("PackedColorArray", "Color"), ("PackedVector4Array", "Vector4"),
+]
+
+/// The builtin methods the support code calls. They have the same signature on every container.
+priv fn container_hashes(api: Api) -> Vec<EnumValue> fails { GenError } {
+    let out: Vec<EnumValue> = []
+    for b in api.builtin_classes {
+        if b.name != "Array" && b.name != "Dictionary" && !b.name.starts_with("Packed") { continue }
+        let .Some(methods) = b.methods else { continue }
+        for m in methods {
+            if !any(["size", "resize", "keys", "values"], m.name) { continue }
+            let name = "HASH_${std.text.ascii_upper_str(m.name)}"
+            let known = false
+            for h in out {
+                if h.name != name { continue }
+                known = true
+                if h.value != m.hash.to_i64() { fail GenError.Unsupported { why: "${b.name}.${m.name} has a signature of its own" } }
+            }
+            if !known { out.push(EnumValue { name, value: m.hash.to_i64() }) }
+        }
+    }
+    if out.len() != 4 { fail GenError.Unsupported { why: "extension_api.json lacks size, resize, keys or values" } }
+    out
+}
+
+priv fn containers(api: Api) -> Vec<Container> fails { GenError } {
+    let out: Vec<Container> = []
+    for table in api.builtin_class_sizes {
+        if table.build_configuration != BUILD { continue }
+        for s in table.sizes {
+            let item = ""
+            for (name, holds) in PACKED { if name == s.name { item = holds.clone() } }
+            if item == "" && s.name != "Array" && s.name != "Dictionary" { continue }
+            if s.size % 8 != 0 { fail GenError.Unsupported { why: "${s.name} is ${s.size} bytes" } }
+            out.push(Container { name: s.name.clone(), size: s.size, item })
+        }
+    }
+    out
+}
+
 priv fn reason(ty: str) -> str {
     if ty.ends_with("*") { return "raw pointer" }
-    if ty.starts_with("typedarray::") { return "type Array" }
-    if ty.starts_with("typeddictionary::") { return "type Dictionary" }
     "type $ty"
 }
 
-priv fn plain(kind: Kind, blood: str) -> Ty { Ty { kind, blood: blood.clone(), text: "", nullable: false } }
+priv fn plain(kind: Kind, blood: str) -> Ty { Ty { kind, blood: blood.clone(), text: "", nullable: false, source: "" } }
 
 priv fn integer(meta: str) -> str fails { Unbound } {
     match meta {
@@ -190,6 +248,14 @@ priv fn settle(a: Argument, known: Known) -> Ty fails { Unbound } {
     let text = match a.ty { "String" => "string", "StringName" => "string_name", "NodePath" => "node_path", _ => "" }
     if text != "" { return Ty { text: text.clone(), ..plain(.Text, "str") } }
     if a.ty == "Variant" { return plain(.Variant, "Variant") }
+    if a.ty == "Array" { return Ty { source: "", ..plain(.Array, "Vec<Variant>") } }
+    if a.ty == "Dictionary" || a.ty.starts_with("typeddictionary::") { return Ty { source: "Dictionary", ..plain(.Dictionary, "Dictionary") } }
+    if known.containers.lookup(a.ty) is .Some(c) { return Ty { source: c.name.clone(), ..plain(.Packed, "Vec<${c.item}>") } }
+    if a.ty.starts_with("typedarray::") {
+        let source = a.ty["typedarray::".len()..a.ty.len()].clone()
+        let item = settle(Argument { name: .None, ty: source.clone(), meta: .None, default_value: .None }, known)?
+        return Ty { source, ..plain(.Array, "Vec<${item.blood}>") }
+    }
     fail Unbound { why: reason(a.ty) }
 }
 
@@ -237,6 +303,8 @@ priv fn default_for(ty: Ty, text: str, known: Known) -> Option<str> {
         .Object => if text == "null" && ty.nullable { .Some(".None") } else { .None },
         .Variant => if text == "null" { .Some("Variant.Nil") } else { .None },
         .Callable => .Some("Callable { object: 0, method: \"\" }"),
+        .Array | .Packed => if text.ends_with("[]") || text.ends_with("([])") || text.ends_with("()") { .Some("[]") } else { .None },
+        .Dictionary => if text == "{}" { .Some("Dictionary { entries: [] }") } else { .None },
         .Text => {
             let bare = text.replace("&\"", "\"").replace("NodePath(", "").replace(")", "")
             if bare.contains("\\") || bare.contains("$") || !bare.starts_with("\"") { .None } else { .Some(bare) }
@@ -320,6 +388,24 @@ priv fn text_constructors(api: Api) -> Vec<EnumValue> fails { GenError } {
     out
 }
 
+/// What the typed arrays in these methods hold.
+priv fn items(methods: Vec<MethodIr>, known: Known) -> Vec<Ty> fails { GenError } {
+    let seen: Set<str> = Set.new()
+    let out: Vec<Ty> = []
+    for m in methods {
+        let types: Vec<Ty> = [p.ty.clone() for p in m.params]
+        if m.ret is .Some(ty) { types.push(ty.clone()) }
+        for ty in types {
+            if ty.kind != .Array || ty.source == "" || !seen.insert(ty.source.clone()) { continue }
+            let item = try { settle(Argument { name: .None, ty: ty.source.clone(), meta: .None, default_value: .None }, known)? } catch {
+                Unbound { why } => fail GenError.Unsupported { why }
+            }
+            out.push(Ty { source: ty.source.clone(), ..item })
+        }
+    }
+    out
+}
+
 priv fn ancestors(class: str, known: Known) -> Vec<str> fails { GenError } {
     let out: Vec<str> = []
     let at = class.clone()
@@ -336,7 +422,7 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     let names = Names.new()
     // Types this library adds to the namespace itself.
     for own in RESERVED { let _ = names.claim(own) }
-    let known = Known { enums: Map.new(), values: Set.new(), counted: Map.new(), parents: Map.new(), fields: Map.new() }
+    let known = Known { enums: Map.new(), values: Set.new(), containers: Map.new(), counted: Map.new(), parents: Map.new(), fields: Map.new() }
     let values = plain_values(api)?
     for v in values {
         if names.claim(v.name) != v.name { fail GenError.Unsupported { why: "two types are called ${v.name}" } }
@@ -347,6 +433,11 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
         if names.claim(c.name) != c.name { fail GenError.Unsupported { why: "two types are called ${c.name}" } }
         known.counted.insert(c.name.clone(), c.is_refcounted)
         if c.inherits is .Some(parent) { known.parents.insert(c.name.clone(), parent.clone()) }
+    }
+    let containers = containers(api)?
+    for c in containers {
+        if names.claim(c.name) != c.name { fail GenError.Unsupported { why: "two types are called ${c.name}" } }
+        known.containers.insert(c.name.clone(), c.clone())
     }
     let enums: Vec<Enumeration> = []
     add_enums("", api.global_enums, mut names, mut known, mut enums)
@@ -378,5 +469,7 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
             }
         }
     }
-    Ir { values, enums, classes, methods, unsupported, constructors: text_constructors(api)? }
+    let items = items(methods, known)?
+    let hashes = container_hashes(api)?
+    Ir { values, containers, items, enums, classes, methods, unsupported, constructors: text_constructors(api)?, hashes }
 }

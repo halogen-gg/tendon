@@ -41,7 +41,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-MIN_TESTS = 19
+MIN_TESTS = 20
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 10
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
@@ -285,7 +285,7 @@ class Gate:
         dump = json.loads((self.api / "extension_api.json").read_text(encoding="utf-8"))
         manifest = json.loads(made["first"]["sdk/generated/manifest.json"])
         wanted = sorted(f"{c['name']}.{m['name']}" for c in dump["classes"] for m in c.get("methods", []))
-        calls = re.findall(rb'Godot\.call(?:_static|_many)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
+        calls = re.findall(rb'Godot\.call(?:_static|_many|_container)?\(\d+, c"(\w+)", c"(\w+)", ', made["first"]["sdk/generated/api.blood"])
         bound = [f"{c.decode()}.{m.decode()}" for c, m in calls]
         skipped = [name for names in manifest["unsupported"].values() for name in names]
         require(sorted(bound + skipped) == wanted, "some methods are neither bound nor listed as unsupported")
@@ -390,13 +390,13 @@ class Gate:
         text = self.play("nodes", *tendon.FIRST_SCAN, project=project)
         require("ERROR" not in text, "the editor reported an error")
         text = self.play("nodes", "--quit-after", "2000", project=project)
-        self.checks(text, 45)
+        self.checks(text, 68)
         require("leaked" not in text, "objects were leaked")
         require("ERROR" not in text.split("mistakes start")[0], "Godot reported an error")
-        for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "Cannot convert argument 1 from String to int",
+        for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "contains itself", "Cannot convert argument 1 from String to int",
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
-        return "45 checks from GDScript and Blood"
+        return "68 checks from GDScript and Blood"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""
@@ -409,7 +409,7 @@ class Gate:
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
         for _ in range(LAUNCHES):
             text = self.play("shutdown", "--quit-after", "2000", project=project)
-            self.checks(text, 45)
+            self.checks(text, 68)
             require("leaked" not in text and "never freed" not in text, "something was left behind at shutdown")
         api = self.work / "sdk" / "generated" / "api.blood"
         text = api.read_text(encoding="utf-8")

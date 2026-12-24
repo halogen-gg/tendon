@@ -125,6 +125,13 @@ pub struct Builtin {
     name: str
     enums: Option<Vec<EnumDef>>
     constructors: Vec<Constructor>
+    methods: Option<Vec<BuiltinMethod>>
+}
+
+@derive(std.Json)
+pub struct BuiltinMethod {
+    name: str
+    hash: u64
 }
 
 @derive(std.Json)

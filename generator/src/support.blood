@@ -34,10 +34,31 @@ pub const SUPPORT: str = """
         Float { value: f64 },
         Text { value: str },
         Object { value: Object },
+        Array { value: Vec<Variant> },
+        Dictionary { value: Dictionary },
         /// Something these bindings can't read yet, with its `raw.VARIANT_TYPE_*`.
         Other { kind: i32 },
         // VARIANTS
     }
+
+    /// A copy of a Godot dictionary, in Godot's order. Changing it changes nothing in Godot until you
+    /// pass it back.
+    pub struct Dictionary { entries: Vec<DictionaryEntry> }
+    pub struct DictionaryEntry { key: Variant, value: Variant }
+
+    pub fn Dictionary.new() -> Dictionary { Dictionary { entries: [] } }
+    /// The value under a text key.
+    pub fn Dictionary.get(this: Dictionary, key: str) -> Option<Variant> {
+        for e in this.entries { if is_text(e.key, key) { return .Some(e.value.clone()) } }
+        .None
+    }
+    pub fn Dictionary.set(mut this: Dictionary, key: str, value: Variant) {
+        for e in mut this.entries {
+            if is_text(e.key, key) { e.value = value.clone(); return }
+        }
+        this.entries.push(DictionaryEntry { key: Variant.Text { value: key.clone() }, value: value.clone() })
+    }
+    priv fn is_text(v: Variant, want: str) -> bool { match v { .Text { value } => value == want, _ => false } }
 
     /// A method to call later. Build one with `Object.callable`.
     pub struct Callable {
@@ -54,6 +75,13 @@ pub const SUPPORT: str = """
         priv fn close(frame: u64);
         priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
         priv fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64);
+        /// For a method that returns an array or dictionary of type `kind`.
+        priv fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, is_static: bool, id: u64, frame: u64, out: u64, kind: i32);
+        priv fn end_container(at: u64, kind: i32);
+        priv fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>);
+        priv fn get_array(at: u64) -> Vec<Variant>;
+        priv fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary);
+        priv fn get_dictionary(at: u64) -> Dictionary;
         priv fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant;
         priv fn construct(class: std.ffi.CStr) -> u64;
         priv fn singleton(class: std.ffi.CStr) -> u64;
@@ -282,6 +310,167 @@ pub const SUPPORT: str = """
         raw.Calls.call_name_in(t.address(raw.AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN), at, text)
     }
 
+    // Containers
+
+    /// Calls a builtin method such as `size`, looked up once per type. `hash` pins its signature.
+    priv fn call_builtin(base: u64, slot: u64, kind: i32, name: std.ffi.CStr, hash: i64, at: u64, args: u64, out: u64, count: i32) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let method = word(c.binds).read_at(slot)
+        if method == 0 {
+            let text = Context.reserve(base, 8)
+            c.table.string_name_new_with_latin1_chars(text, name.as_ptr(), 0)
+            method = c.table.variant_get_ptr_builtin_method(kind, text, hash)
+            raw.Calls.call_ptr_destructor(c.free_string_name, text)
+            Context.give_back(base, text)
+            if method == 0 { refuse(c.table, c"This engine lacks a method the bindings need", name) }
+            word(c.binds).write_at(slot, method)
+        }
+        raw.Calls.call_ptr_built_in_method(method, at, args, out, count)
+    }
+
+    /// An empty container at `at`, which must not hold one yet.
+    priv fn make(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+        raw.Calls.call_ptr_constructor(context(base).table.variant_get_ptr_constructor(kind, 0), at, 0)
+    }
+    priv fn end(base: u64, at: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+        raw.Calls.call_ptr_destructor(context(base).table.variant_get_ptr_destructor(kind), at)
+    }
+
+    priv fn length(base: u64, kind: i32, at: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let out = Context.reserve(base, 8)
+        word(out).write(0)
+        call_builtin(base, METHOD_SIZE + kind.to_u64(), kind, c"size", HASH_SIZE, at, 0, out, 0)
+        Context.give_back(base, out)
+        word(out).read()
+    }
+    priv fn resize(base: u64, kind: i32, at: u64, count: u64) needs { std.Unsafe, raw.Calls } {
+        // One argument address, the argument and the result.
+        let args = Context.reserve(base, 24)
+        word(args).write(args + 8)
+        word(args).write_at(1, count)
+        word(args).write_at(2, 0)
+        call_builtin(base, METHOD_RESIZE + kind.to_u64(), kind, c"resize", HASH_RESIZE, at, args, args + 16, 1)
+        Context.give_back(base, args)
+        if length(base, kind, at) != count { refuse(context(base).table, c"Out of memory", c"resize") }
+    }
+
+    /// Where a packed array that isn't empty keeps its items. Writing needs an array of its own.
+    priv fn first_item(t: raw.Table, kind: i32, at: u64, write: bool) -> u64 needs { std.Unsafe, raw.Calls } {
+        // FIRST
+        0
+    }
+    priv fn read_items<T: std.Copy>(base: u64, kind: i32, at: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
+        let count = length(base, kind, at)
+        if count == 0 { return [] }
+        let from = std.ffi.Ptr.from_raw<T>(first_item(context(base).table, kind, at, false))
+        [from.read_at(i) for i in 0..count]
+    }
+    priv fn write_items<T: std.Copy>(base: u64, kind: i32, at: u64, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
+        make(base, at, kind)
+        if list.len() == 0 { return }
+        resize(base, kind, at, list.len())
+        let to = std.ffi.MutPtr.from_raw<T>(first_item(context(base).table, kind, at, true))
+        for i in 0..list.len() {
+            let item = list[i]
+            to.write_at(i, move item)
+        }
+    }
+    priv fn read_texts(base: u64, kind: i32, at: u64) -> Vec<str> needs { std.Unsafe, raw.Calls } {
+        let count = length(base, kind, at)
+        let t = context(base).table
+        [read_text(t, t.packed_string_array_operator_index_const(at, i.to_i64())) for i in 0..count]
+    }
+    priv fn write_texts(base: u64, kind: i32, at: u64, list: Vec<str>) needs { std.Unsafe, raw.Calls } {
+        make(base, at, kind)
+        if list.len() == 0 { return }
+        resize(base, kind, at, list.len())
+        let t = context(base).table
+        // The new strings are empty and own nothing, so they can be written over.
+        for i in 0..list.len() { write_text(t, t.packed_string_array_operator_index(at, i.to_i64()), list[i]) }
+    }
+
+    /// Notes that the container at `at` is being read, inside the one noted at `above`. Godot's arrays
+    /// can contain themselves, which has no copy.
+    priv fn step_into(base: u64, at: u64, above: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let same = word(at).read()
+        let depth: u64 = 0
+        let next = above
+        while next != 0 {
+            depth += 1
+            if word(next).read_at(1) == same { refuse(context(base).table, c"This array or dictionary contains itself", c"step_into") }
+            next = word(next).read()
+        }
+        if depth >= 100 { refuse(context(base).table, c"Arrays or dictionaries nested more than 100 deep", c"step_into") }
+        let note = Context.reserve(base, 16)
+        word(note).write(above)
+        word(note).write_at(1, same)
+        note
+    }
+    priv fn read_array(base: u64, at: u64, above: u64) -> Vec<Variant> needs { std.Unsafe, raw.Calls } {
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        if count == 0 { return [] }
+        let note = step_into(base, at, above)
+        let t = context(base).table
+        let out: Vec<Variant> = []
+        for i in 0..count { out.push(read_nested(base, t.array_operator_index_const(at, i.to_i64()), note)) }
+        Context.give_back(base, note)
+        out
+    }
+    priv fn write_array(base: u64, at: u64, list: Vec<Variant>) needs { std.Unsafe, raw.Calls } {
+        make(base, at, raw.VARIANT_TYPE_ARRAY)
+        if list.len() == 0 { return }
+        resize(base, raw.VARIANT_TYPE_ARRAY, at, list.len())
+        let t = context(base).table
+        for i in 0..list.len() { write_variant(base, t.array_operator_index(at, i.to_i64()), list[i]) }
+    }
+    priv fn read_dictionary(base: u64, at: u64, above: u64) -> Dictionary needs { std.Unsafe, raw.Calls } {
+        let out: Vec<DictionaryEntry> = []
+        let note = step_into(base, at, above)
+        let lists = Context.reserve(base, 16)
+        let keys = lists
+        let values = lists + 8
+        make(base, keys, raw.VARIANT_TYPE_ARRAY)
+        make(base, values, raw.VARIANT_TYPE_ARRAY)
+        call_builtin(base, METHOD_KEYS, raw.VARIANT_TYPE_DICTIONARY, c"keys", HASH_KEYS, at, 0, keys, 0)
+        call_builtin(base, METHOD_VALUES, raw.VARIANT_TYPE_DICTIONARY, c"values", HASH_VALUES, at, 0, values, 0)
+        let t = context(base).table
+        for i in 0..length(base, raw.VARIANT_TYPE_ARRAY, keys) {
+            let key = read_nested(base, t.array_operator_index_const(keys, i.to_i64()), note)
+            out.push(DictionaryEntry { key, value: read_nested(base, t.array_operator_index_const(values, i.to_i64()), note) })
+        }
+        end(base, keys, raw.VARIANT_TYPE_ARRAY)
+        end(base, values, raw.VARIANT_TYPE_ARRAY)
+        Context.give_back(base, note)
+        Dictionary { entries: out }
+    }
+    priv fn write_dictionary(base: u64, at: u64, value: Dictionary) needs { std.Unsafe, raw.Calls } {
+        make(base, at, raw.VARIANT_TYPE_DICTIONARY)
+        let t = context(base).table
+        let key = Context.reserve(base, raw.SIZE_VARIANT)
+        for e in value.entries {
+            write_variant(base, key, e.key)
+            // Adds the key if it's new.
+            let place = t.dictionary_operator_index(at, key)
+            t.variant_destroy(place)
+            write_variant(base, place, e.value)
+            t.variant_destroy(key)
+        }
+        Context.give_back(base, key)
+    }
+
+    /// Takes the container out of a Variant, into memory `end` and `give_back` clean up.
+    priv fn unwrap(base: u64, at: u64, kind: i32) -> u64 needs { std.Unsafe, raw.Calls } {
+        let inside = Context.reserve(base, 16)
+        raw.Calls.call_type_from_variant_constructor_func(context(base).table.get_variant_to_type_constructor(kind), inside, at)
+        inside
+    }
+    /// Makes a Variant at `at` of the container in `inside`, and cleans that up.
+    priv fn wrap(base: u64, at: u64, inside: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+        raw.Calls.call_variant_from_type_constructor_func(context(base).table.get_variant_from_type_constructor(kind), at, inside)
+        end(base, inside, kind)
+        Context.give_back(base, inside)
+    }
+
     /// Writes `value` over the memory at `at`, which must not hold a Variant that owns anything.
     pub fn write_variant(base: u64, at: u64, value: Variant) needs { std.Unsafe, raw.Calls } {
         let c = context(base)
@@ -293,18 +482,42 @@ pub const SUPPORT: str = """
             .Int { value } => { std.ffi.MutPtr.from_raw<i64>(s).write(value); raw.VARIANT_TYPE_INT }
             .Float { value } => { std.ffi.MutPtr.from_raw<f64>(s).write(value); raw.VARIANT_TYPE_FLOAT }
             .Text { value } => { write_text(c.table, s, value); raw.VARIANT_TYPE_STRING }
-            .Object { value } => { word(s).write(live(base, value.id, c"write_variant")); raw.VARIANT_TYPE_OBJECT }
+            .Object { value } => {
+                if value.id == 0 { c.table.variant_new_nil(at); return }
+                word(s).write(live(base, value.id, c"write_variant"))
+                raw.VARIANT_TYPE_OBJECT
+            }
+            .Array { value } => { let b = Context.reserve(base, 16); write_array(base, b, value); wrap(base, at, b, raw.VARIANT_TYPE_ARRAY); return }
+            .Dictionary { value } => { let b = Context.reserve(base, 16); write_dictionary(base, b, value); wrap(base, at, b, raw.VARIANT_TYPE_DICTIONARY); return }
             // WRITE
         }
         raw.Calls.call_variant_from_type_constructor_func(c.table.get_variant_from_type_constructor(kind), at, s)
         if kind == raw.VARIANT_TYPE_STRING { raw.Calls.call_ptr_destructor(c.free_string, s) }
     }
 
-    pub fn read_variant(base: u64, at: u64) -> Variant needs { std.Unsafe, raw.Calls } {
+    pub fn read_variant(base: u64, at: u64) -> Variant needs { std.Unsafe, raw.Calls } { read_nested(base, at, 0) }
+
+    /// `above` is the note of the container this Variant is in, or 0.
+    priv fn read_nested(base: u64, at: u64, above: u64) -> Variant needs { std.Unsafe, raw.Calls } {
         let c = context(base)
         let kind = c.table.variant_get_type(at)
         let text = kind == raw.VARIANT_TYPE_STRING || kind == raw.VARIANT_TYPE_STRING_NAME || kind == raw.VARIANT_TYPE_NODE_PATH
         if kind == raw.VARIANT_TYPE_NIL { return Variant.Nil }
+        if kind == raw.VARIANT_TYPE_ARRAY {
+            let b = unwrap(base, at, kind)
+            let value = read_array(base, b, above)
+            end(base, b, kind)
+            Context.give_back(base, b)
+            return Variant.Array { value }
+        }
+        if kind == raw.VARIANT_TYPE_DICTIONARY {
+            let b = unwrap(base, at, kind)
+            let value = read_dictionary(base, b, above)
+            end(base, b, kind)
+            Context.give_back(base, b)
+            return Variant.Dictionary { value }
+        }
+        // PACKED
         if !text && !readable(kind) { return Variant.Other { kind } }
         let s = c.top
         if s + 64 > c.end { refuse(c.table, c"Too many nested engine calls", c"read_variant") }
@@ -338,6 +551,17 @@ pub const SUPPORT: str = """
             if out != 0 { word(out).write(0) }
             send(base, bind(base, method, class, name, hash), 0, frame, out)
         }
+        fn call_container(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, is_static: bool, id: u64, frame: u64, out: u64, kind: i32) {
+            let object = if is_static { 0 } else { live(base, id, name) }
+            let b = bind(base, method, class, name, hash)
+            make(base, out, kind)
+            send(base, b, object, frame, out)
+        }
+        fn end_container(at: u64, kind: i32) { end(base, at, kind) }
+        fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>) { point(frame, slot, at); write_array(base, frame + at, value) }
+        fn get_array(at: u64) -> Vec<Variant> { read_array(base, at, 0) }
+        fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary) { point(frame, slot, at); write_dictionary(base, frame + at, value) }
+        fn get_dictionary(at: u64) -> Dictionary { read_dictionary(base, at, 0) }
         fn call_many(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, first: Vec<Variant>, more: Vec<Variant>) -> Variant {
             let object = live(base, id, name)
             let b = bind(base, method, class, name, hash)

@@ -35,9 +35,17 @@ gone, so eight bytes per start are kept on purpose to say so. Everything else is
 
 Text crosses as `str`. The strings Godot needs are made for one call and freed after it. If a call is refused after its text was made, for example because another argument is a freed object, those few bytes stay allocated.
 
+## Arrays and dictionaries
+
+They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<godot.Variant>`, a typed array a `Vec` of its type, and a `Dictionary` a list of entries in Godot's order. Nothing has to be freed, and changing a copy changes nothing in Godot until it is passed back. In Godot these are shared, so this differs from GDScript on purpose.
+
+- A null object in a typed array is a handle that is not alive.
+- An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
+- Like with text, a call refused halfway leaves its copy allocated.
+
 ## Not supported yet
 
-- Methods that use arrays, dictionaries or packed arrays, about 1,150 of them. `sdk/generated/manifest.json` lists every method left out and why.
+- 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
 - Text and objects as properties, and objects as the result of a Blood method.
 - Overriding virtual methods other than `_enter_tree`, `_ready`, `_process`, `_physics_process` and `_exit_tree`.
 - Running in the editor. The editor shows placeholders with the right properties and defaults.

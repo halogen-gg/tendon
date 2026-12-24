@@ -70,6 +70,8 @@ pub fn Greeter.ready(mut g: Greeter, me: godot.Label) needs { godot.Godot } {
 - If a callback fails, for example by reading past the end of a list, it stops, Godot logs why, and the
   node is as it was before the callback.
 - While a node is running, nobody can call it, itself included. Use `call_deferred` for that.
+- Arrays and dictionaries are copies. Change one, then set it back, as with
+  `let p = line.get_points()` and `line.set_points(p)`.
 - Keep a `RefCounted` object longer than one callback with `keep()`, and give it back with `release()`.
 
 [Decision 4](decisions/0004-nodes.md) explains why, and lists what isn't supported yet.

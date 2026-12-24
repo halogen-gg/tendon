@@ -14,6 +14,10 @@
       ],
       "methods": [
         { "name": "report", "returns": "String" },
+        { "name": "copies", "returns": "String" },
+        { "name": "read_meta", "arguments": [{ "name": "key", "type": "String" }], "returns": "String" },
+        { "name": "pass_freed_in_array" },
+        { "name": "churn", "arguments": [{ "name": "times", "type": "int" }] },
         { "name": "calls", "returns": "String" },
         { "name": "mix", "arguments": [{ "name": "a", "type": "int" }, { "name": "b", "type": "float" }, { "name": "c", "type": "bool" }], "returns": "float" },
         { "name": "echo", "arguments": [{ "name": "text", "type": "String" }], "returns": "String" },
