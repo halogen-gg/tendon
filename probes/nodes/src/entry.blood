@@ -19,6 +19,9 @@ pub extern service Symbols {
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_job") fn job_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+    @c_symbol("tendon_job_over") fn job_over_ptr() -> std.ffi.CFn<fn(u64, u64, i64, u64, std.ffi.MutPtr<godot.raw.CallError>) -> ()>;
+    @c_symbol("tendon_guarded_job") fn guarded_job_ptr() -> std.ffi.CFn<fn(u64) -> u64>;
 }
 
 /// The guarded functions below, by address.
@@ -34,6 +37,7 @@ pub extern service Guarded {
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
     @indirect fn convert(fp: u64, to: u64, from: u64);
+    @indirect fn job(fp: u64, at: u64) -> u64;
 }
 
 /// The symbol Godot loads. Returns 0, having changed nothing, if this engine doesn't fit.
@@ -66,6 +70,7 @@ pub fn initialize(userdata: u64, level: i32) {
 pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+        if level == godot.raw.INITIALIZATION_SCENE && rt.user() != 0 { provide { godot.Godot.At(rt.user()) } { rt.finish_jobs() } }
         if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
         if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
     } }
@@ -77,7 +82,7 @@ pub fn guarded_register(userdata: u64) {
 }
 
 priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(25, 86, 64) { return }
+    if !rt.begin_classes(26, 107, 64) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -350,7 +355,63 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(85, 23, c"set_target", c"TendonGuide.target", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(84, 23, c"")
     rt.add_property(23, c"target", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", 34, c"Node2D", c"set_target", c"get_target")
-    rt.add_class(24, c"TendonBroken", c"Node", std.mem.size_of<nodes.Broken>(), functions)
+    rt.add_class(24, c"TendonWorker", c"Node", std.mem.size_of<nodes.Worker>(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_argument(c"value", godot_runtime.ANY, c"")
+    rt.add_signal(24, c"answered")
+    rt.add_method(86, 24, c"count", c"TendonWorker.count", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(87, 24, c"thread", c"TendonWorker.thread", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(88, 24, c"start_three", c"TendonWorker.start_three", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"a", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_argument(c"b", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(89, 24, c"start_add", c"TendonWorker.start_add", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(89, 0, c"TendonWorker.add", godot.raw.VARIANT_TYPE_INT, c"_add_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(90, 24, c"_add_finished", c"TendonWorker.add_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(91, 24, c"start_which_thread", c"TendonWorker.start_which_thread", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(91, 1, c"TendonWorker.which_thread", godot.raw.VARIANT_TYPE_INT, c"_which_thread_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(92, 24, c"_which_thread_finished", c"TendonWorker.which_thread_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"text", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_method(93, 24, c"start_shout", c"TendonWorker.start_shout", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(93, 2, c"TendonWorker.shout", godot.raw.VARIANT_TYPE_STRING, c"_shout_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(94, 24, c"_shout_finished", c"TendonWorker.shout_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"on", godot.raw.VARIANT_TYPE_BOOL, c"")
+    rt.add_method(95, 24, c"start_flip", c"TendonWorker.start_flip", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(95, 3, c"TendonWorker.flip", godot.raw.VARIANT_TYPE_BOOL, c"_flip_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(96, 24, c"_flip_finished", c"TendonWorker.flip_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"where", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"")
+    rt.add_argument(c"by", godot.raw.VARIANT_TYPE_VECTOR3, c"")
+    rt.add_argument(c"times", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(97, 24, c"start_push", c"TendonWorker.start_push", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(97, 4, c"TendonWorker.push", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"_push_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(98, 24, c"_push_finished", c"TendonWorker.push_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"numbers", godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY, c"")
+    rt.add_argument(c"names", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"")
+    rt.add_method(99, 24, c"start_sort", c"TendonWorker.start_sort", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(99, 5, c"TendonWorker.sort", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"_sort_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(100, 24, c"_sort_finished", c"TendonWorker.sort_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"points", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"")
+    rt.add_argument(c"by", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(101, 24, c"start_scale", c"TendonWorker.start_scale", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(101, 6, c"TendonWorker.scale", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"_scale_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(102, 24, c"_scale_finished", c"TendonWorker.scale_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"n", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(103, 24, c"start_fussy", c"TendonWorker.start_fussy", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(103, 7, c"TendonWorker.fussy", godot.raw.VARIANT_TYPE_INT, c"_fussy_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(104, 24, c"_fussy_finished", c"TendonWorker.fussy_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"rounds", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(105, 24, c"start_slow", c"TendonWorker.start_slow", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(105, 8, c"TendonWorker.slow", godot.raw.VARIANT_TYPE_INT, c"_slow_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(106, 24, c"_slow_finished", c"TendonWorker.slow_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_class(25, c"TendonBroken", c"Node", std.mem.size_of<nodes.Broken>(), functions)
 }
 
 @c_fn("tendon_create")
@@ -501,6 +562,11 @@ pub fn guarded_create(class: u64, notify: u8) -> u64 {
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Guide>(m.state).write(first) }
             }
             24 => {
+                let first = nodes.Worker.new()
+                made = godot_runtime.begin_node(class)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Worker>(m.state).write(first) }
+            }
+            25 => {
                 let first = nodes.Broken.new()
                 made = godot_runtime.begin_node(class)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<nodes.Broken>(m.state).write(first) }
@@ -653,6 +719,10 @@ pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64, node: u6
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         // Read field by field: a record is 200 bytes, and copying it costs as much as a small method.
         let at = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata)
+        if at.read().job != 0 {
+            provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(at.read().runtime).user()) } { godot_runtime.start_job(at.read(), handle, args) }
+            return 1
+        }
         if at.read().open == 0 {
             godot_runtime.kept_ptrcall(at.read(), handle, args, ret)
             return 1
@@ -704,11 +774,15 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
-                        let why = godot_runtime.Traps.message(message)
-                        // Before the error, because a script can listen to errors and call Blood again.
+                        // A script can listen to errors and call Blood again. While `calls` is not 0, that
+                        // leaves alone what this call had unpacked. Cleaning up first would lose the message.
+                        let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                        let before = std.ffi.load_unchecked<u64>(busy)
+                        std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        std.ffi.store_unchecked<u64>(busy, before)
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                     }
                 }
             }
@@ -737,6 +811,10 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
             return 1
         }
         let m = at.read()
+        if m.job != 0 {
+            provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(m.runtime).user()) } { godot_runtime.start_job_by_name(m, handle, args, count, status) }
+            return 1
+        }
         if m.open == 0 {
             godot_runtime.kept_call(m, handle, args, count, ret, status)
             return 1
@@ -1520,6 +1598,105 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             godot_runtime.ret_text(e, ret, nodes.Guide.target_name(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<nodes.Guide>(e.state).write(s) }
         }
+        86 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, nodes.Worker.count(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        87 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, nodes.Worker.thread(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        88 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            nodes.Worker.start_three(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        90 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 0, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.add_done(mut s, me, godot_runtime.arg_plain<i64>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        92 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 1, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.which_thread_done(mut s, me, godot_runtime.arg_plain<i64>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        94 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 2, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.shout_done(mut s, me, godot_runtime.arg_text(e, given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        96 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 3, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.flip_done(mut s, me, godot_runtime.arg_bool(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        98 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 4, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.push_done(mut s, me, godot_runtime.arg_plain<godot.Transform3D>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        100 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 5, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.sort_done(mut s, me, godot_runtime.arg_texts(e, given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        102 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 6, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.scale_done(mut s, me, godot_runtime.arg_items<godot.Vector2>(e, given, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        104 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 7, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.fussy_done(mut s, me, godot_runtime.arg_plain<i64>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
+        106 => {
+            let s = std.ffi.Ptr.from_raw<nodes.Worker>(e.state).read()
+            let me = godot.Node.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 8, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                nodes.Worker.slow_done(mut s, me, godot_runtime.arg_plain<i64>(given, 0))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Worker>(e.state).write(s) }
+        }
         _ => {}
     }
 }
@@ -1797,6 +1974,54 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
         let ordinary = m.ordinary_call
         if ordinary != 0 { Guarded.ordinary_call(ordinary, userdata, handle, args, count, ret, error) }
     } }
+}
+/// On one of Godot's worker threads.
+@c_fn("tendon_job")
+pub fn job(at: u64) {
+    provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
+        let calls = std.ffi.Ptr.from_raw<godot_runtime.Guarded>(at).read()
+        let done = Guarded.job(calls.first, at) != 0
+        if !done && godot_runtime.Traps.trapped(calls.trapped) != 0 {
+            godot_runtime.Traps.print_error(calls.print_error, godot_runtime.Traps.message(calls.message), calls.label, calls.label, 0, 0)
+        }
+        godot_runtime.tell(at, done)
+    } }
+}
+
+/// On the main thread again. Also after a job that trapped, so that the next one can start.
+@c_fn("tendon_job_over")
+pub fn job_over(door: u64, args: u64, count: i64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        if !error.is_null() { error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 }) }
+        let .Some(rt) = godot_runtime.Runtime.behind(door) else { return }
+        if rt.user() == 0 { return }
+        provide { godot.Godot.At(rt.user()) } { rt.deliver(args) }
+    } }
+}
+
+@c_fn("tendon_guarded_job")
+pub fn guarded_job(at: u64) -> u64 {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let c = godot_runtime.enter_job(at)
+        run_job(c.entered, c.which, c.args, c.ret)
+        1
+    } }
+}
+
+/// Without `godot.Godot`, because the engine belongs to the main thread.
+priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {
+    match which {
+        0 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.add(godot_runtime.arg_plain<i64>(args, 0), godot_runtime.arg_plain<i64>(args, 1))),
+        1 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.which_thread()),
+        2 => godot_runtime.ret_text(e, ret, nodes.Worker.shout(godot_runtime.arg_text(e, args, 0))),
+        3 => godot_runtime.ret_bool(ret, nodes.Worker.flip(godot_runtime.arg_bool(args, 0))),
+        4 => godot_runtime.ret_plain<godot.Transform3D>(ret, nodes.Worker.push(godot_runtime.arg_plain<godot.Transform3D>(args, 0), godot_runtime.arg_plain<godot.Vector3>(args, 1), godot_runtime.arg_plain<f64>(args, 2))),
+        5 => godot_runtime.ret_texts(e, ret, nodes.Worker.sort(godot_runtime.arg_items<i64>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY), godot_runtime.arg_texts(e, args, 1))),
+        6 => godot_runtime.ret_items<godot.Vector2>(e, ret, nodes.Worker.scale(godot_runtime.arg_items<godot.Vector2>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY), godot_runtime.arg_plain<f64>(args, 1)), godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY),
+        7 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.fussy(godot_runtime.arg_plain<i64>(args, 0))),
+        8 => godot_runtime.ret_plain<i64>(ret, nodes.Worker.slow(godot_runtime.arg_plain<i64>(args, 0))),
+        _ => {}
+    }
 }
 priv fn object_Node(id: u64) -> Option<godot.Node> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node.from_id(id)) } }
 

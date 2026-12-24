@@ -7,6 +7,10 @@
 - Games can be built for Godot 4.7 too, with `--godot 4.7`. 4.8 stays the default
 - 27 more overridable methods, 64 in all: pathfinding costs, style boxes, text editing, text effects, generated
   meshes, resources, physical bones, viewport input, and the box around a 3D object
+- Jobs: functions in Blood that run on another thread and hand their result to the node
+- Fixed: the error of a method that failed was empty if a script had called it by name
+- Fixed: a method that was given an object a script had already freed, alone or in an array or dictionary, could
+  read memory that belonged to something else. That could leak or crash
 - Fixed: Godot crashed while closing if it had refused an extension built for another version
 - A method or callback called `copy` or `clone` is `copy_` or `clone_` in Blood, which keeps those names for itself.
   Before, a game with one didn't build

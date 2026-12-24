@@ -127,6 +127,40 @@ pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
 }
 ```
 
+### Jobs
+
+Work that takes longer than a frame can run on another thread. List it under `jobs` in `nodes.json`, like a
+method:
+
+```json
+"jobs": [{ "name": "scale", "arguments": [{ "name": "points", "type": "PackedVector2Array" }, { "name": "by", "type": "float" }], "returns": "PackedVector2Array" }]
+```
+
+Then write two functions. The first does the work, the second gets the result:
+
+```blood
+pub fn Worker.scale(points: Vec<godot.Vector2>, by: f64) -> Vec<godot.Vector2> {
+    let out: Vec<godot.Vector2> = []
+    for p in points { out.push(godot.Vector2 { x: p.x * by.to_f32(), y: p.y * by.to_f32() }) }
+    out
+}
+pub fn Worker.scale_done(mut s: Worker, me: godot.Node, points: Vec<godot.Vector2>) needs { godot.Godot } { answer(mut s, me, "scale", godot.Variant.PackedVector2Array { value: points.clone() }) }
+```
+
+Start it with `Worker.start_scale(me, points, 2.0)`, or from a script with `worker.start_scale(points, 2.0)`.
+Tendon writes that function.
+
+- The first function has no node and no `godot.Godot`, because the engine belongs to the main thread. Using it
+  there doesn't compile.
+- A job works on copies of its arguments. It can take and return numbers, text, value types such as `Vector2`, and
+  packed arrays.
+- Results come in the order the jobs end, in a later frame or at the end of this one.
+- If the node is freed, its result is dropped. If a job fails, the error is logged and there is no result.
+- Jobs share Godot's worker threads. About a third of them take jobs, which the project setting
+  `threading/worker_pool/low_priority_thread_ratio` changes. The other jobs wait.
+- When the game quits, running jobs are finished first and waiting ones are dropped. A job can't be stopped, so
+  split up one that takes seconds.
+
 ### Vectors
 
 `godot.Vector2` and `godot.Vector3` have the usual math. It runs in Blood without asking Godot, and gives the

@@ -2,7 +2,7 @@ extends Node
 ## Calls every method and property of the Blood classes with random values, many of them wrong. Nothing may
 ## crash, leak or stop working. The same seed makes the same calls: `-- --seed=N`.
 
-const CALLS := 20000
+const CALLS := 21000
 const SKIP := ["TendonBroken"]
 ## `churn` repeats its work as often as it is told, which can be four billion times. `classes` starts a
 ## timer that lives for five seconds.

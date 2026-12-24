@@ -94,9 +94,10 @@ def environment():
 
 
 def own_temp(folder):
-    """Variables that make Godot put its temporary files here. While exporting, it writes the project's
-    settings to a file that has the same name for every project, so two exports at once can mix them up."""
-    return dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(folder))
+    """Variables that make Godot put its files here. While exporting, it writes the project's settings to a
+    temporary file that has the same name for every project, and every editor shares one file with the user's
+    own settings, so two exports at once can get in each other's way."""
+    return dict.fromkeys(("TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"), str(folder))
 
 
 def run(*cmd, cwd=None, env={}):

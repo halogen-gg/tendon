@@ -149,6 +149,26 @@ pub const SUPPORT: str = """
         })
     }
 
+    /// A context for another thread: `stack` is its own, and it can only work with values it owns.
+    pub fn Context.apart(base: u64, stack: u64, bytes: u64) -> Context needs { std.Unsafe } {
+        Context { top: stack, end: stack + bytes, calls: 0, held: 0, held_count: 0, held_capacity: 0, own_id: 0, own_object: 0, ..context(base) }
+    }
+    /// Looks up what reading and writing a container needs.
+    pub fn Context.warm(base: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+        let at = Context.reserve(base, 16)
+        make(base, at, kind)
+        resize(base, kind, at, length(base, kind, at))
+        end(base, at, kind)
+        Context.give_back(base, at)
+    }
+    /// Calls a method of the Variant at `on`. Everything is an address.
+    pub fn Context.call_by_name(base: u64, on: u64, name: u64, args: u64, count: i64, ret: u64, error: u64) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        word(base).write_at(4, c.calls + 1)
+        c.table.variant_call(on, name, args, count, ret, std.ffi.MutPtr.from_raw<raw.CallError>(error))
+        word(base).write_at(4, c.calls)
+    }
+
     /// Call at the start of a callback, with the address frames start at. A callback that trapped
     /// never gave its frame back. Only one that Godot called directly can know that nothing is in use.
     pub fn Context.enter(base: u64, stack: u64) needs { std.Unsafe } {
@@ -527,6 +547,13 @@ pub const SUPPORT: str = """
         Context.give_back(base, key)
     }
 
+    /// The object in the Variant at `at`, or 0 if it is gone. Godot's own conversion gives back the address of a
+    /// freed object without a word, and by then something else can be there.
+    pub fn object_in(t: raw.Table, at: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let id = t.variant_get_object_instance_id(at)
+        if id == 0 { 0 } else { t.object_get_instance_from_id(id) }
+    }
+
     /// Takes the container out of a Variant, into memory `end` and `give_back` clean up.
     priv fn unwrap(base: u64, at: u64, kind: i32) -> u64 needs { std.Unsafe, raw.Calls } {
         let inside = Context.reserve(base, 16)
@@ -587,6 +614,10 @@ pub const SUPPORT: str = """
             return Variant.Dictionary { value }
         }
         // PACKED
+        if kind == raw.VARIANT_TYPE_OBJECT {
+            let id = adopt(base, object_in(c.table, at), false)
+            return if id == 0 { Variant.Nil } else { Variant.Object { value: Object { id } } }
+        }
         if !text && !readable(kind) { return Variant.Other { kind } }
         let s = c.top
         if s + 64 > c.end { refuse(c.table, c"Too many nested engine calls", c"read_variant") }
@@ -602,8 +633,7 @@ pub const SUPPORT: str = """
         if kind == raw.VARIANT_TYPE_INT { return Variant.Int { value: std.ffi.Ptr.from_raw<i64>(s).read() } }
         if kind == raw.VARIANT_TYPE_FLOAT { return Variant.Float { value: std.ffi.Ptr.from_raw<f64>(s).read() } }
         // READ
-        let id = adopt(base, word(s).read(), false)
-        if id == 0 { Variant.Nil } else { Variant.Object { value: Object { id } } }
+        Variant.Nil
     }
 
     /// `base` is the address of a `Context`.

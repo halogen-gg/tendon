@@ -107,6 +107,20 @@
     { "name": "TendonGuide", "parent": "Node", "state": "nodes.Guide",
       "properties": [{ "name": "target", "type": "Node2D" }],
       "methods": [{ "name": "target_name", "returns": "String" }] },
+    { "name": "TendonWorker", "parent": "Node", "state": "nodes.Worker",
+      "methods": [{ "name": "count", "returns": "int" }, { "name": "thread", "returns": "int" }, { "name": "start_three" }],
+      "signals": [{ "name": "answered", "arguments": [{ "name": "job", "type": "String" }, { "name": "value", "type": "Variant" }] }],
+      "jobs": [
+        { "name": "add", "arguments": [{ "name": "a", "type": "int" }, { "name": "b", "type": "int" }], "returns": "int" },
+        { "name": "which_thread", "returns": "int" },
+        { "name": "shout", "arguments": [{ "name": "text", "type": "String" }], "returns": "String" },
+        { "name": "flip", "arguments": [{ "name": "on", "type": "bool" }], "returns": "bool" },
+        { "name": "push", "arguments": [{ "name": "where", "type": "Transform3D" }, { "name": "by", "type": "Vector3" }, { "name": "times", "type": "float" }], "returns": "Transform3D" },
+        { "name": "sort", "arguments": [{ "name": "numbers", "type": "PackedInt64Array" }, { "name": "names", "type": "PackedStringArray" }], "returns": "PackedStringArray" },
+        { "name": "scale", "arguments": [{ "name": "points", "type": "PackedVector2Array" }, { "name": "by", "type": "float" }], "returns": "PackedVector2Array" },
+        { "name": "fussy", "arguments": [{ "name": "n", "type": "int" }], "returns": "int" },
+        { "name": "slow", "arguments": [{ "name": "rounds", "type": "int" }], "returns": "int" }
+      ] },
     { "name": "TendonBroken", "parent": "Node", "state": "nodes.Broken" }
   ]
 }

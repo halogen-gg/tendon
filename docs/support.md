@@ -23,8 +23,8 @@ compiler.
 - A text effect in Blood works with `RichTextLabel.push_customfx`, but not as a BBCode tag. Godot asks only scripts
   for the name of the tag.
 - A Blood class can't extend another Blood class.
-- Blood code runs on the main thread only. That includes loading a resource written in Blood with
-  `ResourceLoader.load_threaded_request`.
+- Blood code runs on the main thread, except for [jobs](getting-started.md#jobs), which can't use the engine. A
+  resource written in Blood can't be loaded with `ResourceLoader.load_threaded_request`.
 - Blood code doesn't run in the editor. The inspector shows the properties.
 - After a build, Godot has to be started again. There is no hot reload.
 - Arrays and dictionaries are copied on every call. Large ones cost time.

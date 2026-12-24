@@ -56,3 +56,48 @@ pub fn Guide.target(me: godot.Node) -> Option<godot.Node2D> needs { godot.Godot 
 pub fn Guide.set_target(me: godot.Node, value: Option<godot.Node2D>) needs { godot.Godot } {
     me.as_object().set("target", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
+
+/// Runs `add` on another thread. `add_done` gets its result.
+pub fn Worker.start_add(me: godot.Node, a: i64, b: i64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_add", [godot.Variant.Int { value: a }, godot.Variant.Int { value: b }])
+}
+
+/// Runs `which_thread` on another thread. `which_thread_done` gets its result.
+pub fn Worker.start_which_thread(me: godot.Node) needs { godot.Godot } {
+    let _ = me.as_object().call("start_which_thread", [])
+}
+
+/// Runs `shout` on another thread. `shout_done` gets its result.
+pub fn Worker.start_shout(me: godot.Node, text: str) needs { godot.Godot } {
+    let _ = me.as_object().call("start_shout", [godot.Variant.Text { value: text.clone() }])
+}
+
+/// Runs `flip` on another thread. `flip_done` gets its result.
+pub fn Worker.start_flip(me: godot.Node, on: bool) needs { godot.Godot } {
+    let _ = me.as_object().call("start_flip", [godot.Variant.Bool { value: on }])
+}
+
+/// Runs `push` on another thread. `push_done` gets its result.
+pub fn Worker.start_push(me: godot.Node, where: godot.Transform3D, by: godot.Vector3, times: f64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_push", [godot.Variant.Transform3D { value: where }, godot.Variant.Vector3 { value: by }, godot.Variant.Float { value: times }])
+}
+
+/// Runs `sort` on another thread. `sort_done` gets its result.
+pub fn Worker.start_sort(me: godot.Node, numbers: Vec<i64>, names: Vec<str>) needs { godot.Godot } {
+    let _ = me.as_object().call("start_sort", [godot.Variant.PackedInt64Array { value: numbers.clone() }, godot.Variant.PackedStringArray { value: names.clone() }])
+}
+
+/// Runs `scale` on another thread. `scale_done` gets its result.
+pub fn Worker.start_scale(me: godot.Node, points: Vec<godot.Vector2>, by: f64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_scale", [godot.Variant.PackedVector2Array { value: points.clone() }, godot.Variant.Float { value: by }])
+}
+
+/// Runs `fussy` on another thread. `fussy_done` gets its result.
+pub fn Worker.start_fussy(me: godot.Node, n: i64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_fussy", [godot.Variant.Int { value: n }])
+}
+
+/// Runs `slow` on another thread. `slow_done` gets its result.
+pub fn Worker.start_slow(me: godot.Node, rounds: i64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_slow", [godot.Variant.Int { value: rounds }])
+}

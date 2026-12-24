@@ -423,11 +423,15 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
-                        let why = godot_runtime.Traps.message(message)
-                        // Before the error, because a script can listen to errors and call Blood again.
+                        // A script can listen to errors and call Blood again. While `calls` is not 0, that
+                        // leaves alone what this call had unpacked. Cleaning up first would lose the message.
+                        let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                        let before = std.ffi.load_unchecked<u64>(busy)
+                        std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        std.ffi.store_unchecked<u64>(busy, before)
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                     }
                 }
             }

@@ -1,0 +1,70 @@
+/// Jobs of every type, on and off the main thread. `jobs.gd` starts them and looks at the answers.
+namespace nodes
+
+@derive(Copy)
+pub struct Worker { answers: i64 = 0 }
+pub fn Worker.new() -> Worker { Worker { } }
+
+priv fn answer(mut s: Worker, me: godot.Node, name: str, value: godot.Variant) needs { godot.Godot } {
+    s.answers += 1
+    let _ = me.as_object().emit_signal("answered", [godot.Variant.Text { value: name.clone() }, value.clone()])
+}
+pub fn Worker.count(mut s: Worker, me: godot.Node) -> i64 { s.answers }
+pub fn Worker.thread(mut s: Worker, me: godot.Node) -> i64 { std.perf.thread_id().to_i64() }
+/// Starts jobs from Blood, while this node is running.
+pub fn Worker.start_three(mut s: Worker, me: godot.Node) needs { godot.Godot } {
+    Worker.start_add(me, 1, 2)
+    Worker.start_sort(me, [3, 1, 2], ["b", "a"])
+    Worker.start_shout(me, "from Blood")
+}
+
+pub fn Worker.add(a: i64, b: i64) -> i64 { a + b }
+pub fn Worker.add_done(mut s: Worker, me: godot.Node, sum: i64) needs { godot.Godot } { answer(mut s, me, "add", godot.Variant.Int { value: sum }) }
+
+pub fn Worker.which_thread() -> i64 { std.perf.thread_id().to_i64() }
+pub fn Worker.which_thread_done(mut s: Worker, me: godot.Node, id: i64) needs { godot.Godot } { answer(mut s, me, "which_thread", godot.Variant.Int { value: id }) }
+
+pub fn Worker.shout(text: str) -> str { "${text.replace("o", "O")}!" }
+pub fn Worker.shout_done(mut s: Worker, me: godot.Node, text: str) needs { godot.Godot } { answer(mut s, me, "shout", godot.Variant.Text { value: text.clone() }) }
+
+pub fn Worker.flip(on: bool) -> bool { !on }
+pub fn Worker.flip_done(mut s: Worker, me: godot.Node, on: bool) needs { godot.Godot } { answer(mut s, me, "flip", godot.Variant.Bool { value: on }) }
+
+pub fn Worker.push(where_: godot.Transform3D, by: godot.Vector3, times: f64) -> godot.Transform3D {
+    let t = times.to_f32()
+    godot.Transform3D { origin: godot.Vector3 { x: where_.origin.x + by.x * t, y: where_.origin.y + by.y * t, z: where_.origin.z + by.z * t }, ..where_ }
+}
+pub fn Worker.push_done(mut s: Worker, me: godot.Node, to: godot.Transform3D) needs { godot.Godot } { answer(mut s, me, "push", godot.Variant.Transform3D { value: to }) }
+
+pub fn Worker.sort(numbers: Vec<i64>, names: Vec<str>) -> Vec<str> {
+    let sorted = numbers.clone()
+    sorted.sort()
+    let out: Vec<str> = []
+    for n in sorted { out.push("$n") }
+    for n in names { out.push(n.clone()) }
+    out
+}
+pub fn Worker.sort_done(mut s: Worker, me: godot.Node, all: Vec<str>) needs { godot.Godot } { answer(mut s, me, "sort", godot.Variant.PackedStringArray { value: all.clone() }) }
+
+pub fn Worker.scale(points: Vec<godot.Vector2>, by: f64) -> Vec<godot.Vector2> {
+    let out: Vec<godot.Vector2> = []
+    for p in points { out.push(godot.Vector2 { x: p.x * by.to_f32(), y: p.y * by.to_f32() }) }
+    out
+}
+pub fn Worker.scale_done(mut s: Worker, me: godot.Node, points: Vec<godot.Vector2>) needs { godot.Godot } { answer(mut s, me, "scale", godot.Variant.PackedVector2Array { value: points.clone() }) }
+
+/// Traps for 3, on the worker.
+pub fn Worker.fussy(n: i64) -> i64 { assert n != 3; n }
+/// Traps for 4, on the main thread.
+pub fn Worker.fussy_done(mut s: Worker, me: godot.Node, n: i64) needs { godot.Godot } {
+    assert n != 4
+    answer(mut s, me, "fussy", godot.Variant.Int { value: n })
+}
+
+/// Keeps a thread busy for about `rounds` milliseconds, at most two seconds.
+pub fn Worker.slow(rounds: i64) -> i64 {
+    let x: i64 = 1
+    for i in 0..std.num.clamp(rounds, 0, 2000).to_u64() * 100000 { x = (x * 48271 + 1) % 2147483647 }
+    if x == 0 { 0 } else { rounds }
+}
+pub fn Worker.slow_done(mut s: Worker, me: godot.Node, rounds: i64) needs { godot.Godot } { answer(mut s, me, "slow", godot.Variant.Int { value: rounds }) }

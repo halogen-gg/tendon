@@ -52,6 +52,7 @@ FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 51
 RESOURCE_CHECKS = 36
+JOB_CHECKS = 22
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -476,6 +477,8 @@ class Gate:
         for name in ("create", "free", "call_virtual", "call", "ptrcall"):
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so a trap in it goes unreported")
             require(self.guarded(lib, f"tendon_guarded_{name}"), f"tendon_guarded_{name} lost its trap boundary")
+        for name in ("job", "guarded_job", "job_over"):
+            require(self.guarded(lib, f"tendon_{name}"), f"tendon_{name} lost its trap boundary")
         for name in ("ptrcall_plain", "call_plain"):
             require(not self.guarded(lib, f"tendon_{name}"), f"tendon_{name} can trap, so properties are slow")
         text = self.play("nodes", *tendon.FIRST_SCAN, project=project)
@@ -485,14 +488,14 @@ class Gate:
         errors = [line for line in text.splitlines() if "ERROR" in line]
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         app = self.exported("nodes", project)
-        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS)):
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS)):
             text = self.scene_of("nodes", app, scene)
             self.checks(text, count)
             require("leaked" not in text and "never freed" not in text, "the exported game left something behind")
         for seed in FUZZ_SEEDS:
             play = self.play("nodes", "res://fuzz.tscn", "--", f"--seed={seed}", project=project)
             for text in (play, self.scene_of("nodes", app, "fuzz", "--", f"--seed={seed}")):
-                require(re.search(rf"FUZZ seed {seed}: 20000 calls to \d+ classes, 0 objects left, works", text), f"random calls with seed {seed} broke something")
+                require(re.search(rf"FUZZ seed {seed}: 21000 calls to \d+ classes, 0 objects left, works", text), f"random calls with seed {seed} broke something")
                 require("leaked" not in text and "never freed" not in text, f"random calls with seed {seed} left something behind")
         text = self.play("nodes", "--quit-after", "2000", project=project)
         self.checks(text, NODE_CHECKS)
@@ -507,11 +510,20 @@ class Gate:
         text = self.play("nodes", "--quit-after", "5000", "res://resources.tscn", project=project)
         self.checks(text, RESOURCE_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error, or resources were leaked")
+        text = self.play("nodes", "res://jobs.tscn", project=project)
+        self.checks(text, JOB_CHECKS)
+        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error during the jobs")
+        # On the worker, and in a call by name on the main thread.
+        for name in ("fussy", "fussy_done"):
+            require(re.search(rf"ERROR: trap: assertion_failed in nodes:nodes\.Worker\.{name}\b", text), f"the error of {name} doesn't say what went wrong")
+        # Godot hangs here if it is given more tasks than it runs at once.
+        for text in (self.play("nodes", "res://jobs.tscn", "--", "--leave", project=project, timeout=30), self.scene_of("nodes", app, "jobs", "--", "--leave")):
+            require("left with jobs running" in text and "ERROR" not in text and "leaked" not in text, "quitting while jobs run went wrong")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
         listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
         offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
         require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 20000} random calls"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
 
     def shutdown(self):
         """Starting and stopping, often and in the wrong order, and an engine whose methods have changed."""

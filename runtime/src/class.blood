@@ -23,6 +23,8 @@ const EMPTY: u64 = 0
 
 /// Where `Context.top` is, counted from the start of the `Extension`.
 pub const TOP_AT: u64 = 16
+/// And `Context.calls`.
+pub const CALLS_AT: u64 = 32
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 64
 const USAGE_DEFAULT: u32 = 6
@@ -45,6 +47,14 @@ pub struct Extension {
     /// Arguments described so far for the next method or signal.
     arguments: u64
     argument_count: u64
+    /// Jobs that haven't delivered, oldest first, and what they can be. See `jobs.blood`.
+    jobs: u64
+    last_job: u64
+    jobs_running: u64
+    /// How many may run at once, or 0 before the first.
+    job_limit: u64
+    job_records: u64
+    job_serial: i64
     /// The arguments of the innermost call by name that is running, as `unpack` left them, or 0.
     unpacked: u64
 }
@@ -86,7 +96,7 @@ pub struct Lane {
     runtime: u64
     class: u64
     id: u64
-    /// 0 for the getter and setter of a property Godot keeps, which don't enter the node.
+    /// 0 for the getter and setter of a property Godot keeps, and for starting a job. They don't enter the node.
     open: u64
 }
 
@@ -158,6 +168,8 @@ pub struct MethodRecord {
     clean: u64
     /// 1 for a method without arguments that returns nothing or a plain value: `call_quick` can run it.
     quick: u64
+    /// The `JobRecord` for a method that starts a job, otherwise 0.
+    job: u64
     room: [u64; 8]
 }
 
@@ -397,7 +409,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
-        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, room: [0; 8] })
+        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, job: 0, room: [0; 8] })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
@@ -472,6 +484,7 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(i).raw()
         if std.ffi.Ptr.from_raw<VirtualRecord>(at).read().name != 0 { free_name(rt, at + std.mem.size_of<VirtualRecord>() - 16) }
     }
+    forget_job_records(rt)
     godot.Context.stop(rt.user())
     // Also frees the block, in case Godot asks twice.
     rt.release(rt.user())
@@ -623,8 +636,7 @@ priv fn fits(t: godot.raw.Table, have: i32, want: i32) -> bool needs { std.Unsaf
 /// Calling a method of `Node` on something else would corrupt memory. Nothing, or an object that is
 /// gone, is fine: the method gets no object.
 priv fn right_class(base: u64, t: godot.raw.Table, variant: u64, class: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
-    let id = t.variant_get_object_instance_id(variant)
-    let object = if id == 0 { 0 } else { t.object_get_instance_from_id(id) }
+    let object = godot.object_in(t, variant)
     object == 0 || godot.is_a(base, object, class)
 }
 
@@ -710,7 +722,9 @@ pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi
         let cell = frame + m.count * 8 + i * CELL
         std.ffi.MutPtr.from_raw<u64>(frame).write_at(i, cell)
         std.ffi.MutPtr.from_raw<u64>(cell).write(0)
-        if t.variant_get_type(given.read_at(i)) != godot.raw.VARIANT_TYPE_NIL {
+        if m.types[i] == godot.raw.VARIANT_TYPE_OBJECT {
+            std.ffi.MutPtr.from_raw<u64>(cell).write(godot.object_in(t, given.read_at(i)))
+        } else if t.variant_get_type(given.read_at(i)) != godot.raw.VARIANT_TYPE_NIL {
             godot.raw.Calls.call_type_from_variant_constructor_func(t.get_variant_to_type_constructor(m.types[i]), cell, given.read_at(i))
         }
     }

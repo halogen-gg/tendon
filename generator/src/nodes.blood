@@ -20,6 +20,8 @@ pub struct NodeClass {
     properties: Option<Vec<NodeProperty>>
     methods: Option<Vec<NodeMethod>>
     signals: Option<Vec<NodeSignal>>
+    /// Functions that run on another thread. `returns` is required.
+    jobs: Option<Vec<NodeMethod>>
 }
 
 @derive(std.Json)
@@ -265,6 +267,45 @@ priv fn accessor(c: NodeClass, p: NodeProperty, kind: str) -> str fails { GenErr
     "\npub fn $owner.${function(p.name)}(me: godot.${c.parent}) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.${c.parent}, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
 }
 
+/// Functions that go in the game's own namespace can only have one.
+priv fn share_home(c: NodeClass, needed: bool, mut home: str) fails { GenError } {
+    if !needed { return }
+    if home != "" && home != home_of(c.state) { fail GenError.Unsupported { why: "${c.name} has jobs, or text, lists or objects as properties, and so has a class in another namespace. Put their states in one namespace" } }
+    home = home_of(c.state)
+}
+
+/// What can go to another thread: values that are copied whole. Objects belong to the main thread, and an
+/// `Array`, `Dictionary` or `Variant` can hold one.
+priv fn check_job_type(known: CallbackFile, ty: str, what: str) fails { GenError } {
+    let _ = variant_type(known, ty, what)?
+    if !any(PLAIN, ty) && packed_item(ty) == "" && !any(["bool", "int", "float", "String"], ty) {
+        fail GenError.Unsupported { why: "$what has type $ty, which can't go to another thread. Use numbers, text, value types and packed arrays" }
+    }
+}
+
+/// How the game starts a job.
+priv fn starter(c: NodeClass, job: NodeMethod) -> str {
+    let parts = std.text.split(c.state, ".")
+    let owner = parts[parts.len() - 1].clone()
+    let me = if c.parent == "Object" { "me" } else { "me.as_object()" }
+    let takes = ""
+    let gives = ""
+    if job.arguments is .Some(args) {
+        for a in args {
+            let item = packed_item(a.ty)
+            let name = ident(a.name)
+            // `me` is taken.
+            if name == "me" { name = "me_" }
+            let (ty, case) = match a.ty { "bool" => ("bool", "Bool"), "int" => ("i64", "Int"), "float" => ("f64", "Float"), "String" => ("str", "Text"), _ => (if item == "" { "godot.${a.ty}" } else { "Vec<$item>" }, a.ty.clone()) }
+            let value = if item != "" || a.ty == "String" { "$name.clone()" } else { name.clone() }
+            takes.push(", $name: $ty")
+            if gives != "" { gives.push(", ") }
+            gives.push("godot.Variant.$case { value: $value }")
+        }
+    }
+    "\n/// Runs `${job.name}` on another thread. `${job.name}_done` gets its result.\npub fn $owner.start_${job.name}(me: godot.${c.parent}$takes) needs { godot.Godot } {\n    let _ = $me.call(\"start_${job.name}\", [$gives])\n}\n"
+}
+
 /// Replaces each line `// NAME` with `text`, as far in as that line.
 priv fn fill(code: str, name: str, text: str) -> str {
     let marker = "// $name"
@@ -293,6 +334,8 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let create = ""
     let virtuals = ""
     let methods = ""
+    let jobs = ""
+    let job_count: u64 = 0
     let plain = PlainArms { typed: "", get: "", set: "" }
     let objects: Vec<str> = []
     let class_names: Set<str> = Set.new()
@@ -410,10 +453,35 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $shown, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
                 next += 2
             }
-            if accessors.len() > before {
-                if home != "" && home != home_of(c.state) { fail GenError.Unsupported { why: "${c.name} has text, lists or objects as properties, and so has a class in another namespace. Put their states in one namespace" } }
-                home = home_of(c.state)
+            share_home(c, accessors.len() > before, mut home)?
+        }
+        if c.jobs is .Some(list) {
+            for job in list {
+                let what = "job ${c.name}.${job.name}"
+                check_name(job.name, "job of ${c.name}")?
+                for name in [job.name.clone(), "start_${job.name}", "${job.name}_done", "_${job.name}_finished"] {
+                    if !members.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} has two members called $name" } }
+                }
+                let .Some(result) = job.returns else { fail GenError.Unsupported { why: "$what returns nothing. A job can only hand back a result" } }
+                check_job_type(known, result, "result of $what")?
+                if job.arguments is .Some(args) { for a in args { check_job_type(known, a.ty, "argument ${a.name} of $what")? } }
+                let read = ""
+                arguments_of(known, job.arguments, what, mut register, mut read, mut objects)?
+                let kind = kind_constant(variant_type(known, result, what)?)
+                register.push("    rt.add_method($next, $id, c\"start_${job.name}\", c\"${c.name}.start_${job.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
+                register.push("    rt.add_job($next, $job_count, c\"${c.name}.${job.name}\", $kind, c\"_${job.name}_finished\", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)\n")
+                register.push("    rt.add_argument(c\"job\", godot.raw.VARIANT_TYPE_INT, c\"\")\n")
+                register.push("    rt.add_method(${next + 1}, $id, c\"_${job.name}_finished\", c\"${c.name}.${job.name}_done\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
+                let given = if read == "" { "" } else { read[2..read.len()].clone() }
+                jobs.push("        $job_count => ${write_result(result, "${c.state}.${function(job.name)}($given)")},\n")
+                let answer = read_argument(result, 0).replace("args, 0", "given, 0")
+                let body = "            let given = godot_runtime.take_job(e, $job_count, godot_runtime.arg_plain<i64>(args, 0))\n            if given != 0 {\n                ${c.state}.${job.name}_done(mut s, me, $answer)\n            }\n"
+                methods.push(arm("${next + 1}", c, body))
+                accessors.push(starter(c, job))
+                next += 2
+                job_count += 1
             }
+            share_home(c, list.len() > 0, mut home)?
         }
     }
     let out = "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $namespace_\n"
@@ -425,9 +493,13 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         register = "    let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }\n$register"
         plain_entry = fill(fill(fill(fill(PLAIN_ENTRY, "FIND", FIND), "TYPED", plain.typed), "GET", plain.get), "SET", plain.set)
     }
+    let job_parts: [str; 6] = ["", "", "", "", "", ""]
+    if jobs != "" { job_parts = [JOB_SYMBOLS.clone(), JOB_GUARD.clone(), JOB_END.clone(), JOB_START.clone(), JOB_START_BY_NAME.clone(), ""] }
+    for (i, name) in [(0u64, "JOB_SYMBOLS"), (1u64, "JOB_GUARD"), (2u64, "JOB_END"), (3u64, "JOB_START"), (4u64, "JOB_START_BY_NAME")] { entry = fill(entry, name, job_parts[i]) }
     out.push(fill(fill(entry, "FIND", FIND), "MARK", MARK).replace("    // REGISTER\n", register).replace("COUNTS", "${file.classes.len()}, $next, $next_callback").replace("            // CREATE\n", create)
         .replace("        // VIRTUALS\n", virtuals).replace("        // METHODS\n", methods))
     out.push(plain_entry)
+    if jobs != "" { out.push(JOB_ENTRY.replace("        // JOBS\n", jobs)) }
     for name in objects {
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
     }
@@ -452,6 +524,7 @@ const ENTRY: str = """
         @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
         @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
         @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
+        // JOB_SYMBOLS
     }
 
     /// The guarded functions below, by address.
@@ -467,6 +540,7 @@ const ENTRY: str = """
         @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
         @indirect fn kind_of(fp: u64, variant: u64) -> i32;
         @indirect fn convert(fp: u64, to: u64, from: u64);
+        // JOB_GUARD
     }
 
     /// The symbol Godot loads. Returns 0, having changed nothing, if this engine doesn't fit.
@@ -499,6 +573,7 @@ const ENTRY: str = """
     pub fn deinitialize(userdata: u64, level: i32) {
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+            // JOB_END
             if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
             if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
         } }
@@ -652,6 +727,7 @@ const ENTRY: str = """
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             // Read field by field: a record is 200 bytes, and copying it costs as much as a small method.
             let at = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata)
+            // JOB_START
             if at.read().open == 0 {
                 godot_runtime.kept_ptrcall(at.read(), handle, args, ret)
                 return 1
@@ -680,11 +756,15 @@ const ENTRY: str = """
                         let message = calls.message
                         let print_error = calls.print_error
                         if message != 0 {
-                            let why = godot_runtime.Traps.message(message)
-                            // Before the error, because a script can listen to errors and call Blood again.
+                            // A script can listen to errors and call Blood again. While `calls` is not 0, that
+                            // leaves alone what this call had unpacked. Cleaning up first would lose the message.
+                            let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                            let before = std.ffi.load_unchecked<u64>(busy)
+                            std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            std.ffi.store_unchecked<u64>(busy, before)
                             let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                             if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
-                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, why, calls.label, calls.label, 0, 0) }
                         }
                     }
                 }
@@ -713,6 +793,7 @@ const ENTRY: str = """
                 return 1
             }
             let m = at.read()
+            // JOB_START_BY_NAME
             if m.open == 0 {
                 godot_runtime.kept_call(m, handle, args, count, ret, status)
                 return 1
@@ -821,5 +902,70 @@ const PLAIN_ENTRY: str = """
             let ordinary = m.ordinary_call
             if ordinary != 0 { Guarded.ordinary_call(ordinary, userdata, handle, args, count, ret, error) }
         } }
+    }
+    """
+
+// Only in the entry file of a game that has jobs.
+
+const JOB_SYMBOLS: str = """
+    @c_symbol("tendon_job") fn job_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+    @c_symbol("tendon_job_over") fn job_over_ptr() -> std.ffi.CFn<fn(u64, u64, i64, u64, std.ffi.MutPtr<godot.raw.CallError>) -> ()>;
+    @c_symbol("tendon_guarded_job") fn guarded_job_ptr() -> std.ffi.CFn<fn(u64) -> u64>;
+    """
+const JOB_GUARD: str = "@indirect fn job(fp: u64, at: u64) -> u64;"
+const JOB_END: str = "if level == godot.raw.INITIALIZATION_SCENE && rt.user() != 0 { provide { godot.Godot.At(rt.user()) } { rt.finish_jobs() } }"
+const JOB_START: str = """
+    if at.read().job != 0 {
+        provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(at.read().runtime).user()) } { godot_runtime.start_job(at.read(), handle, args) }
+        return 1
+    }
+    """
+const JOB_START_BY_NAME: str = """
+    if m.job != 0 {
+        provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(m.runtime).user()) } { godot_runtime.start_job_by_name(m, handle, args, count, status) }
+        return 1
+    }
+    """
+const JOB_ENTRY: str = """
+
+    /// On one of Godot's worker threads.
+    @c_fn("tendon_job")
+    pub fn job(at: u64) {
+        provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
+            let calls = std.ffi.Ptr.from_raw<godot_runtime.Guarded>(at).read()
+            let done = Guarded.job(calls.first, at) != 0
+            if !done && godot_runtime.Traps.trapped(calls.trapped) != 0 {
+                godot_runtime.Traps.print_error(calls.print_error, godot_runtime.Traps.message(calls.message), calls.label, calls.label, 0, 0)
+            }
+            godot_runtime.tell(at, done)
+        } }
+    }
+
+    /// On the main thread again. Also after a job that trapped, so that the next one can start.
+    @c_fn("tendon_job_over")
+    pub fn job_over(door: u64, args: u64, count: i64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            if !error.is_null() { error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 }) }
+            let .Some(rt) = godot_runtime.Runtime.behind(door) else { return }
+            if rt.user() == 0 { return }
+            provide { godot.Godot.At(rt.user()) } { rt.deliver(args) }
+        } }
+    }
+
+    @c_fn("tendon_guarded_job")
+    pub fn guarded_job(at: u64) -> u64 {
+        provide { std.Unsafe } { provide { godot.raw.Calls } {
+            let c = godot_runtime.enter_job(at)
+            run_job(c.entered, c.which, c.args, c.ret)
+            1
+        } }
+    }
+
+    /// Without `godot.Godot`, because the engine belongs to the main thread.
+    priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {
+        match which {
+            // JOBS
+            _ => {}
+        }
     }
     """

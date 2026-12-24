@@ -557,3 +557,36 @@ test "mistakes in the list of nodes are explained" {
     assert nodes_of(NODES.replace("0,10,0.5", "0,\\\"")) == "refused: property Player.speed has a bad range \"0,\"\""
     assert nodes_of(NODES.replace("game.Player", "game.Player) evil(")) == "refused: state of Player \"Player) evil(\" is not a valid name"
 }
+
+const PLAN: str = r#"{"classes":[{"name":"Enemy","parent":"Node2D","state":"game.Enemy","methods":[{"name":"hide"}],
+"jobs":[{"name":"plan","arguments":[{"name":"me","type":"Vector2"},{"name":"walls","type":"PackedInt32Array"}],"returns":"PackedVector2Array"}]}]}"#
+
+priv fn jobs_of(text: str) -> str {
+    try {
+        let made = emit_nodes(std.json.decode(text)?, std.json.decode(KNOWN)?, "game.entry")?
+        "${made.properties}${made.entry}"
+    } catch {
+        GenError.Unsupported { why } => "refused: $why"
+        std.json.Bad { .. } => "bad JSON"
+    }
+}
+
+test "a job gets copies and no engine" {
+    let out = jobs_of(PLAN)
+    assert out.contains("pub fn Enemy.start_plan(me: godot.Node2D, me_: godot.Vector2, walls: Vec<i32>) needs { godot.Godot } {\n    let _ = me.as_object().call(\"start_plan\", [godot.Variant.Vector2 { value: me_ }, godot.Variant.PackedInt32Array { value: walls.clone() }])\n}")
+    assert out.contains("rt.begin_classes(1, 3, 0)")
+    assert out.contains("rt.add_job(1, 0, c\"Enemy.plan\", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c\"_plan_finished\", ")
+    assert out.contains("priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {\n    match which {\n        0 => godot_runtime.ret_items<godot.Vector2>(e, ret, game.Enemy.plan(godot_runtime.arg_plain<godot.Vector2>(args, 0), godot_runtime.arg_items<i32>(e, args, 1,")
+    assert out.contains("game.Enemy.plan_done(mut s, me, godot_runtime.arg_items<godot.Vector2>(e, given, 0,")
+    // A game without jobs has none of this.
+    assert !nodes_of(NODES).contains("job_ptr") && !nodes_of(NODES).contains("start_job") && !nodes_of(NODES).contains("// JOB")
+}
+
+test "mistakes in jobs are explained" {
+    assert jobs_of(PLAN.replace(",\"returns\":\"PackedVector2Array\"", "")) == "refused: job Enemy.plan returns nothing. A job can only hand back a result"
+    for ty in ["Node", "Array", "Dictionary", "Variant"] {
+        assert jobs_of(PLAN.replace("\"Vector2\"", "\"$ty\"")).starts_with("refused: argument me of job Enemy.plan has type $ty, which can't go to another thread")
+        assert jobs_of(PLAN.replace("PackedVector2Array", ty)).starts_with("refused: result of job Enemy.plan has type $ty, which can't go to another thread")
+    }
+    for name in ["plan", "start_plan", "plan_done", "_plan_finished"] { assert jobs_of(PLAN.replace("\"hide\"", "\"$name\"")) == "refused: Enemy has two members called $name" }
+}

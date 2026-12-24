@@ -42,7 +42,7 @@ A call by name gets its arguments as copies, and a trap skips the code that free
 
 A node that is running can't be entered again, because the inner call's changes would be lost when the outer one ends. The error says to use `call_deferred`. This includes a signal that leads back to the node that emitted it.
 
-Only the thread that loaded the extension may call Blood nodes.
+Only the thread that loaded the extension may call Blood nodes. [Jobs](0006-jobs.md) run on other threads, without a node.
 
 ## Reference counting
 
