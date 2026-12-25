@@ -2,6 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+Needs Blood 0.0.22. Run the setup script again.
+
 ## 1.3.0
 
 Build your game again with this version. Nothing in it has to change.

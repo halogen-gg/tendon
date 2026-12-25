@@ -3,6 +3,12 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## Blood 0.0.22
+
+`blood-0.0.22` repeats both suites with the newer compiler. To compare, we ran Tendon 1.3 with each version twice, in
+turns on the same machine. On Windows everything is within 3%. On Linux single calls are the same or up to 3% faster,
+and moving nodes takes 2 to 5% longer: 48.5 and 47.3 ns before, 50.9 and 48.8 ns after, with one call per frame.
+
 ## 1.3: faster arrays and calls
 
 `1.3` repeats both suites, because lists now cross faster and a method is entered faster. Median (95th percentile), and
