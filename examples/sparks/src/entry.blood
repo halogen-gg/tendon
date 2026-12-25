@@ -264,7 +264,8 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -327,7 +328,8 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -394,7 +396,8 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -428,11 +431,17 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     if message != 0 {
                         // A script can listen to errors and call Blood again. While `calls` is not 0, that
                         // leaves alone what this call had unpacked. Cleaning up first would lose the message.
-                        let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
-                        let before = std.ffi.load_unchecked<u64>(busy)
-                        std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
-                        std.ffi.store_unchecked<u64>(busy, before)
+                        // On another thread `unpack` has done that already. Two branches, because Blood can't tell that a
+                        // condition on each store doesn't trap.
+                        if main {
+                            let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                            let before = std.ffi.load_unchecked<u64>(busy)
+                            std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            std.ffi.store_unchecked<u64>(busy, before)
+                        } else {
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        }
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                     }
@@ -462,7 +471,7 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
-        if at.read().quick != 0 && count == 0 && at.read().open != 0 {
+        if at.read().quick != 0 && count == 0 && at.read().open != 0 && godot_runtime.may_be_quick(at.read().runtime, node) {
             let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
             if e.open() {
                 provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
@@ -658,7 +667,8 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -738,7 +748,8 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()

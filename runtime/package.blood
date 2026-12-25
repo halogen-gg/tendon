@@ -4,5 +4,5 @@ Package {
     src: "src"
     caps: []
     deps: [Dep { name: "godot", allow_ffi: true }]
-    ffi: Ffi { symbols: ["@indirect", "GetModuleHandleExW", "dladdr", "dlopen", "blood_cdylib_last_trap", "blood_last_trap_msg"] }
+    ffi: Ffi { symbols: ["@indirect", "GetModuleHandleExW", "dladdr", "dlopen", "AcquireSRWLockExclusive", "ReleaseSRWLockExclusive", "pthread_mutex_lock", "pthread_mutex_unlock", "blood_cdylib_last_trap", "blood_last_trap_msg"] }
 }

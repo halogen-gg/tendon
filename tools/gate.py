@@ -53,7 +53,7 @@ GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 36
 JOB_CHECKS = 22
-ANYWHERE_CHECKS = 43
+ANYWHERE_CHECKS = 61
 FAMILY_CHECKS = 40
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
@@ -92,6 +92,14 @@ class Failed(Exception):
 def require(ok, message):
     if not ok:
         raise Failed(message)
+
+
+def left_behind(text):
+    """Whether something of ours leaked. In the 4.8 and 4.7 we use, Godot loses an object of its own for each load
+    inside another one on a loading thread, also with a loader in GDScript. Only `--verbose` tells what leaked."""
+    lost = [line.strip() for line in text.splitlines() if line.startswith("Leaked instance:")]
+    godots = lost and all(re.fullmatch(r"Leaked instance: RefCounted:\d+ - Reference count: 0", line) for line in lost)
+    return "never freed" in text or ("leaked" in text and not godots)
 
 
 def sha256(path):
@@ -511,14 +519,16 @@ class Gate:
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         app = self.exported("nodes", project)
         for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("anywhere", ANYWHERE_CHECKS)):
-            text = self.scene_of("nodes", app, scene)
+            text = self.scene_of("nodes", app, scene, *(["--verbose"] if scene == "anywhere" else []))
             self.checks(text, count)
-            require("leaked" not in text and "never freed" not in text, "the exported game left something behind")
+            require(not left_behind(text), "the exported game left something behind")
         for seed in FUZZ_SEEDS:
-            play = self.play("nodes", "res://fuzz.tscn", "--", f"--seed={seed}", project=project)
-            for text in (play, self.scene_of("nodes", app, "fuzz", "--", f"--seed={seed}")):
-                require(re.search(rf"FUZZ seed {seed}: 21000 calls to \d+ classes, 0 objects left, works", text), f"random calls with seed {seed} broke something")
-                require("leaked" not in text and "never freed" not in text, f"random calls with seed {seed} left something behind")
+            # The second time from another thread.
+            for args, label in (((), ""), (("--aside",), " aside")):
+                play = self.play("nodes", "res://fuzz.tscn", "--", f"--seed={seed}", *args, project=project)
+                for text in (play, self.scene_of("nodes", app, "fuzz", "--", f"--seed={seed}", *args)):
+                    require(re.search(rf"FUZZ seed {seed}{label}: 21000 calls to \d+ classes, 0 objects left, works", text), f"random calls with seed {seed}{label} broke something")
+                    require("leaked" not in text and "never freed" not in text, f"random calls with seed {seed}{label} left something behind")
         text = self.play("nodes", "--quit-after", "2000", project=project)
         self.checks(text, NODE_CHECKS)
         require("leaked" not in text, "objects were leaked")
@@ -535,10 +545,11 @@ class Gate:
         text = self.play("nodes", "res://family.tscn", project=project)
         self.checks(text, FAMILY_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error about classes that extend each other")
-        text = self.play("nodes", "res://anywhere.tscn", project=project)
+        text = self.play("nodes", "--verbose", "res://anywhere.tscn", project=project)
         self.checks(text, ANYWHERE_CHECKS)
         # Except for the mistakes it makes on purpose.
-        require("nodes.Playback.mix" in text and all("nodes.Playback.mix" in line for line in text.splitlines() if "ERROR" in line) and "leaked" not in text, "Godot reported an error on another thread")
+        fine = ("nodes.Playback.mix", "nodes.Loader.load", ".lamp", "thread that made it", "function 'worth'")
+        require(all(name in text for name in fine) and all(any(name in line for name in fine) for line in text.splitlines() if "ERROR" in line) and not left_behind(text), "Godot reported an error on another thread, or something was left behind")
         text = self.play("nodes", "res://jobs.tscn", project=project)
         self.checks(text, JOB_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error during the jobs")
@@ -578,7 +589,7 @@ class Gate:
         require(listed <= offered, f"unknown callbacks: {listed - offered}")
         if self.engine.default:
             require(f"Godot itself calls {len(listed)} of them in our tests" in (REPO / "docs" / "support.md").read_text(encoding="utf-8"), f"docs/support.md doesn't say that Godot calls {len(listed)} callbacks")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 4 * 21000} random calls"
 
     def every(self):
         """Every method a class can override, called with Godot's own values the way Godot does it."""
@@ -602,7 +613,8 @@ class Gate:
             log = alone.name
             self.ok(log, tool, "nodes", "--input", package / "nodes.json", "--callbacks", known, "--namespace", "every.entry", "--output", package / "src" / "entry.blood", "--properties", alone / "none.blood")
             self.ok(log, self.blood, "build", "every", "--emit", "cdylib", *LTO, "-o", project / "bin" / f"{prefix}{alone.name.split('-')[0]}{end}", cwd=alone)
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        # Each takes over a gigabyte, and other steps build at the same time. A WSL with 4 cores and 6 GB ran out of memory.
+        with concurrent.futures.ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 1) // 4))) as pool:
             list(pool.map(build, [p for p in root.glob("every*") if p.is_dir()]))
         text = self.play("every", project=project)
         count = len(json.loads(known.read_text(encoding="utf-8"))["callbacks"])
@@ -614,13 +626,13 @@ class Gate:
         """An editor plugin in Blood: it imports a file, shows up in the inspector and changes an exported game."""
         project = self.work / "probes" / "plugin" / "project"
         self.blood_library("plugin", project / "bin", header=False)
-        notes, seen = project / "notes.log", set()
+        notes, seen = project / ".notes", set()
         def run(*args):
             text = self.play("plugin", *args, project=project)
             require("ERROR" not in text and "leaked" not in text, "the editor reported an error (see plugin.log)")
-            if notes.is_file():
-                seen.update(notes.read_text(encoding="utf-8").splitlines())
-                notes.unlink()
+            if notes.is_dir():
+                seen.update(note.name for note in notes.iterdir())
+                shutil.rmtree(notes)
         run(*tendon.FIRST_SCAN)
         run("--editor", "res://main.tscn", "--quit-after", "300")
         app = self.work / "plugin-app" / f"plugin{tendon.EXE}"
@@ -970,7 +982,7 @@ class Gate:
         def start(app, *args):
             code, out, err = self.run("for-linux", "wsl", "-d", WSL, "--exec", "sh", "-c", ON_LINUX, "sh", f"./{app.name}", "--headless", *args, cwd=app.parent, timeout=120)
             require(code == 0, f"{app.name} exited with {code} on Linux, in the WSL system {WSL} (see for-linux.log)")
-            require("leaked" not in out + err and "never freed" not in out + err, f"{app.name} left something behind")
+            require(not left_behind(out + err), f"{app.name} left something behind")
             return out + err
         # A game, the way its author would do it.
         sparks = self.work / "examples" / "sparks"
@@ -993,11 +1005,11 @@ class Gate:
         require(app.is_file(), "the export produced nothing (see for-linux.log)")
         for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("anywhere", ANYWHERE_CHECKS), ("fuzz", 0)):
             (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
-            text = start(app, *(("--", "--seed=1") if scene == "fuzz" else ()))
+            text = start(app, *{"fuzz": ("--", "--seed=1", "--aside"), "anywhere": ("--verbose",)}.get(scene, ()))
             if count:
                 self.checks(text, count)
             else:
-                require("FUZZ seed 1: 21000 calls" in text and "0 objects left, works" in text, "random calls broke something")
+                require("FUZZ seed 1 aside: 21000 calls" in text and "0 objects left, works" in text, "random calls broke something")
         return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks and 21000 random calls on Linux"
 
     def other_godot(self):

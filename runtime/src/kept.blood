@@ -39,11 +39,11 @@ priv fn from_variant(rt: Runtime, kind: i32, value: u64, variant: u64) needs { s
 }
 
 /// Gives every slot of a new node its first value. `slots` is where they start, those of the classes above first.
-priv fn start_slots(rt: Runtime, class: ClassRecord, slots: u64) needs { std.Unsafe, godot.raw.Calls } {
+priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64) needs { std.Unsafe, godot.raw.Calls } {
     let done: u64 = 0
     if class.above != 0 {
         let above = class_at(extension(rt), class.above - 1).read()
-        start_slots(rt, above, slots)
+        start_slots(rt, base, above, slots)
         done = above.kept
     }
     if class.kept == done { return }
@@ -56,9 +56,9 @@ priv fn start_slots(rt: Runtime, class: ClassRecord, slots: u64) needs { std.Uns
         id += 1
         if m.slot == 0 || m.count != 0 { continue }
         for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
-        if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) { godot.make(rt.user(), cell, m.returns) }
+        if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) { godot.make(base, cell, m.returns) }
         to_variant(rt, m.returns, slots + done * SLOT, cell)
-        drop_cell(rt.user(), cell, m.returns)
+        drop_cell(base, cell, m.returns)
         done += 1
     }
     rt.release(cell)
@@ -70,15 +70,15 @@ priv fn end_slots(rt: Runtime, class: ClassRecord, state: u64) needs { std.Unsaf
 
 /// The slot of a getter or setter, or 0 after saying why not.
 priv fn slot_of(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
-    if !rt.on_main_thread() {
-        rt.reject(c"Blood nodes can only be used on the main thread", c"property")
-        return 0
-    }
     let .Some(me) = rt.instance(handle) else {
         rt.reject(c"A Blood node was used after it was freed", c"property")
         return 0
     }
     let head = std.ffi.Ptr.from_raw<Header>(me.value.to_u64())
+    if !rt.may_use(head.raw()) {
+        rt.reject(NOT_YOURS, c"property")
+        return 0
+    }
     if !descends(rt, head.read().class, m.class) {
         rt.reject(c"A Blood node was used as another class", c"property")
         return 0
@@ -109,15 +109,19 @@ pub fn kept_ptrcall(m: MethodRecord, handle: u64, args: u64, ret: u64) needs { s
             give_object(rt, ret, rt.table().variant_get_object_instance_id(slot))
         } else {
             // Godot put an empty value there.
-            godot.end(rt.user(), ret, m.returns)
+            let base = rt.visit()
+            godot.end(base, ret, m.returns)
             from_variant(rt, m.returns, ret, slot)
+            rt.part(base)
         }
         return
     }
     let fresh = rt.alloc(SLOT)
     assert fresh != 0
+    let base = rt.visit()
     to_variant(rt, m.types[0], fresh, address(args, 0))
     replace(rt, slot, fresh)
+    rt.part(base)
     rt.release(fresh)
 }
 
@@ -127,7 +131,13 @@ pub fn kept_call(m: MethodRecord, handle: u64, args: u64, count: i64, ret: u64, 
     let rt = Runtime.from_userdata(m.runtime)
     let t = rt.table()
     let slot = slot_of(rt, m, handle)
-    if slot == 0 || !accepts(rt.user(), t, m, args, count, error) { return }
+    if slot == 0 { return }
+    let base = rt.visit()
+    if accepts(base, t, m, args, count, error) { kept_by_name(rt, base, m, slot, args, ret, error) }
+    rt.part(base)
+}
+priv fn kept_by_name(rt: Runtime, base: u64, m: MethodRecord, slot: u64, args: u64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) needs { std.Unsafe, godot.raw.Calls } {
+    let t = rt.table()
     if m.count == 0 {
         t.variant_new_copy(ret, slot)
     } else {
@@ -142,7 +152,7 @@ pub fn kept_call(m: MethodRecord, handle: u64, args: u64, count: i64, ret: u64, 
             std.ffi.MutPtr.from_raw<u64>(cell).write(NOTHING)
             if t.variant_get_type(given) != godot.raw.VARIANT_TYPE_NIL { from_variant(rt, kind, cell, given) }
             to_variant(rt, kind, fresh, cell)
-            drop_cell(rt.user(), cell, kind)
+            drop_cell(base, cell, kind)
         }
         replace(rt, slot, fresh)
         rt.release(fresh)

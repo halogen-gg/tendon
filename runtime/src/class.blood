@@ -57,6 +57,10 @@ pub struct Extension {
     job_serial: i64
     /// The arguments of the innermost call by name that is running, as `unpack` left them, or 0.
     unpacked: u64
+    /// For the one a worker has: the thread that uses it, or 0 for none, and the next one. See `workers.blood`.
+    thread: u64
+    root: u64
+    next: u64
 }
 
 /// Follows the `Extension`. Numbers the callbacks; `active[depth]` is the one running at that depth.
@@ -138,7 +142,7 @@ pub struct VirtualRecord {
     class: u64
     id: u64
     open: u64
-    /// 1 if Godot calls it on any thread.
+    /// 1 if Godot calls it on any thread, and 2 if it can use the engine there.
     apart: u64
     /// Bytes of a result that Godot gives no value of its own, so a call that fails has to. 0 for the others.
     plain: u64
@@ -212,6 +216,9 @@ pub struct Header {
     kinds: u64
     /// Address of its lock, or 0. See `apart.blood`.
     apart: u64
+    /// The worker that made it, until the main thread uses it the first time. Then 0. `serial` is the same while
+    /// nothing runs, so that the exported functions leave the node to `enter`.
+    maker: u64
     /// The first `Buffer`. Has to be last. See `pointers.blood`.
     buffers: u64
 }
@@ -343,16 +350,13 @@ pub fn no_result(record: u64, ret: u64) needs { std.Unsafe } {
     while i < bytes { std.ffi.store_unchecked<u8>(ret.wrapping_add(i), 0); i = i.wrapping_add(1) }
 }
 
-/// For `Guarded.drop`.
-priv fn drop_for(rt: Runtime, class: u64, functions: Callbacks) -> u64 needs { std.Unsafe } { if class_at(extension(rt), class).read().apart != 0 { functions.guarded_drop } else { 0 } }
-
 pub fn Runtime.add_callback(rt: Runtime, place: u64, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, plain: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let e = extension(rt)
     let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(place)
     at.write(VirtualRecord {
-        calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: drop_for(rt, class, functions) },
+        calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: functions.guarded_drop },
         runtime: rt.userdata(), class, id, open: 1, apart: 0, plain, name: 0, hash })
     // The name comes before the hash, at the end of the record.
     t.string_name_new_with_latin1_chars(at.raw() + std.mem.size_of<VirtualRecord>() - 16, name.as_ptr(), 0)
@@ -444,7 +448,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
     if returns != godot.raw.VARIANT_TYPE_NIL && returns != ANY { convert = t.get_variant_from_type_constructor(returns) }
     if returns == godot.raw.VARIANT_TYPE_NIL && e.argument_count == 1 && types[0] != godot.raw.VARIANT_TYPE_NIL { convert = t.get_variant_to_type_constructor(types[0]) }
     at.write(MethodRecord {
-        calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: drop_for(rt, class, functions) },
+        calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: functions.guarded_drop },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
         cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, job: 0, room: [0; 8] })
@@ -528,6 +532,7 @@ pub fn Runtime.end_class(rt: Runtime, id: u64) needs { std.Unsafe, godot.raw.Cal
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
 pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() == 0 { return }
+    rt.end_workers()
     let e = extension(rt)
     for i in 0..e.class_count { rt.end_class(e.class_count - 1 - i) }
     // Before it loads a new build, the editor takes the state of living nodes away while their class goes.
@@ -550,26 +555,25 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
 pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, godot.raw.Calls } {
     let class = std.ffi.Ptr.from_raw<ClassRecord>(record).read()
     let rt = Runtime.from_userdata(class.runtime)
-    if !rt.on_main_thread() {
-        rt.reject(c"Blood nodes can only be created on the main thread", c"create")
-        return .None
-    }
     let t = rt.table()
     let head = std.mem.size_of<Header>()
     let block = rt.alloc(head + body_size(class))
     if block == 0 { return .None }
+    let maker = rt.maker()
+    let base = rt.visit()
     let object = if old != 0 { old } else { t.classdb_construct_object3(record + NAME_AT + 16) }
-    let handle = if object == 0 { 0 } else { rt.add_instance(object) }
+    let handle = if object == 0 { 0 } else { rt.add_instance(object, block.to_i64()) }
     if handle == 0 {
         if object != 0 && old == 0 { t.object_destroy(object) }
         rt.release(block)
+        rt.part(base)
         return .None
     }
-    let _ = rt.set_value(handle, block.to_i64())
-    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class), apart: if class.apart != 0 { make_apart(rt, class) } else { 0 }, buffers: 0 })
-    start_slots(rt, class, block + head + slots_at(class.size))
+    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: maker, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class), apart: if class.apart != 0 { make_apart(rt, base, class) } else { 0 }, maker, buffers: 0 })
+    start_slots(rt, base, class, block + head + slots_at(class.size))
     // Godot ties an old object to what it gets back itself.
     if old == 0 { t.object_set_instance(object, record + NAME_AT, handle) }
+    rt.part(base)
     .Some(Made { object: if old == 0 { object } else { handle }, state: block + head })
 }
 
@@ -577,27 +581,34 @@ pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, god
 pub fn finish_node(record: u64, made: Made, notify: bool) needs { std.Unsafe, godot.raw.Calls } {
     if !notify { return }
     let rt = Runtime.from_userdata(std.ffi.Ptr.from_raw<ClassRecord>(record).read().runtime)
-    godot.Context.enter(rt.user(), extension(rt).stack)
-    godot.Context.announce(rt.user(), made.object)
+    let base = rt.visit()
+    godot.Context.enter(base, std.ffi.Ptr.from_raw<Extension>(base).read().stack)
+    godot.Context.announce(base, made.object)
+    rt.part(base)
 }
 
 pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls } {
     let class = std.ffi.Ptr.from_raw<ClassRecord>(record).read()
     let rt = Runtime.from_userdata(class.runtime)
-    if !rt.on_main_thread() {
-        rt.reject(c"Blood nodes can only be freed on the main thread", c"free")
-        return
-    }
     let .Some(me) = rt.instance(handle) else {
         rt.reject(c"A Blood node was freed twice", c"free")
         return
     }
+    // The last reference to a counted object can go on any thread, and then nobody else uses it.
+    if !godot.is_counted(std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id) && !rt.may_use(me.value.to_u64()) {
+        rt.reject(c"A Blood node can only be freed on the main thread", c"free")
+        return
+    }
+    let base = rt.visit()
     let _ = rt.remove_instance(handle)
+    // Whoever writes last here, a worker or the main thread, `own_id` and `own_object` never name a freed object.
     godot.Context.disown(rt.user(), std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
+    godot.Context.disown(base, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
     end_slots(rt, class, me.value.to_u64() + std.mem.size_of<Header>())
     drop_buffers(rt, me.value.to_u64() + std.mem.size_of<Header>(), 0)
     free_apart(rt, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().apart)
     rt.release(me.value.to_u64())
+    rt.part(base)
 }
 
 /// What Godot gets back when it asks whether the class has the callback `name`: a `VirtualRecord`, or 0.
@@ -657,31 +668,35 @@ priv fn descends(rt: Runtime, have: u64, want: u64) -> bool needs { std.Unsafe }
 /// Lets a callback in, or says why not and returns nothing.
 priv fn enter(runtime: u64, class: u64, handle: u64) -> Option<Entered> needs { std.Unsafe, godot.raw.Calls } {
     let rt = Runtime.from_userdata(runtime)
-    if !rt.on_main_thread() {
-        rt.reject(c"Blood nodes can only be used on the main thread", c"enter")
-        return .None
-    }
     let .Some(me) = rt.instance(handle) else {
         rt.reject(c"A Blood node was used after it was freed", c"enter")
         return .None
     }
-    let base = rt.user()
+    if !rt.may_use(me.value.to_u64()) {
+        rt.reject(NOT_YOURS, c"enter")
+        return .None
+    }
+    let state = me.value.to_u64() + std.mem.size_of<Header>()
+    let base = rt.here(state)
     let ext = std.ffi.Ptr.from_raw<Extension>(base)
     godot.Context.enter(base, ext.read().stack)
     let depth = ext.read().context.calls
     let running = std.ffi.MutPtr.from_raw<u64>(ext.add(1).raw())
     if depth >= MAX_DEPTH {
+        rt.gone(base, state)
         rt.reject(c"Blood and Godot call each other too deeply", c"enter")
         return .None
     }
     let head = std.ffi.MutPtr.from_raw<Header>(me.value.to_u64())
     let now = head.read()
     if !descends(rt, now.class, class) {
+        rt.gone(base, state)
         rt.reject(c"A Blood node was used as another class", c"enter")
         return .None
     }
     // A callback that trapped never cleared this, but then another one runs at its depth, or none.
     if now.serial != 0 && now.depth < depth && running.read_at(1 + now.depth) == now.serial {
+        rt.gone(base, state)
         rt.reject(c"This Blood node is already running. Use call_deferred, or pass the value along", c"enter")
         return .None
     }
@@ -703,11 +718,15 @@ pub fn Entered.kind(e: Entered) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_r
 /// Call when the game's code is done. Whether the node still exists, so its state can be stored.
 pub fn Entered.finish(e: Entered) -> bool needs { std.Unsafe } {
     if !Runtime.from_userdata(e.runtime).holds(e.handle) { return false }
-    std.ffi.MutPtr.from_raw<u64>(e.state - std.mem.size_of<Header>()).write(0)
+    let head = e.state - std.mem.size_of<Header>()
+    std.ffi.MutPtr.from_raw<u64>(head).write(std.ffi.Ptr.from_raw<Header>(head).read().maker)
     true
 }
 
-pub fn Entered.leave(e: Entered) needs { std.Unsafe, godot.raw.Calls } { godot.Context.leave(e.context) }
+pub fn Entered.leave(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
+    godot.Context.leave(e.context)
+    if std.ffi.Ptr.from_raw<u64>(e.context + std.mem.size_of<Extension>() - 24).read() != 0 { Runtime.from_userdata(e.runtime).gone(e.context, e.state) }
+}
 
 // Calls from GDScript that go through Variants become typed calls, so each method is written once.
 
@@ -768,14 +787,14 @@ pub fn give_quick(record: u64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallErr
 /// What `unpack` puts in front of the arguments: the frame of the call around this one, and the address
 /// of this call's error, which no other running call shares.
 const UNPACKED: u64 = 16
-priv fn unpacked_at(base: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(base + std.mem.size_of<Extension>() - 8) }
+priv fn unpacked_at(base: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw(base + std.mem.size_of<Extension>() - 32) }
 
 /// After a call by name trapped. A node can free itself and then trap. Godot words the error of a failed
 /// call with the object it called, so then the call must not look failed. The trap is logged either way.
 pub fn clean_up(record: u64, handle: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
     drop_unpacked(record, error)
     let rt = Runtime.from_userdata(std.ffi.Ptr.from_raw<MethodRecord>(record).read().runtime)
-    if rt.on_main_thread() && !rt.holds(handle) {
+    if !rt.holds(handle) {
         std.ffi.MutPtr.from_raw<godot.raw.CallError>(error).write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
     }
 }
@@ -783,16 +802,20 @@ pub fn clean_up(record: u64, handle: u64, error: u64) needs { std.Unsafe, godot.
 /// Frees what `unpack` made for a call that trapped, because `pack` never ran. `error` says which call.
 priv fn drop_unpacked(record: u64, error: u64) needs { std.Unsafe, godot.raw.Calls } {
     let m = std.ffi.Ptr.from_raw<MethodRecord>(record).read()
-    let base = Runtime.from_userdata(m.runtime).user()
+    let base = Runtime.from_userdata(m.runtime).known()
     if base == 0 { return }
     let start = unpacked_at(base).read()
     if start == 0 { return }
     let frame = std.ffi.Ptr.from_raw<u64>(start)
     if frame.read_at(1) != error { return }
     unpacked_at(base).write(frame.read())
+    // Until the end, freeing a value must not start over with this context.
+    count_call(base, true)
     let args = start + UNPACKED
     drop_cell(base, args + m.count * (CELL + 8), m.returns)
     for i in 0..m.count { drop_cell(base, address(args, i), m.types[i]) }
+    count_call(base, false)
+    count_call(base, false)
 }
 
 /// Turns Variants into typed arguments. On a mismatch it tells the script and returns nothing.
@@ -826,6 +849,7 @@ pub fn unpack(e: Entered, m: MethodRecord, args: u64, count: i64, error: std.ffi
     std.ffi.MutPtr.from_raw<u64>(start).write(last.read())
     std.ffi.MutPtr.from_raw<u64>(start).write_at(1, error.raw())
     last.write(start)
+    count_call(e.context, true)
     .Some(Unpacked { args: frame, ret })
 }
 
@@ -845,6 +869,7 @@ pub fn pack(e: Entered, m: MethodRecord, u: Unpacked, ret: u64, error: std.ffi.M
     for i in 0..m.count {
         drop_cell(e.context, address(u.args, i), m.types[i])
     }
+    count_call(e.context, false)
     godot.Context.give_back(e.context, u.args - UNPACKED)
     error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
 }

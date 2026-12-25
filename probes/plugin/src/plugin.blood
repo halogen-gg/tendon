@@ -1,15 +1,15 @@
-/// An editor plugin that takes part in the inspector, in imports and in exports. Each callback notes its first
-/// call in a file, where the gate looks for it.
+/// An editor plugin that takes part in the inspector, in imports and in exports. Each callback leaves a
+/// note, where the gate looks for it.
 namespace plugin
 
-const NOTES: str = "res://notes.log"
+/// A file for each, as several threads can write at once.
+const NOTES: str = "res://.notes"
 
 priv fn note(what: str) needs { godot.Godot } {
-    let old = if godot.FileAccess.file_exists(NOTES) { godot.FileAccess.get_file_as_string(NOTES) } else { "" }
-    if old.contains("$what\n") { return }
-    let .Some(file) = godot.FileAccess.open(NOTES, godot.FileAccessModeFlags.WRITE) else { return }
-    let _ = file.store_string("$old$what\n")
-    file.close()
+    let path = "$NOTES/$what"
+    if godot.FileAccess.file_exists(path) { return }
+    let _ = godot.DirAccess.make_dir_absolute(NOTES)
+    if godot.FileAccess.open(path, godot.FileAccessModeFlags.WRITE) is .Some(file) { file.close() }
 }
 priv fn made(class: str) -> godot.Object needs { godot.Godot } {
     match godot.ClassDB.singleton().instantiate(class) { .Object { value } => value, _ => { assert false; godot.Object.new() } }
@@ -26,6 +26,7 @@ pub struct Plugin {
     inspector: Option<godot.EditorInspectorPlugin> = .None
     importer: Option<godot.EditorImportPlugin> = .None
     exporter: Option<godot.EditorExportPlugin> = .None
+    preview: Option<godot.EditorResourcePreviewGenerator> = .None
 }
 pub fn Plugin.new() -> Plugin { Plugin { } }
 pub fn Plugin.enter_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Godot } {
@@ -36,12 +37,15 @@ pub fn Plugin.enter_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Go
     me.add_inspector_plugin(p.inspector)
     me.add_import_plugin(p.importer)
     me.add_export_plugin(p.exporter)
+    p.preview = godot.EditorResourcePreviewGenerator.cast(made("TendonPreview"))
+    if godot.EditorInterface.singleton().get_resource_previewer() is .Some(all) { all.add_preview_generator(p.preview) }
 }
 pub fn Plugin.exit_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Godot } {
     note("plugin exit_tree")
     me.remove_inspector_plugin(p.inspector)
     me.remove_import_plugin(p.importer)
     me.remove_export_plugin(p.exporter)
+    if godot.EditorInterface.singleton().get_resource_previewer() is .Some(all) { all.remove_preview_generator(p.preview) }
 }
 /// Not right away: Godot asks the plugin about the node, which is still running.
 priv fn look_at(node: godot.Variant) needs { godot.Godot } { let _ = godot.EditorInterface.singleton().as_object().call_deferred("edit_node", [node.clone()]) }
@@ -51,6 +55,9 @@ pub fn Plugin.process(mut p: Plugin, me: godot.EditorPlugin, delta: f64) needs {
     p.frames += 1
     if p.frames == 60 {
         if godot.EditorInterface.singleton().get_edited_scene_root() is .Some(root) { look_at(.Object { value: root.as_object() }) }
+    }
+    if p.frames == 30 {
+        if godot.EditorInterface.singleton().get_resource_previewer() is .Some(all) { all.queue_resource_preview("res://hello.note", .Some(me.as_object()), "get_name", .Nil) }
     }
     if p.frames == 120 { look_at(.Nil) }
 }
@@ -98,27 +105,26 @@ pub fn Inspector.parse_end(mut i: Inspector, me: godot.EditorInspectorPlugin, ob
 @derive(Copy)
 pub struct Importer { files: i64 = 0 }
 pub fn Importer.new() -> Importer { Importer { } }
-pub fn Importer.get_importer_name(i: Importer) -> str { "tendon.note" }
-pub fn Importer.get_visible_name(i: Importer) -> str { "Note" }
-pub fn Importer.get_preset_count(mut i: Importer, me: godot.EditorImportPlugin) -> i64 needs { godot.Godot } { note("importer get_preset_count"); 1 }
-pub fn Importer.get_preset_name(mut i: Importer, me: godot.EditorImportPlugin, which: i64) -> str needs { godot.Godot } { note("importer get_preset_name"); "Default" }
-pub fn Importer.get_recognized_extensions(i: Importer) -> Vec<str> { ["note"] }
-pub fn Importer.get_import_options(mut i: Importer, me: godot.EditorImportPlugin, path: str, preset: i64) -> Vec<godot.Dictionary> needs { godot.Godot } {
+pub fn Importer.get_importer_name(i: Importer, me: godot.EditorImportPlugin) -> str { "tendon.note" }
+pub fn Importer.get_visible_name(i: Importer, me: godot.EditorImportPlugin) -> str { "Note" }
+pub fn Importer.get_preset_count(i: Importer, me: godot.EditorImportPlugin) -> i64 needs { godot.Godot } { note("importer get_preset_count"); 1 }
+pub fn Importer.get_preset_name(i: Importer, me: godot.EditorImportPlugin, which: i64) -> str needs { godot.Godot } { note("importer get_preset_name"); "Default" }
+pub fn Importer.get_recognized_extensions(i: Importer, me: godot.EditorImportPlugin) -> Vec<str> { ["note"] }
+pub fn Importer.get_import_options(i: Importer, me: godot.EditorImportPlugin, path: str, preset: i64) -> Vec<godot.Dictionary> needs { godot.Godot } {
     note("importer get_import_options")
     let shout = godot.Dictionary.new()
     shout.set("name", godot.Variant.Text { value: "shout" })
     shout.set("default_value", godot.Variant.Bool { value: true })
     [shout]
 }
-pub fn Importer.get_save_extension(i: Importer) -> str { "tres" }
-pub fn Importer.get_resource_type(i: Importer) -> str { "Resource" }
-pub fn Importer.get_priority(i: Importer) -> f64 { 1.0 }
-pub fn Importer.get_import_order(i: Importer) -> i64 { 0 }
-pub fn Importer.get_format_version(i: Importer) -> i64 { 1 }
-pub fn Importer.get_option_visibility(mut i: Importer, me: godot.EditorImportPlugin, path: str, option: str, options: godot.Dictionary) -> bool needs { godot.Godot } { note("importer get_option_visibility"); true }
-/// Blood runs on the main thread, so imports have to as well.
-pub fn Importer.can_import_threaded(i: Importer) -> bool { false }
-pub fn Importer.r#import(mut i: Importer, me: godot.EditorImportPlugin, from: str, to: str, options: godot.Dictionary, variants: Vec<str>, made_files: Vec<str>) -> godot.Error needs { godot.Godot } {
+pub fn Importer.get_save_extension(i: Importer, me: godot.EditorImportPlugin) -> str { "tres" }
+pub fn Importer.get_resource_type(i: Importer, me: godot.EditorImportPlugin) -> str { "Resource" }
+pub fn Importer.get_priority(i: Importer, me: godot.EditorImportPlugin) -> f64 { 1.0 }
+pub fn Importer.get_import_order(i: Importer, me: godot.EditorImportPlugin) -> i64 { 0 }
+pub fn Importer.get_format_version(i: Importer, me: godot.EditorImportPlugin) -> i64 { 1 }
+pub fn Importer.get_option_visibility(i: Importer, me: godot.EditorImportPlugin, path: str, option: str, options: godot.Dictionary) -> bool needs { godot.Godot } { note("importer get_option_visibility"); true }
+pub fn Importer.can_import_threaded(i: Importer, me: godot.EditorImportPlugin) -> bool { true }
+pub fn Importer.r#import(i: Importer, me: godot.EditorImportPlugin, from: str, to: str, options: godot.Dictionary, variants: Vec<str>, made_files: Vec<str>) -> godot.Error needs { godot.Godot } {
     let text = godot.FileAccess.get_file_as_string(from)
     let .Some(resource) = godot.Resource.cast(made("TendonNote")) else { return godot.Error.FAILED }
     let shout = match options.get("shout") { .Some(.Bool { value }) => value, _ => false }
@@ -126,6 +132,22 @@ pub fn Importer.r#import(mut i: Importer, me: godot.EditorImportPlugin, from: st
     note("importer import ${text.trim()} $shout")
     godot.ResourceSaver.singleton().save(resource, "$to.tres")
 }
+
+/// Draws a file for the editor's file list, on the thread that does that. An editor without a window has none.
+@derive(Copy)
+pub struct Preview { }
+pub fn Preview.new() -> Preview { Preview { } }
+pub fn Preview.handles(p: Preview, me: godot.EditorResourcePreviewGenerator, kind: str) -> bool { kind == "Resource" }
+pub fn Preview.generate(p: Preview, me: godot.EditorResourcePreviewGenerator, resource: Option<godot.Resource>, size: godot.Vector2i, about: godot.Dictionary) -> Option<godot.Texture2D> { .None }
+pub fn Preview.generate_from_path(p: Preview, me: godot.EditorResourcePreviewGenerator, path: str, size: godot.Vector2i, about: godot.Dictionary) -> Option<godot.Texture2D> needs { godot.Godot } {
+    let .Some(image) = godot.Image.create_empty(size.x, size.y, false, godot.ImageFormat.FORMAT_RGB8) else { return .None }
+    image.fill(godot.Color { r: 0.6, g: 0.0, b: 0.1, a: 1.0 })
+    note("preview ${path[6..path.len()]} ${godot.OS.singleton().get_thread_caller_id() != godot.OS.singleton().get_main_thread_id()}")
+    let .Some(picture) = godot.ImageTexture.create_from_image(.Some(image)) else { return .None }
+    .Some(picture.as_texture_2d())
+}
+pub fn Preview.can_generate_small_preview(p: Preview, me: godot.EditorResourcePreviewGenerator) -> bool { false }
+pub fn Preview.generate_small_preview_automatically(p: Preview, me: godot.EditorResourcePreviewGenerator) -> bool { true }
 
 @derive(Copy)
 pub struct Exporter { files: i64 = 0 }

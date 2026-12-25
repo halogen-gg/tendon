@@ -667,17 +667,17 @@ test "methods with raw pointers get lists and results instead" {
     for bad in ["in::bytes::0) evil(", "in::evil::0", "in::bytes::0,", "in::bytes::0::1", "in::bytes::100"] { assert pointer_word(bad).0 == "" }
 }
 
-test "a class used on other threads gets a lock, and no engine there" {
+test "a class used on other threads gets a lock, and the engine if it loads" {
     // Every method runs anywhere, so none gets the object.
     let known = KNOWN.replace("\"Control\"", "\"Logger\"").replace("\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":false", "\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":true")
     let logger = NODES.replace("Node2D", "Logger").replace("\"ready\",\"process\"", "\"draw\"").replace("{\"name\":\"other\",\"type\":\"Node\"}", "{\"name\":\"other\",\"type\":\"int\"}")
     let out = emit_nodes(std.json.decode(logger)?, std.json.decode(known)?, "game.entry")?.entry
     assert out.contains("rt.set_apart(0)\n") && out.contains("rt.open_apart(0, [])\n") && out.contains("godot_runtime.begin_apart(")
     assert out.contains("game.Player.draw(mut s)\n") && out.contains("e.claim()") && out.contains("e.unclaim()")
-    // Only one method does, so it reads a copy.
+    // Several can run at once, so each reads a copy.
     let some = KNOWN.replace("\"Control\"", "\"Translation\"").replace("\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":false", "\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":true")
     let translation = emit_nodes(std.json.decode(logger.replace("Logger", "Translation"))?, std.json.decode(some)?, "game.entry")?.entry
-    assert translation.contains("e.let_go()\n            game.Player.draw(s)\n            e.done()") && !translation.contains("e.claim()")
+    assert translation.contains("rt.open_anywhere(0)\n") && translation.contains("            game.Player.draw(s, me)\n            e.done()") && !translation.contains("e.claim()")
     // Other games have none of it.
     assert !nodes_of(NODES).contains("begin_apart") && !nodes_of(NODES).contains("e.hold()")
 }

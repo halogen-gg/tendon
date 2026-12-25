@@ -20,15 +20,19 @@ compiler.
 - All of Godot's 1,449 overridable methods can be written in Blood. We call each one the way Godot does and check
   every value that goes in and out. Godot itself calls 185 of them in our tests. The others, such as
   a whole text server or physics engine, have never run inside Godot, so tell us how it goes.
-- On threads of Godot's, only [some callbacks](getting-started.md#callbacks-on-other-threads) work, without the
-  engine. Any other is refused there with an error. So Blood can't load files of its own format with
-  `load_threaded_request`, and can't draw previews for the editor's file list.
+- Once the main thread has used a Blood object, other threads can't use it any more. A call from one is refused with
+  an error, except for [some callbacks](getting-started.md#callbacks-on-other-threads). Those for sound and logging
+  get no engine.
 - A text effect in Blood works with `RichTextLabel.push_customfx`, but not as a BBCode tag. Godot asks only scripts
   for the name of the tag.
 - A Blood class that [extends another one](getting-started.md#extending-your-own-class) can't extend a class from
   another extension.
-- Your own methods and [jobs](getting-started.md#jobs) are started from the main thread only. A
-  resource written in Blood can't be loaded with `ResourceLoader.load_threaded_request`.
+- [Jobs](getting-started.md#jobs) are started from the main thread only.
+- Godot 4.8 can lose a resource, or give back nothing, when a loader loads other files inside
+  `load_threaded_request`. That happens with a loader in GDScript too. `ResourceLoader.load` on the main thread is
+  fine.
+- Remove a loader, saver, importer or translation from Godot before the game ends. Godot crashes at exit if it still
+  has a Blood object after the extension is gone.
 - Blood code runs in the editor only for [editor plugins](getting-started.md#editor-plugins) and classes that
   [ask for it](getting-started.md#in-the-editor).
 - An open editor can [load a new build](getting-started.md#building-while-the-editor-is-open), but a running game

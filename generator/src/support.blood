@@ -199,6 +199,21 @@ pub const SUPPORT: str = """
     pub fn Context.apart(base: u64, stack: u64, bytes: u64) -> Context needs { std.Unsafe } {
         Context { top: stack, end: stack + bytes, calls: 0, held: 0, held_count: 0, held_capacity: NOTHING_HELD, own_id: 0, own_object: 0, ..context(base) }
     }
+    /// A context for another thread that can use the engine. `old` has the room for its objects.
+    pub fn Context.elsewhere(base: u64, old: Context, stack: u64, bytes: u64) -> Context needs { std.Unsafe } {
+        let room = if old.held_capacity == NOTHING_HELD { 0 } else { old.held_capacity }
+        Context { top: stack, end: stack + bytes, calls: 0, held: if room == 0 { 0 } else { old.held }, held_count: 0, held_capacity: room, own_id: 0, own_object: 0, ..context(base) }
+    }
+    /// For game code that has no way to the engine: an object in a Variant is no more than its id.
+    pub fn Context.only_ids(base: u64) needs { std.Unsafe, raw.Calls } { Context.forget(base); word(base).write_at(7, NOTHING_HELD) }
+    /// Frees the room for objects.
+    pub fn Context.forget(base: u64) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        if c.held != 0 { c.table.mem_free2(c.held, 0) }
+        word(base).write_at(5, 0)
+        word(base).write_at(6, 0)
+        word(base).write_at(7, 0)
+    }
     /// Looks up what reading and writing a container needs.
     pub fn Context.warm(base: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
         let at = Context.reserve(base, 24)
@@ -344,7 +359,13 @@ pub const SUPPORT: str = """
     priv fn class_name(base: u64, number: u64, class: std.ffi.CStr) -> u64 needs { std.Unsafe, raw.Calls } {
         let c = context(base)
         let at = word(c.binds).add(CLASS_NAMES + number)
-        if at.read() == 0 { c.table.string_name_new_with_latin1_chars(at.raw(), class.as_ptr(), 0) }
+        if at.read() == 0 {
+            // Another thread may be reading it, so it is written once it is complete.
+            let name = Context.reserve(base, 8)
+            c.table.string_name_new_with_latin1_chars(name, class.as_ptr(), 0)
+            at.write(word(name).read())
+            Context.give_back(base, name)
+        }
         at.raw()
     }
 

@@ -227,7 +227,7 @@ pub fn create(userdata: u64, notify: u8) -> u64 {
         let t = rt.table()
         let object = t.classdb_construct_object3(rt.name(PARENT))
         if object == 0 { return 0 }
-        let handle = rt.add_instance(object)
+        let handle = rt.add_instance(object, 0)
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
         if index >= CAPACITY {
             rt.reject(c"Too many TendonMover nodes", c"create")

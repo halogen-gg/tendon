@@ -2,19 +2,11 @@
 /// `callbacks.json`, together with what every class inherits, and `tendon nodes` reads that.
 namespace tendon
 
-/// Every method of these can run on another thread, so an object of such a class only works with its own fields.
+/// Every method of these can run on the thread that mixes sound, or on any that logs. An object of such a class only
+/// works with its own fields.
 const ALWAYS_APART: [str; 4] = ["AudioEffectInstance", "AudioStreamPlayback", "AudioStreamPlaybackResampled", "Logger"]
-/// Of these, only the methods below. They can read the object's fields.
-const SOMETIMES_APART: [str; 5] = ["EditorImportPlugin", "EditorSceneFormatImporter", "ImageFormatLoaderExtension", "ResourceFormatLoader", "Translation"]
-const APART: [str; 19] = [
-    "EditorImportPlugin._get_importer_name", "EditorImportPlugin._get_visible_name", "EditorImportPlugin._get_recognized_extensions",
-    "EditorImportPlugin._get_save_extension", "EditorImportPlugin._get_resource_type", "EditorImportPlugin._get_priority",
-    "EditorImportPlugin._get_import_order", "EditorImportPlugin._get_format_version", "EditorImportPlugin._can_import_threaded",
-    "EditorSceneFormatImporter._get_extensions", "ImageFormatLoaderExtension._get_recognized_extensions",
-    "ResourceFormatLoader._get_recognized_extensions", "ResourceFormatLoader._recognize_path", "ResourceFormatLoader._handles_type",
-    "ResourceFormatLoader._get_resource_type", "ResourceFormatLoader._get_resource_script_class", "ResourceFormatLoader._get_resource_uid",
-    "Translation._get_message", "Translation._get_plural_message",
-]
+/// And of these on any thread that loads, saves or imports. They can use the engine there, but don't change the fields.
+const ANYWHERE: [str; 7] = ["EditorImportPlugin", "EditorResourcePreviewGenerator", "EditorSceneFormatImporter", "ImageFormatLoaderExtension", "ResourceFormatLoader", "ResourceFormatSaver", "Translation"]
 
 /// Methods with raw pointers: what their result becomes, or the argument that a pointer and a length become. The words
 /// are functions in `pointers.blood`, and the numbers the arguments they get.
@@ -120,7 +112,7 @@ priv fn callback_type(ty: str, classes: Set<str>, enums: Map<str, str>) -> str f
 pub fn callback(class: str, m: Method, classes: Set<str>, enums: Map<str, str>) -> Callback fails { Unbound } {
     let .Some(hash) = m.hash else { fail Unbound { why: "no hash" } }
     let whole = "$class.${m.name}"
-    let apart = any(ALWAYS_APART, class) || any(APART, whole)
+    let apart = any(ALWAYS_APART, class) || any(ANYWHERE, class)
     let out = if any(PROFILES, whole) { "out::profile::0,1" } else { "" }
     for (name, word) in RESULTS { if name == whole { out = word.clone() } }
     let arguments: Vec<CallbackArgument> = []
@@ -141,7 +133,7 @@ pub fn callback(class: str, m: Method, classes: Set<str>, enums: Map<str, str>) 
         } else {
             // The length of the bytes before it.
             if i > 0 && list[i - 1].ty == "const uint8_t*" { continue }
-            if apart && (classes.contains(ty) || (ty.starts_with(TYPED) && classes.contains(ty[TYPED.len()..ty.len()]))) { continue }
+            if any(ALWAYS_APART, class) && (classes.contains(ty) || (ty.starts_with(TYPED) && classes.contains(ty[TYPED.len()..ty.len()]))) { continue }
             ty = callback_type(ty, classes, enums)?
         }
         arguments.push(CallbackArgument { ty, required, at: i })
@@ -150,10 +142,10 @@ pub fn callback(class: str, m: Method, classes: Set<str>, enums: Map<str, str>) 
     Callback { class: class.clone(), name: m.name.clone(), hash, arguments, returns: if out == "" { returns } else { out }, apart }
 }
 
-/// How other threads use objects of a class that extends `above`: 0 not at all, 1 for a few methods, 2 for all.
+/// How other threads use objects of a class that extends `above`: 0 not at all, 1 with the engine, 2 without.
 pub fn thread_use(above: Vec<str>) -> u64 {
     for class in above { if any(ALWAYS_APART, class) { return 2 } }
-    for class in above { if any(SOMETIMES_APART, class) { return 1 } }
+    for class in above { if any(ANYWHERE, class) { return 1 } }
     0
 }
 

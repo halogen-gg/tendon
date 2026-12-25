@@ -52,7 +52,7 @@ A call by name gets its arguments as copies, and a trap skips the code that free
 
 A node that is running can't be entered again, because the inner call's changes would be lost when the outer one ends. The error says to use `call_deferred`. This includes a signal that leads back to the node that emitted it.
 
-Only the thread that loaded the extension may call Blood nodes. [Jobs](0006-jobs.md) run on other threads, without a node.
+A Blood object is for the main thread, which is the one that loaded the extension, or before that for [the thread that made it](#callbacks-on-other-threads). [Jobs](0006-jobs.md) run on other threads, without a node.
 
 ## Reference counting
 
@@ -79,11 +79,15 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 
 ## Callbacks on other threads
 
-- Godot calls some methods on its own threads. The generator has the list, and their functions get no node and no `godot.Godot`, so using the engine there doesn't compile. It isn't in Godot's API dump, so it comes from reading Godot's code and from watching the editor and a game.
-- Every object of such a class has a `Mutex` of Godot's. Where all of a class's methods can run anywhere, the lock is held while one runs. None of them can use the engine, so none can wait for a thread that waits for the lock. Other classes have only a few such methods. Those get a copy of the state, and the lock is held only while it is copied.
+- Godot calls some methods on its own threads. The generator has the list. It isn't in Godot's API dump, so it comes from reading Godot's code and from watching the editor and a game. Every object of such a class has a `Mutex` of Godot's.
+- For sound and logging, functions get no node and no `godot.Godot`, so using the engine there doesn't compile. The lock is held while one runs. None of them can wait for a thread that waits for the lock.
+- For loading, saving, importing and translating, functions get the engine and a copy of the state, and can't change it. The lock is held only while the state is copied. So several can run at once, and a loader can load another file of its own kind, on the main thread too.
+- Each thread that runs Blood has a `Context` of its own, with its frames and the objects it holds. `runtime/src/workers.blood` keeps those in a list and uses them again.
+- An object remembers which thread made it. The main thread takes it over the first time it uses it. Until then `Header.serial` isn't 0, so the exported functions leave the call to `enter`, and calls on other objects cost no more than before.
+- A lock of the system's guards the table of handles and that list, for a few instructions. It has memory of its own: threads that wait change it, while the one that has it writes the whole state of the runtime.
 - After a trap the lock is given back by a second guarded call, as the trap skips everything else.
 - Another thread may look up a handle while the table of handles grows, so the old table is kept until the extension stops. Together the old ones are smaller than the one in use.
-- An object in a `Variant` is only its id there, and nothing keeps it alive.
+- For sound and logging, an object in a `Variant` is only its id, and nothing keeps it alive.
 
 ## Raw pointers
 
@@ -96,5 +100,5 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
 - `Variant`, typed arrays, and Blood classes by name as the type of a property. Use `Array`, or the Godot class it extends.
-- Making Blood nodes or resources on another thread, which includes `ResourceLoader.load_threaded_request`.
+- Using a Blood object on another thread after the main thread has.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.

@@ -150,6 +150,7 @@ func formats() -> void:
 	# Godot asks every loader about every file, on the threads that load.
 	ResourceLoader.load_threaded_request("res://main.tscn")
 	check(ResourceLoader.load_threaded_get("res://main.tscn") is PackedScene, "other files still load on other threads")
+	loading(loader, saver)
 	ResourceLoader.remove_resource_format_loader(loader)
 	ResourceSaver.remove_resource_format_saver(saver)
 
@@ -160,7 +161,110 @@ func formats() -> void:
 	file.close()
 	var image := Image.new()
 	check(image.load("user://a.dot") == OK and image.get_size() == Vector2i(2, 2) and image.get_pixel(1, 1) == Color(1, 0, 1), "_load_image", image)
+	image = aside(func() -> Image: return Image.load_from_file("user://a.dot"))
+	check(image != null and image.get_pixel(0, 0) == Color(1, 0, 1), "_load_image on another thread", image)
 	dots.remove_format_loader()
+
+
+func write(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
+## Blood objects on the threads that load: made there, used there, and then only by the main thread.
+func loading(loader: TendonLoader, saver: TendonSaver) -> void:
+	const FRESH := ResourceLoader.CACHE_MODE_IGNORE
+	var get_one := func(path: String, sub := false) -> Resource:
+		ResourceLoader.load_threaded_request(path, "", sub, FRESH)
+		return ResourceLoader.load_threaded_get(path)
+	var one: Resource = get_one.call("user://a.lamp")
+	check(one is TendonItem and one.label == "Lämp" and one.price == 7 and one.get_meta("worth") == 35, "_load on another thread makes a Blood resource and uses it", one)
+	one.label = "mine"
+	check(one.worth() == 28 and one.label == "mine", "and the main thread takes it over")
+	loader.bright = true
+	check(get_one.call("user://a.lamp").label == "Lämp!", "a loader sees its fields there")
+	loader.bright = false
+
+	write("user://b.lamp", "like user://a.lamp")
+	write("user://c.lamp", "like user://b.lamp")
+	# One inside another. Godot loses resources when there are more, with a loader in GDScript as well.
+	check(get_one.call("user://b.lamp").label == "Lämp, again", "a loader loads other files on that thread")
+	check(ResourceLoader.load("user://c.lamp", "", FRESH).label == "Lämp, again, again", "and on the main thread")
+	# Godot's own loader, with Blood resources inside.
+	var sword := TendonSword.new()
+	sword.label = "Excalibur"
+	sword.edge = 9.5
+	sword.runes = ["a", "b"]
+	var item := TendonItem.new()
+	item.label = "inside"
+	sword.set_meta("item", item)
+	ResourceSaver.remove_resource_format_saver(saver)
+	check(ResourceSaver.save(sword, "user://sword.tres") == OK, "a Blood resource in a .tres")
+	ResourceSaver.add_resource_format_saver(saver)
+	for sub: bool in [false, true]:
+		var again: Resource = get_one.call("user://sword.tres", sub)
+		check(again is TendonSword and again.label == "Excalibur" and again.edge == 9.5 and again.runes == PackedStringArray(["a", "b"]) and again.get_meta("item").label == "inside",
+			"load_threaded_request of a Blood resource" + (" with more threads" if sub else ""), again)
+
+	var scene: PackedScene = get_one.call("res://anywhere_scene.tscn")
+	var node: Node = aside(func() -> Node: return scene.instantiate())
+	add_child(node)
+	check(node.get_node("Marker").radius == 33.0, "a scene with a Blood node, made on another thread", node.get_child_count())
+	node.free()
+
+	var saved: Array = aside(func() -> Array:
+		var lamp := TendonItem.new()
+		lamp.label = "saved there"
+		return [ResourceSaver.save(lamp, "user://e.lamp"), lamp.worth(), lamp.call("worth")])
+	check(saved == [OK, 55, 55] and FileAccess.get_file_as_string("user://e.lamp") == "saved there", "_save on another thread", saved)
+
+	# Many at once, while the main thread makes some too.
+	var kept: Array[Resource] = []
+	kept.resize(64)
+	var wrong := [0]
+	var lock := Mutex.new()
+	var work := func(n: int) -> void:
+		var bad := 0
+		for i in 150:
+			var lamp: Resource = ResourceLoader.load("user://c.lamp" if i % 10 == 0 else "user://a.lamp", "", FRESH)
+			var made := TendonSword.new()
+			made.label = "number %d" % i
+			made.runes = ["x"]
+			if lamp.label != ("Lämp, again, again" if i % 10 == 0 else "Lämp") or made.sharpen() != 60 * made.label.length() or made.runes.size() != 2:
+				bad += 1
+			if i == 149:
+				kept[n] = made
+		lock.lock()
+		wrong[0] += bad
+		lock.unlock()
+	var group := WorkerThreadPool.add_group_task(work, 64, -1, true)
+	var mine: Array[Resource] = []
+	for i in 20000:
+		var item_here := TendonItem.new()
+		item_here.label = "here"
+		if i % 50 == 0:
+			mine.append(item_here)
+		if item_here.worth() != 20:
+			wrong[0] += 1
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	check(wrong[0] == 0 and mine.size() == 400, "64 tasks load and make resources while the main thread does", wrong[0])
+	check(kept.all(func(r: Resource) -> bool: return r.label == "number 149" and r.edge == 2.5), "and what they made is the main thread's")
+	var gone := kept
+	kept = []
+	aside(func() -> void: gone.clear())
+	check(gone.is_empty(), "the last reference goes on another thread")
+
+	print("mistakes start")
+	# Last, because Godot doesn't load anything inside another load on a thread where one has failed, in GDScript either.
+	write("user://broken.lamp", "broken")
+	check(get_one.call("user://broken.lamp") == null, "a mistake there ends the load")
+	write("user://d.lamp", "like user://broken.lamp")
+	check(get_one.call("user://d.lamp") == null and get_one.call("user://a.lamp").label == "Lämp", "and only that one")
+	var seen: Variant = aside(func() -> Variant: return one.worth())
+	check(seen == null or seen == 0, "an object the main thread uses is closed to other threads", seen)
+	check(one.worth() == 28, "and still works")
+	print("mistakes end")
 
 
 func connections() -> void:

@@ -1,0 +1,124 @@
+/// Blood on threads other than the main one, with the engine. Godot loads files, imports and draws previews there.
+///
+/// - A thread that runs game code has a `Context` of its own: frames, the objects it holds, and which callbacks
+///   run. It is the first part of an `Extension`, so everything that takes the address of one works with it.
+///   These are kept in a list and used again.
+/// - An object belongs to the thread that made it until the main thread uses it. After that only the main thread
+///   may. So a loader can fill in what it returns, and nothing the game uses changes under it.
+/// - The callbacks in `anywhere` classes get in on any thread, with a copy of the object's fields. See `apart.blood`.
+namespace godot_runtime
+
+const WORKER_STACK: u64 = 65536
+const NOT_YOURS: std.ffi.CStr = c"A Blood object can only be used on the main thread, or before that on the thread that made it"
+/// `Extension.root` of a context that no callback asked for.
+const VISIT: u64 = 1
+
+/// What `Header.maker` is for objects this thread makes. The top bit keeps it apart from the numbers of callbacks.
+pub fn Runtime.maker(rt: Runtime) -> u64 needs { std.Unsafe } { if rt.on_main_thread() { 0 } else { std.perf.thread_id() | (1u64 << 63) } }
+
+/// Whether this thread may use the object whose `Header` is at `node`. The main thread takes it over.
+pub fn Runtime.may_use(rt: Runtime, node: u64) -> bool needs { std.Unsafe } {
+    let head = std.ffi.MutPtr.from_raw<Header>(node)
+    let now = head.read()
+    if now.maker == rt.maker() { return true }
+    if !rt.on_main_thread() { return false }
+    head.write(Header { serial: if now.serial == now.maker { 0 } else { now.serial }, maker: 0, ..now })
+    true
+}
+
+/// A `quick` method leaves its result in memory that all calls share. `node` is not 0 on the main thread only.
+pub fn may_be_quick(runtime: u64, node: u64) -> bool needs { std.Unsafe } { node != 0 || Runtime.from_userdata(runtime).on_main_thread() }
+
+priv fn worker_at(base: u64) -> std.ffi.MutPtr<Extension> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Extension>(base) }
+
+/// The context this thread uses already, or 0. For the main thread that is the extension's.
+pub fn Runtime.known(rt: Runtime) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    if rt.on_main_thread() { return rt.user() }
+    rt.take()
+    let at = rt.worker_of(std.perf.thread_id())
+    rt.give()
+    at
+}
+pub fn Runtime.worker_of(rt: Runtime, thread: u64) -> u64 needs { std.Unsafe } {
+    let at = rt.workers()
+    while at != 0 {
+        if worker_at(at).read().thread == thread { return at }
+        at = worker_at(at).read().next
+    }
+    0
+}
+
+/// The context for this thread. `root` says what it is taken for, if the thread had none: the state of the object
+/// whose callback starts, or `VISIT`.
+pub fn Runtime.here(rt: Runtime, root: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    let at = rt.known()
+    if at != 0 { return at }
+    let thread = std.perf.thread_id()
+    rt.take()
+    at = rt.worker_of(0)
+    if at != 0 { set_owner(at, thread, root) }
+    rt.give()
+    if at == 0 {
+        let head = std.mem.size_of<Extension>() + RUNNING_WORDS * 8
+        at = cleared(rt, head + WORKER_STACK)
+        assert at != 0
+        worker_at(at).write(Extension { stack: at + head, ..worker_at(at).read() })
+        rt.take()
+        set_owner(at, thread, root)
+        rt.link(at)
+        rt.give()
+    }
+    let e = worker_at(at).read()
+    worker_at(at).write(Extension { context: godot.Context.elsewhere(rt.user(), e.context, e.stack, WORKER_STACK), unpacked: 0, ..e })
+    at
+}
+priv fn set_owner(at: u64, thread: u64, root: u64) needs { std.Unsafe } { worker_at(at).write(Extension { thread, root, ..worker_at(at).read() }) }
+
+/// Call when done with it. Only what it was taken for gives it back.
+pub fn Runtime.gone(rt: Runtime, base: u64, root: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let e = worker_at(base).read()
+    if e.thread == 0 || e.root != root || e.context.calls != 0 { return }
+    // Letting go of the last objects can run callbacks.
+    godot.Context.leave(base)
+    rt.take()
+    set_owner(base, 0, 0)
+    rt.give()
+}
+
+/// The context, for the runtime's own work that can free objects, and so come back in here. End with `part`.
+pub fn Runtime.visit(rt: Runtime) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    let base = rt.here(VISIT)
+    count_call(base, true)
+    base
+}
+pub fn Runtime.part(rt: Runtime, base: u64) needs { std.Unsafe, godot.raw.Calls } {
+    count_call(base, false)
+    rt.gone(base, VISIT)
+}
+
+/// On a worker, makes this count as an engine call, so that what runs inside it leaves the context alone.
+priv fn count_call(base: u64, start: bool) needs { std.Unsafe } {
+    if worker_at(base).read().thread == 0 { return }
+    let calls = std.ffi.MutPtr.from_raw<u64>(base + CALLS_AT)
+    calls.write(if start { calls.read() + 1 } else { calls.read() - 1 })
+}
+
+/// After a trap, for the object whose method it ended.
+pub fn Runtime.drop_worker(rt: Runtime, state: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if rt.on_main_thread() { return }
+    let base = rt.known()
+    if base != 0 { rt.gone(base, state) }
+}
+
+/// When the extension stops. No other thread runs Blood any more.
+pub fn Runtime.end_workers(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
+    let at = rt.workers()
+    while at != 0 {
+        let e = worker_at(at).read()
+        godot.Context.leave(at)
+        godot.Context.forget(at)
+        rt.release(at)
+        at = e.next
+    }
+    rt.unlink()
+}

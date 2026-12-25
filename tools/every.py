@@ -379,8 +379,8 @@ def write_part(make, number, blood, nodes, mine, calls):
                         gives[int(number_)] = place[0], size
                         rooms.append((int(number_), expected(place[2] if place[0] == LATER else place[2].ljust(size, "\0"))))
                 want = want or "null"
-            needs = "" if c["apart"] else " needs { std.Unsafe, godot.Godot }" if "marked(" in checks or "emit_signal" in checks else " needs { std.Unsafe }" if ".from_id(" in body else ""
-            first = f"mut s: {state}" if name in OWN else f"s: {state}" if c["apart"] else f"mut s: {state}, me: godot.{name}"
+            needs = "" if name in OWN else " needs { std.Unsafe, godot.Godot }" if "marked(" in checks or "emit_signal" in checks else " needs { std.Unsafe }" if ".from_id(" in body else ""
+            first = f"mut s: {state}" if name in OWN else f"s: {state}, me: godot.{name}" if c["apart"] else f"mut s: {state}, me: godot.{name}"
             count = "    s.calls += 1\n" if "mut" in first else ""
             blood.append(f"pub fn {state}.{function}({first}{takes}){result}{needs} {{\n{checks}{count}{body}}}\n")
             if not given.startswith("out::"):

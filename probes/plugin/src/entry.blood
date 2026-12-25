@@ -67,6 +67,7 @@ pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
         if level == godot.raw.INITIALIZATION_EDITOR && rt.user() != 0 {
+            rt.end_class(5)
             rt.end_class(4)
             rt.end_class(3)
             rt.end_class(2)
@@ -84,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(5, 2, 46) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(6, 2, 51) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -119,43 +120,60 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
         rt.add_class(3, c"TendonImporter", c"EditorImportPlugin", c"EditorImportPlugin", 0, std.mem.size_of<plugin.Importer>(), true, functions)
         rt.set_apart(3)
         rt.add_callback(18, 18, 3, c"_get_importer_name", c"TendonImporter._get_importer_name", 201670096, 0, functions)
-        rt.open_apart(18, [])
+        rt.open_anywhere(18)
         rt.add_callback(19, 19, 3, c"_get_visible_name", c"TendonImporter._get_visible_name", 201670096, 0, functions)
-        rt.open_apart(19, [])
+        rt.open_anywhere(19)
         rt.add_callback(20, 20, 3, c"_get_preset_count", c"TendonImporter._get_preset_count", 3905245786, 8, functions)
+        rt.open_anywhere(20)
         rt.add_callback(21, 21, 3, c"_get_preset_name", c"TendonImporter._get_preset_name", 844755477, 0, functions)
+        rt.open_anywhere(21)
         rt.add_callback(22, 22, 3, c"_get_recognized_extensions", c"TendonImporter._get_recognized_extensions", 1139954409, 0, functions)
-        rt.open_apart(22, [godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY])
+        rt.open_anywhere(22)
         rt.add_callback(23, 23, 3, c"_get_import_options", c"TendonImporter._get_import_options", 520498173, 0, functions)
+        rt.open_anywhere(23)
         rt.add_callback(24, 24, 3, c"_get_save_extension", c"TendonImporter._get_save_extension", 201670096, 0, functions)
-        rt.open_apart(24, [])
+        rt.open_anywhere(24)
         rt.add_callback(25, 25, 3, c"_get_resource_type", c"TendonImporter._get_resource_type", 201670096, 0, functions)
-        rt.open_apart(25, [])
+        rt.open_anywhere(25)
         rt.add_callback(26, 26, 3, c"_get_priority", c"TendonImporter._get_priority", 1740695150, 8, functions)
-        rt.open_apart(26, [])
+        rt.open_anywhere(26)
         rt.add_callback(27, 27, 3, c"_get_import_order", c"TendonImporter._get_import_order", 3905245786, 8, functions)
-        rt.open_apart(27, [])
+        rt.open_anywhere(27)
         rt.add_callback(28, 28, 3, c"_get_format_version", c"TendonImporter._get_format_version", 3905245786, 8, functions)
-        rt.open_apart(28, [])
+        rt.open_anywhere(28)
         rt.add_callback(29, 29, 3, c"_get_option_visibility", c"TendonImporter._get_option_visibility", 240466755, 1, functions)
+        rt.open_anywhere(29)
         rt.add_callback(30, 30, 3, c"_can_import_threaded", c"TendonImporter._can_import_threaded", 36873697, 1, functions)
-        rt.open_apart(30, [])
+        rt.open_anywhere(30)
         rt.add_callback(31, 31, 3, c"_import", c"TendonImporter._import", 4108152118, 8, functions)
-        rt.add_class(4, c"TendonExporter", c"EditorExportPlugin", c"EditorExportPlugin", 0, std.mem.size_of<plugin.Exporter>(), true, functions)
-        rt.add_callback(32, 32, 4, c"_get_name", c"TendonExporter._get_name", 201670096, 0, functions)
-        rt.add_callback(33, 33, 4, c"_supports_platform", c"TendonExporter._supports_platform", 1866233299, 1, functions)
-        rt.add_callback(34, 34, 4, c"_export_begin", c"TendonExporter._export_begin", 2765511433, 0, functions)
-        rt.add_callback(35, 35, 4, c"_export_file", c"TendonExporter._export_file", 3533781844, 0, functions)
-        rt.add_callback(36, 36, 4, c"_export_end", c"TendonExporter._export_end", 3218959716, 0, functions)
-        rt.add_callback(37, 37, 4, c"_get_export_features", c"TendonExporter._get_export_features", 1057664154, 0, functions)
-        rt.add_callback(38, 38, 4, c"_begin_customize_resources", c"TendonExporter._begin_customize_resources", 1312023292, 1, functions)
-        rt.add_callback(39, 39, 4, c"_customize_resource", c"TendonExporter._customize_resource", 307917495, 8, functions)
-        rt.add_callback(40, 40, 4, c"_end_customize_resources", c"TendonExporter._end_customize_resources", 3218959716, 0, functions)
-        rt.add_callback(41, 41, 4, c"_begin_customize_scenes", c"TendonExporter._begin_customize_scenes", 1312023292, 1, functions)
-        rt.add_callback(42, 42, 4, c"_customize_scene", c"TendonExporter._customize_scene", 498701822, 8, functions)
-        rt.add_callback(43, 43, 4, c"_end_customize_scenes", c"TendonExporter._end_customize_scenes", 3218959716, 0, functions)
-        rt.add_callback(44, 44, 4, c"_get_customization_configuration_hash", c"TendonExporter._get_customization_configuration_hash", 3905245786, 8, functions)
-        rt.add_callback(45, 45, 4, c"_get_export_options", c"TendonExporter._get_export_options", 488349689, 0, functions)
+        rt.open_anywhere(31)
+        rt.add_class(4, c"TendonPreview", c"EditorResourcePreviewGenerator", c"EditorResourcePreviewGenerator", 0, std.mem.size_of<plugin.Preview>(), true, functions)
+        rt.set_apart(4)
+        rt.add_callback(32, 32, 4, c"_handles", c"TendonPreview._handles", 3927539163, 1, functions)
+        rt.open_anywhere(32)
+        rt.add_callback(33, 33, 4, c"_generate", c"TendonPreview._generate", 255939159, 8, functions)
+        rt.open_anywhere(33)
+        rt.add_callback(34, 34, 4, c"_generate_from_path", c"TendonPreview._generate_from_path", 1601192835, 8, functions)
+        rt.open_anywhere(34)
+        rt.add_callback(35, 35, 4, c"_can_generate_small_preview", c"TendonPreview._can_generate_small_preview", 36873697, 1, functions)
+        rt.open_anywhere(35)
+        rt.add_callback(36, 36, 4, c"_generate_small_preview_automatically", c"TendonPreview._generate_small_preview_automatically", 36873697, 1, functions)
+        rt.open_anywhere(36)
+        rt.add_class(5, c"TendonExporter", c"EditorExportPlugin", c"EditorExportPlugin", 0, std.mem.size_of<plugin.Exporter>(), true, functions)
+        rt.add_callback(37, 37, 5, c"_get_name", c"TendonExporter._get_name", 201670096, 0, functions)
+        rt.add_callback(38, 38, 5, c"_supports_platform", c"TendonExporter._supports_platform", 1866233299, 1, functions)
+        rt.add_callback(39, 39, 5, c"_export_begin", c"TendonExporter._export_begin", 2765511433, 0, functions)
+        rt.add_callback(40, 40, 5, c"_export_file", c"TendonExporter._export_file", 3533781844, 0, functions)
+        rt.add_callback(41, 41, 5, c"_export_end", c"TendonExporter._export_end", 3218959716, 0, functions)
+        rt.add_callback(42, 42, 5, c"_get_export_features", c"TendonExporter._get_export_features", 1057664154, 0, functions)
+        rt.add_callback(43, 43, 5, c"_begin_customize_resources", c"TendonExporter._begin_customize_resources", 1312023292, 1, functions)
+        rt.add_callback(44, 44, 5, c"_customize_resource", c"TendonExporter._customize_resource", 307917495, 8, functions)
+        rt.add_callback(45, 45, 5, c"_end_customize_resources", c"TendonExporter._end_customize_resources", 3218959716, 0, functions)
+        rt.add_callback(46, 46, 5, c"_begin_customize_scenes", c"TendonExporter._begin_customize_scenes", 1312023292, 1, functions)
+        rt.add_callback(47, 47, 5, c"_customize_scene", c"TendonExporter._customize_scene", 498701822, 8, functions)
+        rt.add_callback(48, 48, 5, c"_end_customize_scenes", c"TendonExporter._end_customize_scenes", 3218959716, 0, functions)
+        rt.add_callback(49, 49, 5, c"_get_customization_configuration_hash", c"TendonExporter._get_customization_configuration_hash", 3905245786, 8, functions)
+        rt.add_callback(50, 50, 5, c"_get_export_options", c"TendonExporter._get_export_options", 488349689, 0, functions)
     }
     if level != godot.raw.INITIALIZATION_SCENE { return }
     rt.add_class(0, c"TendonNote", c"Resource", c"Resource", 0, std.mem.size_of<plugin.Note>(), false, functions)
@@ -236,6 +254,11 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<plugin.Importer>(m.state).write(first) }
             }
             4 => {
+                let first = plugin.Preview.new()
+                made = godot_runtime.begin_node(class, old)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<plugin.Preview>(m.state).write(first) }
+            }
+            5 => {
                 let first = plugin.Exporter.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<plugin.Exporter>(m.state).write(first) }
@@ -284,7 +307,8 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -356,7 +380,8 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -423,7 +448,8 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -457,11 +483,17 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     if message != 0 {
                         // A script can listen to errors and call Blood again. While `calls` is not 0, that
                         // leaves alone what this call had unpacked. Cleaning up first would lose the message.
-                        let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
-                        let before = std.ffi.load_unchecked<u64>(busy)
-                        std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
-                        std.ffi.store_unchecked<u64>(busy, before)
+                        // On another thread `unpack` has done that already. Two branches, because Blood can't tell that a
+                        // condition on each store doesn't trap.
+                        if main {
+                            let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                            let before = std.ffi.load_unchecked<u64>(busy)
+                            std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            std.ffi.store_unchecked<u64>(busy, before)
+                        } else {
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        }
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                     }
@@ -491,7 +523,7 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
-        if at.read().quick != 0 && count == 0 && at.read().open != 0 {
+        if at.read().quick != 0 && count == 0 && at.read().open != 0 && godot_runtime.may_be_quick(at.read().runtime, node) {
             let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
             if e.open() {
                 provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
@@ -631,174 +663,233 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_text(e, ret, plugin.Importer.get_importer_name(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, plugin.Importer.get_importer_name(s, me))
             e.done()
         }
         19 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_text(e, ret, plugin.Importer.get_visible_name(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, plugin.Importer.get_visible_name(s, me))
             e.done()
         }
         20 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
+            e.let_go()
             let me = godot.EditorImportPlugin.from_id(e.object_id)
-            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_preset_count(mut s, me))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<plugin.Importer>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_preset_count(s, me))
+            e.done()
         }
         21 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
+            e.let_go()
             let me = godot.EditorImportPlugin.from_id(e.object_id)
-            godot_runtime.ret_text(e, ret, plugin.Importer.get_preset_name(mut s, me, godot_runtime.arg_plain<i64>(args, 0)))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<plugin.Importer>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_text(e, ret, plugin.Importer.get_preset_name(s, me, godot_runtime.arg_plain<i64>(args, 0)))
+            e.done()
         }
         22 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_texts(e, ret, plugin.Importer.get_recognized_extensions(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_texts(e, ret, plugin.Importer.get_recognized_extensions(s, me))
             e.done()
         }
         23 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
+            e.let_go()
             let me = godot.EditorImportPlugin.from_id(e.object_id)
-            godot_runtime.ret_array(e, ret, [godot.Variant.Dictionary { value: x.clone() } for x in plugin.Importer.get_import_options(mut s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_plain<i64>(args, 1))])
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<plugin.Importer>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_array(e, ret, [godot.Variant.Dictionary { value: x.clone() } for x in plugin.Importer.get_import_options(s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_plain<i64>(args, 1))])
+            e.done()
         }
         24 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_text(e, ret, plugin.Importer.get_save_extension(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, plugin.Importer.get_save_extension(s, me))
             e.done()
         }
         25 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_text(e, ret, plugin.Importer.get_resource_type(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, plugin.Importer.get_resource_type(s, me))
             e.done()
         }
         26 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_plain<f64>(ret, plugin.Importer.get_priority(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_plain<f64>(ret, plugin.Importer.get_priority(s, me))
             e.done()
         }
         27 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_import_order(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_import_order(s, me))
             e.done()
         }
         28 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_format_version(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, plugin.Importer.get_format_version(s, me))
             e.done()
         }
         29 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
+            e.let_go()
             let me = godot.EditorImportPlugin.from_id(e.object_id)
-            godot_runtime.ret_bool(ret, plugin.Importer.get_option_visibility(mut s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_name(e, args, 1), godot_runtime.arg_dictionary(e, args, 2)))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<plugin.Importer>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_bool(ret, plugin.Importer.get_option_visibility(s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_name(e, args, 1), godot_runtime.arg_dictionary(e, args, 2)))
+            e.done()
         }
         30 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
             e.let_go()
-            godot_runtime.ret_bool(ret, plugin.Importer.can_import_threaded(s))
+            let me = godot.EditorImportPlugin.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, plugin.Importer.can_import_threaded(s, me))
             e.done()
         }
         31 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<plugin.Importer>(e.state).read()
+            e.let_go()
             let me = godot.EditorImportPlugin.from_id(e.object_id)
-            godot_runtime.ret_plain<godot.Error>(ret, plugin.Importer.import(mut s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_dictionary(e, args, 2), list_String(godot_runtime.arg_array(e, args, 3)), list_String(godot_runtime.arg_array(e, args, 4))))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<plugin.Importer>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_plain<godot.Error>(ret, plugin.Importer.import(s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_dictionary(e, args, 2), list_String(godot_runtime.arg_array(e, args, 3)), list_String(godot_runtime.arg_array(e, args, 4))))
+            e.done()
         }
         32 => {
+            e.hold()
+            let s = std.ffi.Ptr.from_raw<plugin.Preview>(e.state).read()
+            e.let_go()
+            let me = godot.EditorResourcePreviewGenerator.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, plugin.Preview.handles(s, me, godot_runtime.arg_text(e, args, 0)))
+            e.done()
+        }
+        33 => {
+            e.hold()
+            let s = std.ffi.Ptr.from_raw<plugin.Preview>(e.state).read()
+            e.let_go()
+            let me = godot.EditorResourcePreviewGenerator.from_id(e.object_id)
+            godot_runtime.ret_object(e, ret, match plugin.Preview.generate(s, me, object_Resource(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_plain<godot.Vector2i>(args, 1), godot_runtime.arg_dictionary(e, args, 2)) { .Some(o) => o.instance_id(), .None => 0 })
+            e.done()
+        }
+        34 => {
+            e.hold()
+            let s = std.ffi.Ptr.from_raw<plugin.Preview>(e.state).read()
+            e.let_go()
+            let me = godot.EditorResourcePreviewGenerator.from_id(e.object_id)
+            godot_runtime.ret_object(e, ret, match plugin.Preview.generate_from_path(s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_plain<godot.Vector2i>(args, 1), godot_runtime.arg_dictionary(e, args, 2)) { .Some(o) => o.instance_id(), .None => 0 })
+            e.done()
+        }
+        35 => {
+            e.hold()
+            let s = std.ffi.Ptr.from_raw<plugin.Preview>(e.state).read()
+            e.let_go()
+            let me = godot.EditorResourcePreviewGenerator.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, plugin.Preview.can_generate_small_preview(s, me))
+            e.done()
+        }
+        36 => {
+            e.hold()
+            let s = std.ffi.Ptr.from_raw<plugin.Preview>(e.state).read()
+            e.let_go()
+            let me = godot.EditorResourcePreviewGenerator.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, plugin.Preview.generate_small_preview_automatically(s, me))
+            e.done()
+        }
+        37 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, plugin.Exporter.get_name(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        33 => {
+        38 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_bool(ret, plugin.Exporter.supports_platform(mut s, me, object_EditorExportPlatform(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        34 => {
+        39 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             plugin.Exporter.export_begin(mut s, me, godot_runtime.arg_texts(e, args, 0), godot_runtime.arg_bool(args, 1), godot_runtime.arg_text(e, args, 2), godot_runtime.arg_plain<i64>(args, 3))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        35 => {
+        40 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             plugin.Exporter.export_file(mut s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_texts(e, args, 2))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        36 => {
+        41 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             plugin.Exporter.export_end(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        37 => {
+        42 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_texts(e, ret, plugin.Exporter.get_export_features(mut s, me, object_EditorExportPlatform(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_bool(args, 1)))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        38 => {
+        43 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_bool(ret, plugin.Exporter.begin_customize_resources(mut s, me, object_EditorExportPlatform(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_texts(e, args, 1)))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        39 => {
+        44 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_object(e, ret, match plugin.Exporter.customize_resource(mut s, me, object_Resource(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_text(e, args, 1)) { .Some(o) => o.instance_id(), .None => 0 })
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        40 => {
+        45 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             plugin.Exporter.end_customize_resources(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        41 => {
+        46 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_bool(ret, plugin.Exporter.begin_customize_scenes(mut s, me, object_EditorExportPlatform(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_texts(e, args, 1)))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        42 => {
+        47 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_object(e, ret, match plugin.Exporter.customize_scene(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_text(e, args, 1)) { .Some(o) => o.instance_id(), .None => 0 })
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        43 => {
+        48 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             plugin.Exporter.end_customize_scenes(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        44 => {
+        49 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, plugin.Exporter.get_customization_configuration_hash(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<plugin.Exporter>(e.state).write(s) }
         }
-        45 => {
+        50 => {
             let s = std.ffi.Ptr.from_raw<plugin.Exporter>(e.state).read()
             let me = godot.EditorExportPlugin.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, [godot.Variant.Dictionary { value: x.clone() } for x in plugin.Exporter.get_export_options(mut s, me, object_EditorExportPlatform(godot_runtime.arg_object(e, args, 0)))])
@@ -823,8 +914,8 @@ priv fn list_String(list: Vec<godot.Variant>) -> Vec<str> {
     out
 }
 
-priv fn object_EditorExportPlatform(id: u64) -> Option<godot.EditorExportPlatform> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.EditorExportPlatform.from_id(id)) } }
-
 priv fn object_Resource(id: u64) -> Option<godot.Resource> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Resource.from_id(id)) } }
+
+priv fn object_EditorExportPlatform(id: u64) -> Option<godot.EditorExportPlatform> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.EditorExportPlatform.from_id(id)) } }
 
 priv fn object_Node(id: u64) -> Option<godot.Node> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node.from_id(id)) } }

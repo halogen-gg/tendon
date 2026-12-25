@@ -92,30 +92,42 @@ pub fn Log.log_error(mut l: Log, function: str, file: str, line: i64, code: str,
 @derive(Copy)
 pub struct Words { loud: bool = false }
 pub fn Words.new() -> Words { Words { } }
-pub fn Words.get_message(w: Words, text: str, context: str) -> str {
+pub fn Words.get_message(w: Words, me: godot.Translation, text: str, context: str) -> str {
     if text != "HELLO" { return "" }
     if w.loud { "HALLÖ" } else { "Hallö" }
 }
-pub fn Words.get_plural_message(w: Words, text: str, plural: str, count: i64, context: str) -> str { if text != "WOLF" { "" } else if count == 1 { "ein Wolf" } else { "$count Wölfe" } }
+pub fn Words.get_plural_message(w: Words, me: godot.Translation, text: str, plural: str, count: i64, context: str) -> str { if text != "WOLF" { "" } else if count == 1 { "ein Wolf" } else { "$count Wölfe" } }
 
-/// Files that end in `.lamp`: a text that becomes a resource.
+/// Files that end in `.lamp`: a text that becomes a resource. Godot can ask for one on any thread.
 @derive(Copy)
-pub struct Loader { }
+pub struct Loader { bright: bool = false }
 pub fn Loader.new() -> Loader { Loader { } }
-pub fn Loader.get_recognized_extensions(l: Loader) -> Vec<str> { ["lamp"] }
-pub fn Loader.handles_type(l: Loader, kind: str) -> bool { kind == "Resource" }
-pub fn Loader.get_resource_type(l: Loader, path: str) -> str { if path.ends_with(".lamp") { "Resource" } else { "" } }
-pub fn Loader.load(mut l: Loader, me: godot.ResourceFormatLoader, path: str, original: str, threads: bool, cache: i64) -> godot.Variant needs { godot.Godot } {
+pub fn Loader.get_recognized_extensions(l: Loader, me: godot.ResourceFormatLoader) -> Vec<str> { ["lamp"] }
+pub fn Loader.handles_type(l: Loader, me: godot.ResourceFormatLoader, kind: str) -> bool { kind == "Resource" }
+pub fn Loader.get_resource_type(l: Loader, me: godot.ResourceFormatLoader, path: str) -> str { if path.ends_with(".lamp") { "Resource" } else { "" } }
+pub fn Loader.load(l: Loader, me: godot.ResourceFormatLoader, path: str, original: str, threads: bool, cache: i64) -> godot.Variant needs { godot.Godot } {
+    let text = godot.FileAccess.get_file_as_string(path)
+    // This ends the load, and nothing else.
+    assert text != "broken"
     let made = build("TendonItem")
-    made.set("label", godot.Variant.Text { value: godot.FileAccess.get_file_as_string(path) })
+    if text.starts_with("like ") {
+        // Another lamp, loaded while this one is.
+        let .Some(other) = godot.ResourceLoader.singleton().load(text[5..text.len()], "", godot.ResourceLoaderCacheMode.CACHE_MODE_IGNORE) else { return .Nil }
+        text = "${match other.as_object().get("label") { .Text { value } => value.clone(), _ => "nothing" }}, again"
+        made.set_meta("other", .Object { value: other.as_object() })
+    }
+    made.set("label", godot.Variant.Text { value: if l.bright { "$text!" } else { text.clone() } })
+    made.set("price", godot.Variant.Int { value: 7 })
+    let worth = match made.call("worth", []) { .Int { value } => value, _ => -1 }
+    made.set_meta("worth", .Int { value: worth })
     godot.Variant.Object { value: made }
 }
 @derive(Copy)
 pub struct Saver { }
 pub fn Saver.new() -> Saver { Saver { } }
-pub fn Saver.recognize(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> bool needs { godot.Godot } { resource is .Some(r) && r.as_object().is_class("TendonItem") }
-pub fn Saver.get_recognized_extensions(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> Vec<str> needs { godot.Godot } { ["lamp"] }
-pub fn Saver.save(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>, path: str, flags: i64) -> godot.Error needs { godot.Godot } {
+pub fn Saver.recognize(s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> bool needs { godot.Godot } { resource is .Some(r) && r.as_object().is_class("TendonItem") }
+pub fn Saver.get_recognized_extensions(s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> Vec<str> needs { godot.Godot } { ["lamp"] }
+pub fn Saver.save(s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>, path: str, flags: i64) -> godot.Error needs { godot.Godot } {
     let .Some(r) = resource else { return godot.Error.ERR_INVALID_PARAMETER }
     let .Some(file) = godot.FileAccess.open(path, godot.FileAccessModeFlags.WRITE) else { return godot.Error.ERR_CANT_OPEN }
     file.store_string(match r.as_object().get("label") { .Text { value } => value.clone(), _ => "" })
@@ -127,8 +139,8 @@ pub fn Saver.save(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<
 @derive(Copy)
 pub struct Dots { }
 pub fn Dots.new() -> Dots { Dots { } }
-pub fn Dots.get_recognized_extensions(d: Dots) -> Vec<str> { ["dot"] }
-pub fn Dots.load_image(mut d: Dots, me: godot.ImageFormatLoaderExtension, image: Option<godot.Image>, file: Option<godot.FileAccess>, flags: godot.ImageFormatLoaderLoaderFlags, scale: f64) -> godot.Error needs { godot.Godot } {
+pub fn Dots.get_recognized_extensions(d: Dots, me: godot.ImageFormatLoaderExtension) -> Vec<str> { ["dot"] }
+pub fn Dots.load_image(d: Dots, me: godot.ImageFormatLoaderExtension, image: Option<godot.Image>, file: Option<godot.FileAccess>, flags: godot.ImageFormatLoaderLoaderFlags, scale: f64) -> godot.Error needs { godot.Godot } {
     let .Some(to) = image else { return godot.Error.FAILED }
     let .Some(from) = file else { return godot.Error.FAILED }
     let color = from.get_buffer(3)

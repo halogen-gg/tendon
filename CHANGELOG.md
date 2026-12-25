@@ -9,7 +9,10 @@ Needs Blood 0.0.22. Run the setup script again.
 - On Windows, `export --for linux` makes a game for Linux
 - All 1,449 of Godot's overridable methods can be written in Blood, up from 64. New are sound, effects, translations,
   loggers, file formats, network peers, editor plugins, and everything that replaces a part of the engine
-- Callbacks that Godot runs on other threads get the state of the object, with a lock, but not the engine
+- Loaders, savers, importers, previews and translations work on every thread, with the engine. Those for sound and
+  logging get the state of the object, with a lock, but not the engine
+- `load_threaded_request` loads Blood resources and scenes with Blood nodes. Other threads can make Blood objects and
+  use them until the main thread does
 - A callback that fails gives Godot zero, `false` or nothing. For numbers and vectors it was whatever was in memory
 - Callbacks can take and return enums, `StringName`, `NodePath`, packed arrays and typed arrays
 

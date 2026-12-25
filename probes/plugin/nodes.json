@@ -7,6 +7,8 @@
       "callbacks": ["can_handle", "parse_begin", "parse_category", "parse_group", "parse_property", "parse_end"] },
     { "name": "TendonImporter", "parent": "EditorImportPlugin", "state": "plugin.Importer",
       "callbacks": ["get_importer_name", "get_visible_name", "get_preset_count", "get_preset_name", "get_recognized_extensions", "get_import_options", "get_save_extension", "get_resource_type", "get_priority", "get_import_order", "get_format_version", "get_option_visibility", "can_import_threaded", "import"] },
+    { "name": "TendonPreview", "parent": "EditorResourcePreviewGenerator", "state": "plugin.Preview",
+      "callbacks": ["handles", "generate", "generate_from_path", "can_generate_small_preview", "generate_small_preview_automatically"] },
     { "name": "TendonExporter", "parent": "EditorExportPlugin", "state": "plugin.Exporter",
       "callbacks": ["get_name", "supports_platform", "export_begin", "export_file", "export_end", "get_export_features", "begin_customize_resources", "customize_resource", "end_customize_resources", "begin_customize_scenes", "customize_scene", "end_customize_scenes", "get_customization_configuration_hash", "get_export_options"] }
   ]

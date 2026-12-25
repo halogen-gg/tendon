@@ -1,6 +1,7 @@
 extends Node
 ## Calls every method and property of the Blood classes with random values, many of them wrong. Nothing may
-## crash, leak or stop working. The same seed makes the same calls: `-- --seed=N`.
+## crash, leak or stop working. The same seed makes the same calls: `-- --seed=N`. With `--aside`, a second thread
+## makes the objects and the calls.
 
 const CALLS := 21000
 const SKIP := ["TendonBroken"]
@@ -8,6 +9,7 @@ const SKIP := ["TendonBroken"]
 ## timer that lives for five seconds.
 const SKIP_METHODS := ["churn", "classes"]
 var random := RandomNumberGenerator.new()
+var aside := false
 
 
 func value(depth: int) -> Variant:
@@ -51,7 +53,7 @@ func value(depth: int) -> Variant:
 
 func fresh(kind: String) -> Object:
 	var made: Object = ClassDB.instantiate(kind)
-	if made is Node and random.randi() % 2 == 0:
+	if made is Node and not aside and random.randi() % 2 == 0:
 		add_child(made)
 	return made
 
@@ -63,11 +65,44 @@ func settle() -> void:
 	node.free()
 
 
+func call_all(kinds: Array, methods: Dictionary) -> int:
+	var done := 0
+	for number in kinds.size():
+		var kind: String = kinds[number]
+		var on: Variant = fresh(kind)
+		for i in CALLS / kinds.size() + (1 if number < CALLS % kinds.size() else 0):
+			if not is_instance_valid(on):
+				on = fresh(kind)
+			var method: Dictionary = methods[kind][random.randi() % methods[kind].size()]
+			var count: int = method.args.size()
+			if random.randi() % 8 == 0:
+				count = random.randi() % 10
+			var given := []
+			for j in count:
+				given.append(value(0))
+			on.callv(method.name, given)
+			done += 1
+			if i % 200 == 199:
+				if is_instance_valid(on) and on is Node:
+					on.free()
+				on = fresh(kind)
+		if is_instance_valid(on) and on is Node:
+			on.free()
+		on = null
+		if not aside:
+			for child in get_children():
+				child.free()
+	if aside:
+		settle()
+	return done
+
+
 func _ready() -> void:
 	var seed_ := 1
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--seed="):
 			seed_ = argument.trim_prefix("--seed=").to_int()
+		aside = aside or argument == "--aside"
 	random.seed = seed_
 	var kinds := Array(ClassDB.get_class_list()).filter(func(k: String) -> bool: return k.begins_with("Tendon") and k not in SKIP)
 	kinds.sort()
@@ -92,30 +127,16 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
-	var done := 0
-	for kind: String in kinds:
-		var on: Variant = fresh(kind)
-		for i in CALLS / kinds.size():
-			if not is_instance_valid(on):
-				on = fresh(kind)
-			var method: Dictionary = methods[kind][random.randi() % methods[kind].size()]
-			var count: int = method.args.size()
-			if random.randi() % 8 == 0:
-				count = random.randi() % 10
-			var given := []
-			for j in count:
-				given.append(value(0))
-			on.callv(method.name, given)
-			done += 1
-			if i % 200 == 199:
-				if is_instance_valid(on) and on is Node:
-					on.free()
-				on = fresh(kind)
-		if is_instance_valid(on) and on is Node:
-			on.free()
-		on = null
-		for child in get_children():
-			child.free()
+	var done: int
+	if aside:
+		var thread := Thread.new()
+		thread.start(call_all.bind(kinds, methods))
+		# Some of the engine waits for the main thread.
+		while thread.is_alive():
+			await get_tree().process_frame
+		done = thread.wait_to_finish()
+	else:
+		done = call_all(kinds, methods)
 	settle()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -124,5 +145,5 @@ func _ready() -> void:
 	var works := subject.echo("still") == "still!" and subject.mix(2, 3.0, true) == 7.0
 	subject.free()
 	var left := Performance.get_monitor(Performance.OBJECT_COUNT) - before
-	print("FUZZ seed %d: %d calls to %d classes, %d objects left, %s" % [seed_, done, kinds.size(), left, "works" if works else "BROKEN"])
+	print("FUZZ seed %d%s: %d calls to %d classes, %d objects left, %s" % [seed_, " aside" if aside else "", done, kinds.size(), left, "works" if works else "BROKEN"])
 	get_tree().quit(0 if works and left == 0 else 1)

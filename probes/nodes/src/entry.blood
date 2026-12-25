@@ -85,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(56, 195, 181) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(56, 197, 181) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -712,9 +712,9 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_class(48, c"TendonWords", c"Translation", c"Translation", 0, std.mem.size_of<nodes.Words>(), false, functions)
     rt.set_apart(48)
     rt.add_callback(142, 142, 48, c"_get_message", c"TendonWords._get_message", 3639719779, 0, functions)
-    rt.open_apart(142, [])
+    rt.open_anywhere(142)
     rt.add_callback(143, 143, 48, c"_get_plural_message", c"TendonWords._get_plural_message", 1970324172, 0, functions)
-    rt.open_apart(143, [])
+    rt.open_anywhere(143)
     rt.add_method(189, 48, c"get_loud", c"TendonWords.loud", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_BOOL, c"")
     rt.add_method(190, 48, c"set_loud", c"TendonWords.loud", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -722,21 +722,31 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_class(49, c"TendonLoader", c"ResourceFormatLoader", c"ResourceFormatLoader", 0, std.mem.size_of<nodes.Loader>(), false, functions)
     rt.set_apart(49)
     rt.add_callback(144, 144, 49, c"_get_recognized_extensions", c"TendonLoader._get_recognized_extensions", 1139954409, 0, functions)
-    rt.open_apart(144, [godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY])
+    rt.open_anywhere(144)
     rt.add_callback(145, 145, 49, c"_handles_type", c"TendonLoader._handles_type", 2619796661, 1, functions)
-    rt.open_apart(145, [])
+    rt.open_anywhere(145)
     rt.add_callback(146, 146, 49, c"_get_resource_type", c"TendonLoader._get_resource_type", 3135753539, 0, functions)
-    rt.open_apart(146, [])
+    rt.open_anywhere(146)
     rt.add_callback(147, 147, 49, c"_load", c"TendonLoader._load", 2885906527, 0, functions)
+    rt.open_anywhere(147)
+    rt.add_method(191, 49, c"get_bright", c"TendonLoader.bright", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_BOOL, c"")
+    rt.add_method(192, 49, c"set_bright", c"TendonLoader.bright", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_property(49, c"bright", godot.raw.VARIANT_TYPE_BOOL, c"", 0, c"", c"set_bright", c"get_bright")
     rt.add_class(50, c"TendonSaver", c"ResourceFormatSaver", c"ResourceFormatSaver", 0, std.mem.size_of<nodes.Saver>(), false, functions)
+    rt.set_apart(50)
     rt.add_callback(148, 148, 50, c"_recognize", c"TendonSaver._recognize", 3190994482, 1, functions)
+    rt.open_anywhere(148)
     rt.add_callback(149, 149, 50, c"_get_recognized_extensions", c"TendonSaver._get_recognized_extensions", 1567505034, 0, functions)
+    rt.open_anywhere(149)
     rt.add_callback(150, 150, 50, c"_save", c"TendonSaver._save", 2794699034, 8, functions)
+    rt.open_anywhere(150)
     rt.add_class(51, c"TendonDots", c"ImageFormatLoaderExtension", c"ImageFormatLoaderExtension", 0, std.mem.size_of<nodes.Dots>(), false, functions)
     rt.set_apart(51)
     rt.add_callback(151, 151, 51, c"_get_recognized_extensions", c"TendonDots._get_recognized_extensions", 1139954409, 0, functions)
-    rt.open_apart(151, [godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY])
+    rt.open_anywhere(151)
     rt.add_callback(152, 152, 51, c"_load_image", c"TendonDots._load_image", 3760540541, 8, functions)
+    rt.open_anywhere(152)
     rt.add_class(52, c"TendonPackets", c"PacketPeerExtension", c"PacketPeerExtension", 0, std.mem.size_of<nodes.Packets>(), false, functions)
     rt.add_callback(153, 153, 52, c"_put_packet", c"TendonPackets._put_packet", 3099858825, 8, functions)
     rt.add_callback(154, 154, 52, c"_get_packet", c"TendonPackets._get_packet", 3099858825, 8, functions)
@@ -768,13 +778,13 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_callback(178, 178, 54, c"_is_refusing_new_connections", c"TendonPeer._is_refusing_new_connections", 36873697, 1, functions)
     rt.add_callback(179, 179, 54, c"_is_server_relay_supported", c"TendonPeer._is_server_relay_supported", 36873697, 1, functions)
     rt.add_callback(180, 180, 54, c"_get_connection_status", c"TendonPeer._get_connection_status", 2147374275, 8, functions)
-    rt.add_method(191, 54, c"get_target", c"TendonPeer.target", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(193, 54, c"get_target", c"TendonPeer.target", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(192, 54, c"set_target", c"TendonPeer.target", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(194, 54, c"set_target", c"TendonPeer.target", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(54, c"target", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_target", c"get_target")
-    rt.add_method(193, 54, c"get_polls", c"TendonPeer.polls", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(195, 54, c"get_polls", c"TendonPeer.polls", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(194, 54, c"set_polls", c"TendonPeer.polls", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(196, 54, c"set_polls", c"TendonPeer.polls", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(54, c"polls", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_polls", c"get_polls")
     rt.add_class(55, c"TendonBroken", c"Node", c"Node", 0, std.mem.size_of<nodes.Broken>(), false, functions)
 }
@@ -1152,7 +1162,8 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -1224,7 +1235,8 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -1295,7 +1307,8 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -1329,11 +1342,17 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                     if message != 0 {
                         // A script can listen to errors and call Blood again. While `calls` is not 0, that
                         // leaves alone what this call had unpacked. Cleaning up first would lose the message.
-                        let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
-                        let before = std.ffi.load_unchecked<u64>(busy)
-                        std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
-                        if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
-                        std.ffi.store_unchecked<u64>(busy, before)
+                        // On another thread `unpack` has done that already. Two branches, because Blood can't tell that a
+                        // condition on each store doesn't trap.
+                        if main {
+                            let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                            let before = std.ffi.load_unchecked<u64>(busy)
+                            std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            std.ffi.store_unchecked<u64>(busy, before)
+                        } else {
+                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                        }
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                     }
@@ -1363,7 +1382,7 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
         let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
         // Set first and cleared last, so a trap in between reaches the script as a failed call.
         status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
-        if at.read().quick != 0 && count == 0 && at.read().open != 0 {
+        if at.read().quick != 0 && count == 0 && at.read().open != 0 && godot_runtime.may_be_quick(at.read().runtime, node) {
             let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
             if e.open() {
                 provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
@@ -2245,73 +2264,89 @@ priv fn run_callback(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) 
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Words>(e.state).read()
             e.let_go()
-            godot_runtime.ret_name(e, ret, nodes.Words.get_message(s, godot_runtime.arg_name(e, args, 0), godot_runtime.arg_name(e, args, 1)))
+            let me = godot.Translation.from_id(e.object_id)
+            godot_runtime.ret_name(e, ret, nodes.Words.get_message(s, me, godot_runtime.arg_name(e, args, 0), godot_runtime.arg_name(e, args, 1)))
             e.done()
         }
         143 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Words>(e.state).read()
             e.let_go()
-            godot_runtime.ret_name(e, ret, nodes.Words.get_plural_message(s, godot_runtime.arg_name(e, args, 0), godot_runtime.arg_name(e, args, 1), godot_runtime.arg_plain<i64>(args, 2), godot_runtime.arg_name(e, args, 3)))
+            let me = godot.Translation.from_id(e.object_id)
+            godot_runtime.ret_name(e, ret, nodes.Words.get_plural_message(s, me, godot_runtime.arg_name(e, args, 0), godot_runtime.arg_name(e, args, 1), godot_runtime.arg_plain<i64>(args, 2), godot_runtime.arg_name(e, args, 3)))
             e.done()
         }
         144 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Loader>(e.state).read()
             e.let_go()
-            godot_runtime.ret_texts(e, ret, nodes.Loader.get_recognized_extensions(s))
+            let me = godot.ResourceFormatLoader.from_id(e.object_id)
+            godot_runtime.ret_texts(e, ret, nodes.Loader.get_recognized_extensions(s, me))
             e.done()
         }
         145 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Loader>(e.state).read()
             e.let_go()
-            godot_runtime.ret_bool(ret, nodes.Loader.handles_type(s, godot_runtime.arg_name(e, args, 0)))
+            let me = godot.ResourceFormatLoader.from_id(e.object_id)
+            godot_runtime.ret_bool(ret, nodes.Loader.handles_type(s, me, godot_runtime.arg_name(e, args, 0)))
             e.done()
         }
         146 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Loader>(e.state).read()
             e.let_go()
-            godot_runtime.ret_text(e, ret, nodes.Loader.get_resource_type(s, godot_runtime.arg_text(e, args, 0)))
+            let me = godot.ResourceFormatLoader.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, nodes.Loader.get_resource_type(s, me, godot_runtime.arg_text(e, args, 0)))
             e.done()
         }
         147 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Loader>(e.state).read()
+            e.let_go()
             let me = godot.ResourceFormatLoader.from_id(e.object_id)
-            godot_runtime.ret_variant(e, ret, nodes.Loader.load(mut s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_bool(args, 2), godot_runtime.arg_plain<i64>(args, 3)))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<nodes.Loader>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_variant(e, ret, nodes.Loader.load(s, me, godot_runtime.arg_text(e, args, 0), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_bool(args, 2), godot_runtime.arg_plain<i64>(args, 3)))
+            e.done()
         }
         148 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Saver>(e.state).read()
+            e.let_go()
             let me = godot.ResourceFormatSaver.from_id(e.object_id)
-            godot_runtime.ret_bool(ret, nodes.Saver.recognize(mut s, me, object_Resource(godot_runtime.arg_object(e, args, 0))))
-            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Saver>(e.state).write(s) }
+            godot_runtime.ret_bool(ret, nodes.Saver.recognize(s, me, object_Resource(godot_runtime.arg_object(e, args, 0))))
+            e.done()
         }
         149 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Saver>(e.state).read()
+            e.let_go()
             let me = godot.ResourceFormatSaver.from_id(e.object_id)
-            godot_runtime.ret_texts(e, ret, nodes.Saver.get_recognized_extensions(mut s, me, object_Resource(godot_runtime.arg_object(e, args, 0))))
-            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Saver>(e.state).write(s) }
+            godot_runtime.ret_texts(e, ret, nodes.Saver.get_recognized_extensions(s, me, object_Resource(godot_runtime.arg_object(e, args, 0))))
+            e.done()
         }
         150 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Saver>(e.state).read()
+            e.let_go()
             let me = godot.ResourceFormatSaver.from_id(e.object_id)
-            godot_runtime.ret_plain<godot.Error>(ret, nodes.Saver.save(mut s, me, object_Resource(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_plain<i64>(args, 2)))
-            if e.finish() { std.ffi.MutPtr.from_raw<nodes.Saver>(e.state).write(s) }
+            godot_runtime.ret_plain<godot.Error>(ret, nodes.Saver.save(s, me, object_Resource(godot_runtime.arg_object(e, args, 0)), godot_runtime.arg_text(e, args, 1), godot_runtime.arg_plain<i64>(args, 2)))
+            e.done()
         }
         151 => {
             e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Dots>(e.state).read()
             e.let_go()
-            godot_runtime.ret_texts(e, ret, nodes.Dots.get_recognized_extensions(s))
+            let me = godot.ImageFormatLoaderExtension.from_id(e.object_id)
+            godot_runtime.ret_texts(e, ret, nodes.Dots.get_recognized_extensions(s, me))
             e.done()
         }
         152 => {
+            e.hold()
             let s = std.ffi.Ptr.from_raw<nodes.Dots>(e.state).read()
+            e.let_go()
             let me = godot.ImageFormatLoaderExtension.from_id(e.object_id)
-            godot_runtime.ret_plain<godot.Error>(ret, nodes.Dots.load_image(mut s, me, object_Image(godot_runtime.arg_object(e, args, 0)), object_FileAccess(godot_runtime.arg_object(e, args, 1)), godot_runtime.arg_plain<godot.ImageFormatLoaderLoaderFlags>(args, 2), godot_runtime.arg_plain<f64>(args, 3)))
-            if e.finish() { e.hold(); std.ffi.MutPtr.from_raw<nodes.Dots>(e.state).write(s); e.let_go() }
+            godot_runtime.ret_plain<godot.Error>(ret, nodes.Dots.load_image(s, me, object_Image(godot_runtime.arg_object(e, args, 0)), object_FileAccess(godot_runtime.arg_object(e, args, 1)), godot_runtime.arg_plain<godot.ImageFormatLoaderLoaderFlags>(args, 2), godot_runtime.arg_plain<f64>(args, 3)))
+            e.done()
         }
         153 => {
             let s = std.ffi.Ptr.from_raw<nodes.Packets>(e.state).read()
@@ -2928,18 +2963,30 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let _ = e.finish()
         }
         191 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read().target)
+            e.hold()
+            godot_runtime.ret_bool(ret, std.ffi.MutPtr.from_raw<nodes.Loader>(e.state).read().bright)
+            e.let_go()
             let _ = e.finish()
         }
         192 => {
-            std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).write(nodes.Peer { target: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read() })
+            e.hold()
+            std.ffi.MutPtr.from_raw<nodes.Loader>(e.state).write(nodes.Loader { bright: godot_runtime.arg_bool(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Loader>(e.state).read() })
+            e.let_go()
             let _ = e.finish()
         }
         193 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read().polls)
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read().target)
             let _ = e.finish()
         }
         194 => {
+            std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).write(nodes.Peer { target: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read() })
+            let _ = e.finish()
+        }
+        195 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read().polls)
+            let _ = e.finish()
+        }
+        196 => {
             std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).write(nodes.Peer { polls: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<nodes.Peer>(e.state).read() })
             let _ = e.finish()
         }
@@ -3365,7 +3412,8 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -3552,19 +3600,19 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
                 std.ffi.store_unchecked<nodes.Tone>(state, nodes.Tone { sampled: std.ffi.load_unchecked<u8>(std.ffi.load_unchecked<u64>(args)) != 0, ..std.ffi.load_unchecked<nodes.Tone>(state) })
                 return
             }
-            if m.id == 191 {
+            if m.id == 193 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Peer>(state).target)
                 return
             }
-            if m.id == 192 {
+            if m.id == 194 {
                 std.ffi.store_unchecked<nodes.Peer>(state, nodes.Peer { target: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Peer>(state) })
                 return
             }
-            if m.id == 193 {
+            if m.id == 195 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<nodes.Peer>(state).polls)
                 return
             }
-            if m.id == 194 {
+            if m.id == 196 {
                 std.ffi.store_unchecked<nodes.Peer>(state, nodes.Peer { polls: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<nodes.Peer>(state) })
                 return
             }
@@ -3581,7 +3629,8 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
         let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
         let node: u64 = 0
         let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-        if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+        let main = live.main_thread == std.perf.thread_id()
+        if main && index < live.capacity.to_u64() && lane.open != 0 {
             let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
             if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
                 let at = slot.instance.value.to_u64()
@@ -3726,13 +3775,13 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 191 {
+                if m.id == 193 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Peer>(state).target)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 193 {
+                if m.id == 195 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<nodes.Peer>(state).polls)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -3875,13 +3924,13 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 192 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 194 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Peer>(state, nodes.Peer { target: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Peer>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 194 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 196 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<nodes.Peer>(state, nodes.Peer { polls: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<nodes.Peer>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })

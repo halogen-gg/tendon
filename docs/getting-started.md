@@ -122,8 +122,8 @@ If a callback fails, changes to these values stay, unlike changes to the struct.
 ### Resources
 
 A class can extend `Resource`. Godot saves and loads its properties in `.tres` and `.res` files, and it is
-freed with its last reference. `probes/nodes/src/level.blood` is a complete one. Load them with
-`ResourceLoader.load`; Blood classes can't be made on another thread, so not with `load_threaded_request`.
+freed with its last reference. `probes/nodes/src/level.blood` is a complete one. `ResourceLoader.load` and
+`load_threaded_request` both work.
 
 ### Callbacks
 
@@ -175,23 +175,37 @@ pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
 
 ### Callbacks on other threads
 
-Godot mixes sound, loads files and writes its log on threads of its own. The engine belongs to the main thread, so
-callbacks that run there get no node and no `godot.Godot`:
+Godot mixes sound, loads files and writes its log on threads of its own. There are two kinds of callbacks for that.
+
+**Loading, saving, importing and translating.** They run on any thread, several at once, and can use the engine:
+
+```blood
+pub fn Loader.load(l: Loader, me: godot.ResourceFormatLoader, path: str, original: str, threads: bool, cache: i64) -> godot.Variant needs { godot.Godot } {
+```
+
+They get the state to read, not to change, so there is no `mut`. This is so for every callback of
+`ResourceFormatLoader`, `ResourceFormatSaver`, `ImageFormatLoaderExtension`, `EditorImportPlugin`,
+`EditorSceneFormatImporter`, `EditorResourcePreviewGenerator` and `Translation`.
+
+- As in GDScript, not all of the engine works on every thread. Files, images and new resources do. Nodes in the scene
+  tree don't.
+- A Blood object belongs to the thread that makes it, until the main thread uses it. So a loader can make one, set its
+  properties and call its methods. After that only the main thread can, and a call from another thread is refused
+  with an error.
+- A preview may need a Blood resource that is open in the editor, and so belongs to the main thread. Load a copy with
+  `CACHE_MODE_IGNORE` in `generate_from_path`.
+
+**Sound and logging.** They get no node and no `godot.Godot`, but can change the state:
 
 ```blood
 pub fn Playback.mix(mut p: Playback, scale: f64, frames: i64) -> Vec<godot.AudioFrame> {
 ```
 
-| Extends | Callbacks | They get |
-|---|---|---|
-| `AudioStreamPlayback`, `AudioStreamPlaybackResampled`, `AudioEffectInstance`, `Logger` | All of them | `mut`, the state to read and change |
-| `Translation` | `get_message`, `get_plural_message` | The state to read |
-| `ResourceFormatLoader` | `get_recognized_extensions`, `recognize_path`, `handles_type`, `get_resource_type`, `get_resource_script_class`, `get_resource_uid` | The state to read |
-| `ImageFormatLoaderExtension` | `get_recognized_extensions` | The state to read |
-| `EditorImportPlugin`, `EditorSceneFormatImporter` | What they say about themselves, such as `get_importer_name` and `get_recognized_extensions`; `get_extensions` | The state to read |
+This is so for every callback of `AudioStreamPlayback`, `AudioStreamPlaybackResampled`, `AudioEffectInstance` and
+`Logger`.
 
 - A lock keeps two threads from using one object at the same time. Scripts can read and set its properties at any
-  time from the main thread. In a class of the first row, those can only be numbers, `bool` and value types.
+  time from the main thread. Those can only be numbers, `bool` and value types.
 - Objects Godot passes to them are left out.
 - If one fails, the error is logged and Godot gets zero or nothing as the result. For `mix` that ends the sound.
 - Keep them short. The sound stops if `mix` takes longer than what it plays.
@@ -291,10 +305,10 @@ pub fn Plugin.enter_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Go
 ```
 
 Classes that extend one that only the editor has always run there, and aren't part of an exported game. An importer
-has to return `false` from `can_import_threaded`, or Godot imports on another thread. Building again needs the editor
-to start again.
+that returns `true` from `can_import_threaded` imports several files at once. Building again needs the editor to start
+again.
 
-`probes/plugin` is a complete one: it imports a file, adds to the inspector and changes an exported game.
+`probes/plugin` is a complete one: it imports a file, draws a preview, adds to the inspector and changes an exported game.
 
 ### Vectors
 

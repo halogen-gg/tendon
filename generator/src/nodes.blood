@@ -308,18 +308,18 @@ priv fn store(f: Family, at: str, value: str) -> str {
 /// `body` runs with the state in `s` and the node in `me`, then stores the state.
 priv fn arm(label: str, f: Family, body: str) -> str { "        $label => ${arm_body(f, body)}" }
 priv fn arm_body(f: Family, body: str) -> str {
-    // Other threads read the state, so it changes under a lock.
+    // Other threads read the state, so it changes under a lock, and only in the class's own methods.
     if f.threads == 1 { return "{\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { e.hold(); ${store(f, "e.state", "s")}; e.let_go() }\n        }\n" }
     // And here they change it too. The lock is held all the way, so the game's code gets no way to the engine.
     if f.threads == 2 { return "{\n            e.claim()\n            let s = ${load(f, "e.state")}\n$body            ${store(f, "e.state", "s")}\n            e.unclaim()\n            e.done()\n        }\n" }
     "{\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { ${store(f, "e.state", "s")} }\n        }\n"
 }
 
-/// The same for a callback on any thread, in a class where the others are not. It can't change the state.
-priv fn apart_arm(label: str, f: Family, body: str) -> str { "        $label => {\n            e.hold()\n            let s = ${load(f, "e.state")}\n            e.let_go()\n$body            e.done()\n        }\n" }
+/// The same for a callback on any thread that can use the engine. Several can run at once, so none changes the state.
+priv fn anywhere_arm(label: str, f: Family, body: str) -> str { "        $label => {\n            e.hold()\n            let s = ${load(f, "e.state")}\n            e.let_go()\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            e.done()\n        }\n" }
 
 /// What a method of the game gets first.
-priv fn first_arguments(f: Family, apart: bool) -> str { if f.threads == 2 { "mut s" } else if apart { "s" } else { "mut s, me" } }
+priv fn first_arguments(f: Family, apart: bool) -> str { if f.threads == 2 { "mut s" } else if apart { "s, me" } else { "mut s, me" } }
 
 /// For `VirtualRecord.plain`: the size of a result, unless it is a value Godot has made already.
 priv fn result_bytes(ty: str) -> str {
@@ -332,7 +332,8 @@ priv fn result_bytes(ty: str) -> str {
 }
 
 /// Lets a callback run on other threads, and says which containers it needs there.
-priv fn open_apart(place: u64, c: Callback) -> str {
+priv fn open_apart(place: u64, c: Callback, threads: u64) -> str {
+    if threads == 1 { return "    rt.open_anywhere($place)\n" }
     let kinds: Vec<str> = []
     let types = [a.ty.clone() for a in c.arguments]
     types.push(c.returns.clone())
@@ -554,11 +555,11 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if callback.apart && family.threads == 0 { fail GenError.Unsupported { why: "callback $name is for other threads, but ${c.parent} isn't" } }
                 let call = "${c.state}.${function(name)}(${first_arguments(family, callback.apart)}${read_callback(callback, mut objects)})"
                 let body = "            ${return_callback(callback, call)}\n"
-                virtuals.push(if callback.apart && family.threads == 1 { apart_arm("$next_callback", family, body) } else { arm("$next_callback", family, body) })
+                virtuals.push(if callback.apart && family.threads == 1 { anywhere_arm("$next_callback", family, body) } else { arm("$next_callback", family, body) })
                 let plain = result_bytes(callback.returns)
                 register.push("    rt.add_callback($next_callback, $next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, $plain, functions)\n")
-                if callback.apart { register.push(open_apart(next_callback, callback)) }
-                family.callbacks.push(Inherited { name: name.clone(), godot: callback.name.clone(), label: "${c.name}.${callback.name}", hash: callback.hash, plain, arm: next_callback, apart: if callback.apart { open_apart(next_callback, callback) } else { "" } })
+                if callback.apart { register.push(open_apart(next_callback, callback, family.threads)) }
+                family.callbacks.push(Inherited { name: name.clone(), godot: callback.name.clone(), label: "${c.name}.${callback.name}", hash: callback.hash, plain, arm: next_callback, apart: if callback.apart { open_apart(next_callback, callback, family.threads) } else { "" } })
                 next_callback += 1
             }
         }
@@ -570,7 +571,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 for j in 0..own { if family.callbacks[j].name == i.name { replaced = true } }
                 if replaced { continue }
                 register.push("    rt.add_callback($next_callback, ${i.arm}, $id, c\"${i.godot}\", c\"${i.label}\", ${i.hash}, ${i.plain}, functions)\n")
-                if i.apart != "" { register.push(i.apart.replace("open_apart(${i.arm},", "open_apart($next_callback,")) }
+                if i.apart != "" { register.push(i.apart.replace("(${i.arm},", "($next_callback,").replace("(${i.arm})", "($next_callback)")) }
                 family.callbacks.push(i.clone())
                 next_callback += 1
             }
@@ -739,7 +740,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let job_parts: [str; 6] = ["", "", "", "", "", ""]
     if jobs != "" { job_parts = [JOB_SYMBOLS.clone(), JOB_GUARD.clone(), JOB_END.clone(), JOB_START.clone(), JOB_START_BY_NAME.clone(), ""] }
     for (i, name) in [(0u64, "JOB_SYMBOLS"), (1u64, "JOB_GUARD"), (2u64, "JOB_END"), (3u64, "JOB_START"), (4u64, "JOB_START_BY_NAME")] { entry = fill(entry, name, job_parts[i]) }
-    entry = fill(entry, "APART", if register.contains("rt.open_apart(") || editor_register.contains("rt.open_apart(") { APART_CALL } else { "" })
+    entry = fill(entry, "APART", if register.contains("rt.open_a") || editor_register.contains("rt.open_a") { APART_CALL } else { "" })
     let editor_parts: [str; 2] = ["", ""]
     if editor_register != "" {
         editor_parts = [
@@ -1056,11 +1057,17 @@ const ENTRY: str = """
                         if message != 0 {
                             // A script can listen to errors and call Blood again. While `calls` is not 0, that
                             // leaves alone what this call had unpacked. Cleaning up first would lose the message.
-                            let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
-                            let before = std.ffi.load_unchecked<u64>(busy)
-                            std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
-                            if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
-                            std.ffi.store_unchecked<u64>(busy, before)
+                            // On another thread `unpack` has done that already. Two branches, because Blood can't tell that a
+                            // condition on each store doesn't trap.
+                            if main {
+                                let busy = live.user.wrapping_add(godot_runtime.CALLS_AT)
+                                let before = std.ffi.load_unchecked<u64>(busy)
+                                std.ffi.store_unchecked<u64>(busy, before.wrapping_add(1))
+                                if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                                std.ffi.store_unchecked<u64>(busy, before)
+                            } else {
+                                if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
+                            }
                             let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                             if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                         }
@@ -1090,7 +1097,7 @@ const ENTRY: str = """
             let status = std.ffi.MutPtr.from_raw<godot.raw.CallError>(error)
             // Set first and cleared last, so a trap in between reaches the script as a failed call.
             status.write(godot.raw.CallError { error: godot.raw.CALL_ERROR_INVALID_METHOD, argument: 0, expected: 0 })
-            if at.read().quick != 0 && count == 0 && at.read().open != 0 {
+            if at.read().quick != 0 && count == 0 && at.read().open != 0 && godot_runtime.may_be_quick(at.read().runtime, node) {
                 let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
                 if e.open() {
                     provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, 0, at.read().cell) }
@@ -1142,7 +1149,8 @@ const FIND: str = """
     let live = std.ffi.load_unchecked<godot_runtime.Live>(lane.runtime)
     let node: u64 = 0
     let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
-    if live.main_thread == std.perf.thread_id() && index < live.capacity.to_u64() && lane.open != 0 {
+    let main = live.main_thread == std.perf.thread_id()
+    if main && index < live.capacity.to_u64() && lane.open != 0 {
         let slot = std.ffi.load_unchecked<godot_runtime.Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<godot_runtime.Slot>())))
         if slot.next == godot_runtime.IN_USE && slot.generation.to_u64() == handle >> 32 {
             let at = slot.instance.value.to_u64()

@@ -211,7 +211,7 @@ pub fn create(userdata: u64, notify: u8) -> u64 {
         let t = rt.table()
         let object = t.classdb_construct_object3(rt.name(PARENT))
         if object == 0 { return 0 }
-        let handle = rt.add_instance(object)
+        let handle = rt.add_instance(object, 0)
         if handle == 0 {
             t.object_destroy(object)
             return 0
