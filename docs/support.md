@@ -17,9 +17,10 @@ compiler.
 
 ## Limits
 
-- 64 of Godot's 1,449 overridable methods can be written in Blood. [SUPPORTED.md](../sdk/generated/SUPPORTED.md)
+- 99 of Godot's 1,449 overridable methods can be written in Blood. [SUPPORTED.md](../sdk/generated/SUPPORTED.md)
   lists them, and every method that is left out. Most of those replace a part of the engine or belong to editor
-  plugins.
+  plugins. Audio, translations, resource formats and logging are left out because Godot also calls them on other
+  threads.
 - A text effect in Blood works with `RichTextLabel.push_customfx`, but not as a BBCode tag. Godot asks only scripts
   for the name of the tag.
 - A Blood class that [extends another one](getting-started.md#extending-your-own-class) can't extend a class from

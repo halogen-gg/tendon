@@ -1,0 +1,165 @@
+/// Classes that replace parts of Godot's own editors, textures and animations. `callbacks.gd` looks at what
+/// Godot makes of it.
+namespace nodes
+
+priv fn log_once(o: godot.Object, what: str) needs { godot.Godot } {
+    let before = match o.get_meta("log", godot.Variant.Text { value: "" }) { .Text { value } => value.clone(), _ => "" }
+    if !before.contains(what) { o.set_meta("log", godot.Variant.Text { value: "$before$what " }) }
+}
+priv fn words(text: str) -> godot.Variant { godot.Variant.Text { value: text.clone() } }
+
+/// Reads its text from right to left.
+@derive(Copy)
+pub struct Backwards { }
+pub fn Backwards.new() -> Backwards { Backwards { } }
+pub fn Backwards.structured_text_parser(mut s: Backwards, me: godot.Label, options: Vec<godot.Variant>, text: str) -> Vec<godot.Vector3i> needs { godot.Godot } {
+    log_once(me.as_object(), "parse:${options.len()}:$text")
+    // Godot counts characters here, and a byte from 128 to 191 continues one.
+    let count: i32 = 0
+    for i in 0..text.len() { if text.byte(i) < 128 || text.byte(i) > 191 { count += 1 } }
+    [godot.Vector3i { x: 0, y: count, z: 2 }]
+}
+pub fn Backwards.get_tooltip_auto_translate_mode_at(mut s: Backwards, me: godot.Label, at: godot.Vector2) -> godot.NodeAutoTranslateMode needs { godot.Godot } {
+    log_once(me.as_object(), "translate:${at.x.to_i64()}")
+    godot.NodeAutoTranslateMode.AUTO_TRANSLATE_MODE_DISABLED
+}
+
+@derive(Copy)
+pub struct Code { }
+pub fn Code.new() -> Code { Code { } }
+pub fn Code.confirm_code_completion(mut s: Code, me: godot.CodeEdit, replace: bool) needs { godot.Godot } { log_once(me.as_object(), "confirm:$replace") }
+pub fn Code.request_code_completion(mut s: Code, me: godot.CodeEdit, force: bool) needs { godot.Godot } { log_once(me.as_object(), "request:$force") }
+/// Keeps what starts with "b".
+pub fn Code.filter_code_completion_candidates(mut s: Code, me: godot.CodeEdit, all: Vec<godot.Dictionary>) -> Vec<godot.Dictionary> needs { godot.Godot } {
+    log_once(me.as_object(), "filter:${all.len()}")
+    let out: Vec<godot.Dictionary> = []
+    for one in all {
+        let keep = match one.get("display_text") { .Some(v) => match v { .Text { value } => value.starts_with("b"), _ => false }, .None => false }
+        if keep { out.push(one.clone()) }
+    }
+    out
+}
+
+/// Every line is red from its line number on.
+@derive(Copy)
+pub struct Paint { }
+pub fn Paint.new() -> Paint { Paint { } }
+pub fn Paint.get_line_syntax_highlighting(mut s: Paint, me: godot.SyntaxHighlighter, line: i64) -> godot.Dictionary {
+    let look = godot.Dictionary.new()
+    look.set("color", godot.Variant.Color { value: godot.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 } })
+    godot.Dictionary { entries: [godot.DictionaryEntry { key: godot.Variant.Int { value: line }, value: godot.Variant.Dictionary { value: look } }] }
+}
+pub fn Paint.clear_highlighting_cache(mut s: Paint, me: godot.SyntaxHighlighter) needs { godot.Godot } { log_once(me.as_object(), "clear") }
+pub fn Paint.update_cache(mut s: Paint, me: godot.SyntaxHighlighter) needs { godot.Godot } { log_once(me.as_object(), "update:${me.get_text_edit() is .Some(_)}") }
+
+/// Its ports are 20 pixels wide, and nothing may be connected to a node called "Shut".
+@derive(Copy)
+pub struct Graph { }
+pub fn Graph.new() -> Graph { Graph { } }
+priv fn near(port: godot.Vector2, node: godot.GraphNode, mouse: godot.Vector2) -> bool needs { godot.Godot } {
+    let at = node.as_control().get_position()
+    let x = at.x + port.x - mouse.x
+    let y = at.y + port.y - mouse.y
+    x * x + y * y < 100.0
+}
+pub fn Graph.is_in_input_hotzone(mut s: Graph, me: godot.GraphEdit, node: Option<godot.Object>, port: i64, mouse: godot.Vector2) -> bool needs { godot.Godot } {
+    let .Some(o) = node else { return false }
+    let .Some(n) = godot.GraphNode.cast(o) else { return false }
+    log_once(me.as_object(), "in:$port")
+    near(n.get_input_port_position(port.to_i32()), n, mouse)
+}
+pub fn Graph.is_in_output_hotzone(mut s: Graph, me: godot.GraphEdit, node: Option<godot.Object>, port: i64, mouse: godot.Vector2) -> bool needs { godot.Godot } {
+    let .Some(o) = node else { return false }
+    let .Some(n) = godot.GraphNode.cast(o) else { return false }
+    log_once(me.as_object(), "out:$port")
+    near(n.get_output_port_position(port.to_i32()), n, mouse)
+}
+pub fn Graph.get_connection_line(mut s: Graph, me: godot.GraphEdit, from: godot.Vector2, to: godot.Vector2) -> Vec<godot.Vector2> { [from, godot.Vector2 { x: from.x, y: to.y }, to] }
+pub fn Graph.is_node_hover_valid(mut s: Graph, me: godot.GraphEdit, from: str, from_port: i64, to: str, to_port: i64) -> bool needs { godot.Godot } {
+    log_once(me.as_object(), "hover:$from:$from_port:$to:$to_port")
+    to != "Shut"
+}
+
+@derive(Copy)
+pub struct Plug { }
+pub fn Plug.new() -> Plug { Plug { } }
+pub fn Plug.draw_port(mut s: Plug, me: godot.GraphNode, slot: i64, at: godot.Vector2i, left: bool, color: godot.Color) needs { godot.Godot } { log_once(me.as_object(), "port:$slot:$left:${color.g.to_i64()}") }
+
+/// 8 by 4 pixels, and only the left half is there.
+@derive(Copy)
+pub struct Tile { }
+pub fn Tile.new() -> Tile { Tile { } }
+pub fn Tile.get_width(mut s: Tile, me: godot.Texture2D) -> i64 { 8 }
+pub fn Tile.get_height(mut s: Tile, me: godot.Texture2D) -> i64 { 4 }
+pub fn Tile.get_format(mut s: Tile, me: godot.Texture2D) -> godot.ImageFormat { godot.ImageFormat.FORMAT_RGBA8 }
+pub fn Tile.get_mipmap_count(mut s: Tile, me: godot.Texture2D) -> i64 { 3 }
+pub fn Tile.has_alpha(mut s: Tile, me: godot.Texture2D) -> bool { true }
+pub fn Tile.has_mipmaps(mut s: Tile, me: godot.Texture2D) -> bool { true }
+pub fn Tile.is_pixel_opaque(mut s: Tile, me: godot.Texture2D, x: i64, y: i64) -> bool { x < 4 }
+pub fn Tile.get_image(mut s: Tile, me: godot.Texture2D) -> Option<godot.Image> needs { godot.Godot } {
+    let .Some(image) = godot.Image.create_empty(8, 4, false, godot.ImageFormat.FORMAT_RGBA8) else { return .None }
+    image.fill_rect(godot.Rect2i { position: godot.Vector2i { x: 0, y: 0 }, size: godot.Vector2i { x: 4, y: 4 } }, godot.Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 })
+    .Some(image)
+}
+priv fn paint(to: godot.RID, rect: godot.Rect2, color: godot.Color) needs { godot.Godot } { godot.RenderingServer.singleton().canvas_item_add_rect(to, rect, color) }
+pub fn Tile.draw(mut s: Tile, me: godot.Texture2D, to: godot.RID, at: godot.Vector2, color: godot.Color, transpose: bool) needs { godot.Godot } {
+    log_once(me.as_object(), "draw:${at.x.to_i64()}:$transpose")
+    paint(to, godot.Rect2 { position: at, size: godot.Vector2 { x: 8.0, y: 4.0 } }, color)
+}
+pub fn Tile.draw_rect(mut s: Tile, me: godot.Texture2D, to: godot.RID, rect: godot.Rect2, tile: bool, color: godot.Color, transpose: bool) needs { godot.Godot } {
+    log_once(me.as_object(), "rect:${rect.size.x.to_i64()}:$tile:$transpose")
+    paint(to, rect, color)
+}
+pub fn Tile.draw_rect_region(mut s: Tile, me: godot.Texture2D, to: godot.RID, rect: godot.Rect2, from: godot.Rect2, color: godot.Color, transpose: bool, clip: bool) needs { godot.Godot } {
+    log_once(me.as_object(), "region:${rect.size.x.to_i64()}:${from.size.x.to_i64()}:$transpose:$clip")
+    paint(to, rect, color)
+}
+
+/// Plays everything twice as large.
+@derive(Copy)
+pub struct Loud { }
+pub fn Loud.new() -> Loud { Loud { } }
+pub fn Loud.post_process_key_value(mut s: Loud, me: godot.AnimationPlayer, animation: Option<godot.Animation>, track: i64, value: godot.Variant, object: i64, part: i64) -> godot.Variant needs { godot.Godot } {
+    log_once(me.as_object(), "key:${animation is .Some(_)}:$track:${object != 0}")
+    match value {
+        .Vector3 { value } => godot.Variant.Vector3 { value: godot.Vector3 { x: value.x * 2.0, y: value.y * 2.0, z: value.z * 2.0 } },
+        _ => value.clone(),
+    }
+}
+
+/// An animation node with two parameters and one node inside.
+@derive(Copy)
+pub struct Mix { }
+pub fn Mix.new() -> Mix { Mix { } }
+pub fn Mix.process(mut s: Mix, me: godot.AnimationRootNode, time: f64, seek: bool, outside: bool, trying: bool) -> f64 needs { godot.Godot } {
+    let node = me.as_animation_node()
+    let power = match node.get_parameter("power") { .Float { value } => value.to_i64(), _ => -1 }
+    log_once(me.as_object(), "process:$power:$trying")
+    node.set_parameter("fixed", godot.Variant.Int { value: 9 })
+    1.0
+}
+pub fn Mix.get_child_nodes(mut s: Mix, me: godot.AnimationRootNode) -> godot.Dictionary needs { godot.Godot } {
+    let out = godot.Dictionary.new()
+    if me.as_object().has_meta("inner") { out.set("inner", me.as_object().get_meta("inner")) }
+    out
+}
+pub fn Mix.has_filter(mut s: Mix, me: godot.AnimationRootNode) -> bool { true }
+pub fn Mix.get_parameter_list(mut s: Mix, me: godot.AnimationRootNode) -> Vec<godot.Variant> {
+    let power = godot.Dictionary.new()
+    power.set("name", words("power"))
+    power.set("type", godot.Variant.Int { value: 3 })
+    let fixed = godot.Dictionary.new()
+    fixed.set("name", words("fixed"))
+    fixed.set("type", godot.Variant.Int { value: 2 })
+    [godot.Variant.Dictionary { value: power }, godot.Variant.Dictionary { value: fixed }]
+}
+pub fn Mix.get_parameter_default_value(mut s: Mix, me: godot.AnimationRootNode, name: str) -> godot.Variant {
+    if name == "power" { godot.Variant.Float { value: 5.0 } } else { godot.Variant.Int { value: 1 } }
+}
+pub fn Mix.is_parameter_read_only(mut s: Mix, me: godot.AnimationRootNode, name: str) -> bool { name == "fixed" }
+
+@derive(Copy)
+pub struct Tilt { }
+pub fn Tilt.new() -> Tilt { Tilt { } }
+pub fn Tilt.setup_modification(mut s: Tilt, me: godot.SkeletonModification2D, stack: Option<godot.SkeletonModificationStack2D>) needs { godot.Godot } { log_once(me.as_object(), "setup:${stack is .Some(_)}") }
+pub fn Tilt.execute(mut s: Tilt, me: godot.SkeletonModification2D, delta: f64) needs { godot.Godot } { log_once(me.as_object(), "execute:${(delta * 100.0).round().to_i64()}") }

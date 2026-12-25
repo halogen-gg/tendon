@@ -99,6 +99,9 @@ pub fn Ground.tile_data_runtime_update(mut s: Ground, me: godot.TileMapLayer, at
         log(me.as_object(), "tile:${at.x},${at.y}")
     }
 }
+pub fn Ground.update_cells(mut s: Ground, me: godot.TileMapLayer, cells: Vec<godot.Vector2i>, cleanup: bool) needs { godot.Godot } {
+    for at in cells { if at.x == 3 { log(me.as_object(), "cells:${cells.len()}:$cleanup") } }
+}
 
 @derive(Copy)
 pub struct Bend { times: i64 = 0 }

@@ -63,6 +63,7 @@ func _ready() -> void:
 	await boxes_and_text()
 	await shapes()
 	resources()
+	await overrides()
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -207,6 +208,7 @@ func tiles_and_bones() -> void:
 	add(ground)
 	await frames(3)
 	check(said(ground).contains("tile:2,1") and said(ground).count("tile:") == said(ground).count("tile:2,1"), "_use_tile_data_runtime_update picks the cell and _tile_data_runtime_update changes it", said(ground))
+	check(said(ground).contains("cells:4:false"), "_update_cells", said(ground))
 	ground.free()
 
 	var skeleton := Skeleton3D.new()
@@ -351,3 +353,171 @@ func resources() -> void:
 	check(copy.get_meta("card") != card and said(copy.get_meta("card")).contains("local:true"), "_setup_local_to_scene", said(copy.get_meta("card")))
 	copy.free()
 	holder.free()
+
+
+func overrides() -> void:
+	await text_and_code()
+	await graphs()
+	await textures()
+	await animations()
+
+
+func text_and_code() -> void:
+	var label := TendonBackwards.new()
+	label.text = "abc."
+	label.tooltip_text = "hint"
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.position = Vector2(300, 100)
+	label.structured_text_bidi_override = TextServer.STRUCTURED_TEXT_CUSTOM
+	label.structured_text_bidi_override_options = ["x"]
+	add(label)
+	await frames(2)
+	check(said(label).contains("parse:1:abc."), "_structured_text_parser", said(label))
+	check(label.get_character_bounds(3).position.x < label.get_character_bounds(0).position.x, "Godot uses the order Blood chose", [label.get_character_bounds(0), label.get_character_bounds(3)])
+	move(label.position + Vector2(3, 5))
+	await get_tree().create_timer(1.0).timeout
+	check(said(label).contains("translate:3"), "_get_tooltip_auto_translate_mode_at", said(label))
+	move(Vector2(700, 500))
+	label.free()
+	await frames(2)
+
+	var code := TendonCode.new()
+	code.code_completion_enabled = true
+	add(code)
+	code.request_code_completion(true)
+	check(said(code) == "request:true ", "_request_code_completion", said(code))
+	for word in ["apple", "banana", "berry"]:
+		code.add_code_completion_option(CodeEdit.KIND_CLASS, word, word)
+	code.update_code_completion_options(true)
+	var left := code.get_code_completion_options().map(func(o: Dictionary) -> String: return o.display_text)
+	check(said(code).contains("filter:3") and left == ["banana", "berry"], "_filter_code_completion_candidates", [said(code), left])
+	code.confirm_code_completion(true)
+	check(said(code).contains("confirm:true") and code.text == "", "_confirm_code_completion", [said(code), code.text])
+
+	var paint := TendonPaint.new()
+	code.syntax_highlighter = paint
+	code.text = "one\ntwo"
+	check(paint.get_line_syntax_highlighting(1) == {1: {"color": Color.RED}}, "_get_line_syntax_highlighting", paint.get_line_syntax_highlighting(1))
+	paint.clear_highlighting_cache()
+	paint.update_cache()
+	check(said(paint).contains("clear ") and said(paint).contains("update:true"), "_clear_highlighting_cache and _update_cache", said(paint))
+	code.free()
+
+
+func plug(title: String, at: Vector2) -> TendonPlug:
+	var node := TendonPlug.new()
+	node.name = title
+	node.position_offset = at
+	var row := Label.new()
+	row.text = title
+	node.add_child(row)
+	node.set_slot(0, true, 0, Color.GREEN, true, 0, Color.GREEN)
+	return node
+
+
+func graphs() -> void:
+	var graph := TendonGraph.new()
+	graph.size = Vector2(700, 400)
+	graph.show_menu = false
+	graph.minimap_enabled = false
+	var from := plug("From", Vector2(50, 50))
+	var open := plug("Open", Vector2(400, 50))
+	var shut := plug("Shut", Vector2(400, 200))
+	for node: Node in [from, open, shut]:
+		graph.add_child(node)
+	add(graph)
+	var made := []
+	graph.connection_request.connect(func(a: StringName, i: int, b: StringName, j: int) -> void: made.append([a, i, b, j]))
+	await frames(3)
+	check(said(from).contains("port:0:true:1") and said(from).contains("port:0:false:1"), "_draw_port", said(from))
+	check(graph.get_connection_line(Vector2(0, 0), Vector2(10, 20)) == PackedVector2Array([Vector2(0, 0), Vector2(0, 20), Vector2(10, 20)]), "_get_connection_line", graph.get_connection_line(Vector2(0, 0), Vector2(10, 20)))
+	for to: TendonPlug in [open, shut]:
+		var start := from.position + from.get_output_port_position(0)
+		var end := to.position + to.get_input_port_position(0)
+		button(start, true)
+		move(start.lerp(end, 0.5), MOUSE_BUTTON_MASK_LEFT)
+		move(end, MOUSE_BUTTON_MASK_LEFT)
+		button(end, false)
+		await frames(1)
+	check(said(graph).contains("in:0") and said(graph).contains("out:0"), "_is_in_input_hotzone and _is_in_output_hotzone", said(graph))
+	check(said(graph).contains("hover:From:0:Open:0") and made == [[&"From", 0, &"Open", 0]], "_is_node_hover_valid", [said(graph), made])
+	graph.free()
+
+
+func textures() -> void:
+	var tile := TendonTile.new()
+	check(tile.get_size() == Vector2(8, 4), "_get_width and _get_height", tile.get_size())
+	check(tile.get_format() == Image.FORMAT_RGBA8 and tile.get_mipmap_count() == 3, "_get_format and _get_mipmap_count", [tile.get_format(), tile.get_mipmap_count()])
+	check(tile.has_alpha() and tile.has_mipmaps(), "_has_alpha and _has_mipmaps")
+	var image := tile.get_image()
+	check(image.get_size() == Vector2i(8, 4) and image.get_pixel(1, 1) == Color.GREEN and image.get_pixel(6, 1).a == 0, "_get_image", image)
+	var sprite := Sprite2D.new()
+	sprite.texture = tile
+	sprite.centered = false
+	add(sprite)
+	check(sprite.is_pixel_opaque(Vector2(1, 1)) and not sprite.is_pixel_opaque(Vector2(6, 1)), "_is_pixel_opaque")
+	var canvas := Node2D.new()
+	canvas.draw.connect(func() -> void:
+		canvas.draw_texture(tile, Vector2(30, 0))
+		canvas.draw_texture_rect(tile, Rect2(0, 0, 16, 8), true)
+		canvas.draw_texture_rect_region(tile, Rect2(0, 0, 24, 8), Rect2(0, 0, 2, 2)))
+	add(canvas)
+	await frames(2)
+	check(said(tile).contains("draw:30:false") and said(tile).contains("rect:16:true:false") and said(tile).contains("region:24:2:false:"), "_draw, _draw_rect and _draw_rect_region", said(tile))
+	canvas.free()
+	sprite.free()
+
+
+func animations() -> void:
+	var stage := Node.new()
+	var thing := Node3D.new()
+	thing.name = "Thing"
+	stage.add_child(thing)
+	var move_it := Animation.new()
+	move_it.add_track(Animation.TYPE_POSITION_3D)
+	move_it.track_set_path(0, "Thing")
+	move_it.position_track_insert_key(0, 0.0, Vector3(1, 2, 3))
+	var library := AnimationLibrary.new()
+	library.add_animation("go", move_it)
+	var loud := TendonLoud.new()
+	stage.add_child(loud)
+	loud.add_animation_library("", library)
+	add(stage)
+	loud.play("go")
+	loud.advance(0.1)
+	check(thing.position == Vector3(2, 4, 6) and said(loud) == "key:true:0:true ", "_post_process_key_value", [thing.position, said(loud)])
+
+	var mix := TendonMix.new()
+	var inner := TendonMix.new()
+	mix.set_meta("inner", inner)
+	var tree := AnimationTree.new()
+	tree.tree_root = mix
+	stage.add_child(tree)
+	tree.active = true
+	check(tree.get("parameters/power") == 5.0 and tree.get("parameters/fixed") == 1, "_get_parameter_list and _get_parameter_default_value", [tree.get("parameters/power"), tree.get("parameters/fixed")])
+	check(tree.get("parameters/inner/power") == 5.0, "_get_child_nodes", tree.get("parameters/inner/power"))
+	tree.set("parameters/fixed", 3)
+	check(tree.get("parameters/fixed") == 1, "_is_parameter_read_only", tree.get("parameters/fixed"))
+	var filters := mix.get_property_list().filter(func(p: Dictionary) -> bool: return p.name == "filter_enabled" and p.usage & PROPERTY_USAGE_STORAGE)
+	check(filters.size() == 1, "_has_filter", filters)
+	tree.set("parameters/power", 7.0)
+	tree.advance(0.1)
+	check(said(mix).contains("process:7:false") and tree.get("parameters/fixed") == 9, "_process of an animation node", [said(mix), tree.get("parameters/fixed")])
+	mix.remove_meta("inner")
+	stage.free()
+
+	var skeleton := Skeleton2D.new()
+	var bone := Bone2D.new()
+	bone.rest = Transform2D.IDENTITY
+	bone.set_autocalculate_length_and_angle(false)
+	skeleton.add_child(bone)
+	var stack := SkeletonModificationStack2D.new()
+	var tilt := TendonTilt.new()
+	stack.add_modification(tilt)
+	stack.enabled = true
+	add(skeleton)
+	skeleton.set_modification_stack(stack)
+	await frames(2)
+	stack.execute(0.25, 0)
+	check(said(tilt).contains("setup:true") and said(tilt).contains("execute:25"), "_setup_modification and _execute", said(tilt))
+	skeleton.free()

@@ -50,7 +50,7 @@ NODE_CHECKS = 124
 # What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
 FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
-CALLBACK_CHECKS = 51
+CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 36
 JOB_CHECKS = 22
 FAMILY_CHECKS = 40
@@ -540,12 +540,21 @@ class Gate:
             # TendonBroken can't be made, as above.
             errors = [line for line in text.splitlines() if "ERROR" in line and "nodes.Broken.new" not in line and "p_image.is_null()" not in line]
             require(not errors and "leaked" not in text and "never freed" not in text, f"tool.tscn in the {where} reported {errors[:1] or 'something left behind'}")
-            wanted = ["marker ready, radius 20", "marker area 1200", "beacon ready", "marker ready, radius 40", "marker area 4800", *["marker process", "marker draw"] * 2, *(["asleep ready, radius 30"] if where == "game" else [])]
+            wanted = ["marker ready, radius 20", "marker area 1200", "beacon ready", "marker ready, radius 40", "marker area 4800", *["marker process", "marker draw"] * 2, *(["asleep ready, radius 30"] if where == "game" else ["marker warnings"] * 2)]
             found = notes.read_text(encoding="utf-8").splitlines() if notes.is_file() else []
             require(sorted(found) == sorted(f"{where}: {w}" for w in wanted), f"in the {where} the tool scene did {found}")
         # Each callback that is offered has to be in a class of that scene, and each one there is checked.
-        listed = {c for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"] for c in k.get("callbacks", [])}
-        offered = {m.split("._")[1] for m in json.loads((self.work / "sdk/generated/manifest.json").read_text(encoding="utf-8"))["callbacks"]}
+        known = json.loads((self.work / "sdk/generated/callbacks.json").read_text(encoding="utf-8"))
+        parents = {c["name"]: c["parent"] for c in known["classes"]}
+        offered = {f"{c['class']}.{c['name']}" for c in known["callbacks"]}
+        listed = set()
+        for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"]:
+            for name in k.get("callbacks", []):
+                at = k["parent"]
+                while at in parents and f"{at}._{name}" not in offered:
+                    at = parents[at]
+                listed.add(f"{at}._{name}")
+            parents[k["name"]] = k["parent"]
         require(listed == offered, f"callbacks without a test: {offered - listed}")
         return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
 

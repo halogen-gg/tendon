@@ -16,6 +16,7 @@ pub struct Marker {
     radius: f64 = 10.0
     frames: i64 = 0
     drawn: bool = false
+    warned: bool = false
 }
 pub fn Marker.new() -> Marker { Marker { } }
 pub fn Marker.ready(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
@@ -30,6 +31,12 @@ pub fn Marker.draw(mut m: Marker, me: godot.Node2D) needs { godot.Godot } {
     me.as_canvas_item().draw_circle(godot.Vector2.zero(), m.radius.to_f32(), godot.Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 })
     if !m.drawn { write_down("${place()}: marker draw") }
     m.drawn = true
+}
+/// The editor shows them next to the node.
+pub fn Marker.get_configuration_warnings(mut m: Marker, me: godot.Node2D) -> Vec<str> needs { godot.Godot } {
+    if !m.warned { write_down("${place()}: marker warnings") }
+    m.warned = true
+    ["The radius is ${m.radius.to_i64()}."]
 }
 /// Not a property, so it starts over when the editor loads a new build.
 pub fn Marker.seen(mut m: Marker, me: godot.Node2D) -> i64 { m.frames }

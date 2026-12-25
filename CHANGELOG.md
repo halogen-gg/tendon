@@ -6,6 +6,10 @@
 
 Needs Blood 0.0.22. Run the setup script again.
 
+- 35 more of Godot's overridable methods can be written in Blood, 99 in total. New are the ones for textures, code
+  and graph editors, syntax colors, animation nodes, 2D skeletons and the warnings a node shows in the editor
+- Callbacks can take and return enums, packed arrays and typed arrays, and take a `StringName`
+
 ## 1.3.0
 
 Build your game again with this version. Nothing in it has to change.

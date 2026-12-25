@@ -22,7 +22,7 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"Node","is_refcounted":false,"is_instantiable":true,"inherits":"Object",
 "enums":[{"name":"ProcessFlags","is_bitfield":true,"values":[{"name":"FLAG_A","value":1},{"name":"FLAG_B","value":2}]}],
 "methods":[{"name":"_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":4,"arguments":[{"name":"delta","type":"float"}]},
-{"name":"_get_warnings","is_static":false,"is_vararg":false,"is_virtual":true,"hash":23,"return_value":{"type":"PackedStringArray"}},
+{"name":"_get_warnings","is_static":false,"is_vararg":false,"is_virtual":true,"hash":23,"return_value":{"type":"StringName"}},
 {"name":"_enter_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":20},
 {"name":"_exit_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":21},
 {"name":"_physics_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":22},
@@ -481,6 +481,16 @@ test "a callback is looked up in what the class extends" {
     let damaged: CallbackFile = std.json.decode(KNOWN.replace("\"type\":\"float\"", "\"type\":\"no) evil(\""))?
     let why = try { let _ = emit_nodes(std.json.decode(NODES)?, damaged, "game.entry")?; "accepted" } catch { GenError.Unsupported { why } => why.clone(), std.json.Bad { .. } => "bad JSON" }
     assert why == "callback process has unknown type \"no) evil(\""
+    // Types only callbacks have. Each part that ends up in the code is checked.
+    for bad in ["enum::Side) evil(", "typedarray::Node", "typedarray::RID) evil(", "enum::"] {
+        let odd: CallbackFile = std.json.decode(KNOWN.replace("\"type\":\"float\"", "\"type\":\"$bad\""))?
+        assert try { let _ = emit_nodes(std.json.decode(NODES)?, odd, "game.entry")?; false } catch { GenError.Unsupported { .. } => true, std.json.Bad { .. } => false }
+    }
+    let types: CallbackFile = std.json.decode(KNOWN.replace("\"arguments\":[{\"type\":\"float\",\"required\":false}],\"returns\":\"\"",
+        "\"arguments\":[{\"type\":\"enum::Side\",\"required\":false},{\"type\":\"StringName\",\"required\":false},{\"type\":\"typedarray::Vector2i\",\"required\":false},{\"type\":\"PackedInt32Array\",\"required\":false}],\"returns\":\"typedarray::Dictionary\""))?
+    let made = emit_nodes(std.json.decode(NODES)?, types, "game.entry")?.entry
+    assert made.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<godot.Side>(args, 0), godot_runtime.arg_name(e, args, 1), list_Vector2i(godot_runtime.arg_array(e, args, 2)), godot_runtime.arg_items<i32>(e, args, 3, godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY))")
+    assert made.contains("[godot.Variant.Dictionary { value: x.clone() } for x in game.Player.process(") && made.contains("priv fn list_Vector2i(")
     assert nodes_of(NODES.replace("Node2D", "Nod2D")) == "refused: Player extends Nod2D, which Godot 4.8-stable doesn't have"
 }
 
@@ -495,7 +505,7 @@ test "callbacks come from the dump or not at all" {
     for one in ["Node._gone", "Node._get_warnings"] {
         why.push(try { let _ = callbacks(api, "", [one.clone()])?; "accepted;" } catch { GenError.Unsupported { why } => "$why;" })
     }
-    assert why == "extension_api.json lacks a callback;Node._get_warnings returns a PackedStringArray;"
+    assert why == "extension_api.json lacks a callback;Node._get_warnings returns a StringName;"
 }
 
 test "methods take and return containers and objects" {

@@ -818,6 +818,8 @@ pub fn arg_plain<T: std.Copy>(args: u64, i: u64) -> T needs { std.Unsafe } { std
 pub fn arg_text(e: Entered, args: u64, i: u64) -> str needs { std.Unsafe, godot.raw.Calls } {
     godot.read_text(Runtime.from_userdata(e.runtime).table(), address(args, i))
 }
+/// The text of a `StringName`.
+pub fn arg_name(e: Entered, args: u64, i: u64) -> str needs { std.Unsafe, godot.raw.Calls } { godot.read_name(e.context, address(args, i)) }
 /// The id of an object argument, or 0.
 pub fn arg_object(e: Entered, args: u64, i: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
     godot.Context.hold(e.context, std.ffi.Ptr.from_raw<u64>(address(args, i)).read())

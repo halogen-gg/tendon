@@ -133,14 +133,25 @@ The function gets what Godot passes, after the state and the node, and returns w
 |---|---|
 | Any node | `enter_tree`, `ready`, `process`, `physics_process`, `exit_tree`, `input`, `shortcut_input`, `unhandled_input`, `unhandled_key_input` |
 | `CanvasItem` | `draw` |
-| `Control` | `gui_input`, `has_point`, `get_minimum_size`, `get_maximum_size`, `get_tooltip`, `make_custom_tooltip`, `get_cursor_shape`, `get_drag_data`, `can_drop_data`, `drop_data` |
+| `Control` | `gui_input`, `has_point`, `get_minimum_size`, `get_maximum_size`, `get_tooltip`, `make_custom_tooltip`, `get_cursor_shape`, `get_drag_data`, `can_drop_data`, `drop_data`, `structured_text_parser`, `get_tooltip_auto_translate_mode_at` |
 | `BaseButton`, `Range` | `pressed`, `toggled`; `value_changed` |
 | `Window` | `get_contents_minimum_size` |
 | `CollisionObject2D` | `input_event`, `mouse_enter`, `mouse_exit`, `mouse_shape_enter`, `mouse_shape_exit` |
 | `CollisionObject3D` | `input_event`, `mouse_enter`, `mouse_exit` |
 | `RigidBody2D`, `RigidBody3D` | `integrate_forces` |
-| `TileMapLayer` | `use_tile_data_runtime_update`, `tile_data_runtime_update` |
-| `SkeletonModifier3D` | `process_modification_with_delta` |
+| `TileMapLayer` | `use_tile_data_runtime_update`, `tile_data_runtime_update`, `update_cells` |
+| `SkeletonModifier3D` | `process_modification_with_delta`, `skeleton_changed`, `validate_bone_names` |
+| `SkeletonModification2D` | `setup_modification`, `execute` |
+| `AnimationMixer` | `post_process_key_value` |
+| `AnimationNode` | `process`, `get_child_nodes`, `get_parameter_list`, `get_parameter_default_value`, `is_parameter_read_only`, `has_filter` |
+| `Texture2D` | `get_width`, `get_height`, `get_image`, `get_format`, `get_mipmap_count`, `has_alpha`, `has_mipmaps`, `is_pixel_opaque`, `draw`, `draw_rect`, `draw_rect_region` |
+| `CodeEdit` | `request_code_completion`, `filter_code_completion_candidates`, `confirm_code_completion` |
+| `SyntaxHighlighter` | `get_line_syntax_highlighting`, `clear_highlighting_cache`, `update_cache` |
+| `GraphEdit`, `GraphNode` | `is_in_input_hotzone`, `is_in_output_hotzone`, `get_connection_line`, `is_node_hover_valid`; `draw_port` |
+| Nodes with `"tool": true` | `get_configuration_warnings` |
+
+[SUPPORTED.md](../sdk/generated/SUPPORTED.md) has the complete list. An enum arrives as its Blood type, such as
+`godot.ImageFormat`, a `StringName` as a `str`, and a packed or typed array as a `Vec`.
 
 ```blood
 pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {

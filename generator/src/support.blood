@@ -398,6 +398,9 @@ pub const SUPPORT: str = """
         text
     }
 
+    /// The text of the `StringName` at `at`.
+    pub fn read_name(base: u64, at: u64) -> str needs { std.Unsafe, raw.Calls } { read_as_text(base, at, STRING_FROM_STRINGNAME) }
+
     priv fn write_name(t: raw.Table, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
         raw.Calls.call_name_in(t.address(raw.AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN), at, text)
     }
@@ -808,7 +811,7 @@ pub const SUPPORT: str = """
         fn get_string(at: u64) -> str { read_text(context(base).table, at) }
         fn end_string(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_string, at) }
         fn put_string_name(frame: u64, slot: u64, at: u64, value: str) { point(frame, slot, at); write_name(context(base).table, frame + at, value) }
-        fn get_string_name(at: u64) -> str { read_as_text(base, at, STRING_FROM_STRINGNAME) }
+        fn get_string_name(at: u64) -> str { read_name(base, at) }
         fn end_string_name(at: u64) { raw.Calls.call_ptr_destructor(context(base).free_string_name, at) }
         fn put_node_path(frame: u64, slot: u64, at: u64, value: str) {
             let c = context(base)

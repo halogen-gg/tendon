@@ -69,6 +69,9 @@ pub const PLAIN: [str; 17] = [
 /// The other types that aren't objects and can go to and from a callback.
 pub const DIRECT: [str; 7] = ["bool", "int", "float", "String", "Variant", "Array", "Dictionary"]
 const MAX_ARGUMENTS: u64 = 8
+/// Only callbacks have these, so far.
+pub const ENUM: str = "enum::"
+const TYPED: str = "typedarray::"
 
 priv fn is_identifier(name: str) -> bool {
     if name.len() == 0 { return false }
@@ -103,6 +106,7 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
 }
 
 priv fn check_type(known: CallbackFile, ty: str, callback: str) fails { GenError } {
+    if ty == "StringName" || typed_item(ty) != "" || (ty.starts_with(ENUM) && is_class(ty[ENUM.len()..ty.len()])) { return }
     let _ = variant_type(known, ty, "callback $callback")?
     if !is_class(ty) && !any(DIRECT, ty) { fail GenError.Unsupported { why: "callback $callback has a type with a bad name" } }
 }
@@ -117,11 +121,23 @@ priv fn quote(text: str, what: str) -> str fails { GenError } {
 priv fn kind_constant(kind: str) -> str { if kind == "ANY" { "godot_runtime.ANY" } else { "godot.raw.VARIANT_TYPE_$kind" } }
 
 /// What a packed array holds, as written in the entry file. Empty for any other type.
-priv fn packed_item(ty: str) -> str {
+pub fn packed_item(ty: str) -> str {
     for (name, item) in PACKED {
         if name == ty { return if any(PLAIN, item) { "godot.$item" } else { item.clone() } }
     }
     ""
+}
+
+/// What a typed array holds. Empty for any other type, and for items callbacks can't have.
+pub fn typed_item(ty: str) -> str {
+    if !ty.starts_with(TYPED) { return "" }
+    let item = ty[TYPED.len()..ty.len()].clone()
+    if item == "Dictionary" || any(PLAIN, item) { item } else { "" }
+}
+
+/// Whether the entry file needs a function of its own to read this type.
+priv fn needs_reader(ty: str) -> bool {
+    typed_item(ty) != "" || !(any(DIRECT, ty) || any(PLAIN, ty) || ty == "StringName" || ty.starts_with(ENUM) || packed_item(ty) != "")
 }
 
 /// What the game calls its function. Blood keeps two names for itself, so they get `_` on the end, as in the bindings.
@@ -131,7 +147,10 @@ priv fn read_argument(ty: str, i: u64) -> str {
     let item = packed_item(ty)
     if item == "str" { return "godot_runtime.arg_texts(e, args, $i)" }
     if item != "" { return "godot_runtime.arg_items<$item>(e, args, $i, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
+    if typed_item(ty) != "" { return "list_${typed_item(ty)}(godot_runtime.arg_array(e, args, $i))" }
+    if ty.starts_with(ENUM) { return "godot_runtime.arg_plain<godot.${ty[ENUM.len()..ty.len()]}>(args, $i)" }
     match ty {
+        "StringName" => "godot_runtime.arg_name(e, args, $i)",
         "bool" => "godot_runtime.arg_bool(args, $i)",
         "int" => "godot_runtime.arg_plain<i64>(args, $i)",
         "float" => "godot_runtime.arg_plain<f64>(args, $i)",
@@ -147,6 +166,9 @@ priv fn write_result(ty: str, value: str) -> str {
     let item = packed_item(ty)
     if item == "str" { return "godot_runtime.ret_texts(e, ret, $value)" }
     if item != "" { return "godot_runtime.ret_items<$item>(e, ret, $value, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
+    let typed = typed_item(ty)
+    if typed != "" { return "godot_runtime.ret_array(e, ret, [godot.Variant.$typed { value: ${if typed == "Dictionary" { "x.clone()" } else { "x" }} } for x in $value])" }
+    if ty.starts_with(ENUM) { return "godot_runtime.ret_plain<godot.${ty[ENUM.len()..ty.len()]}>(ret, $value)" }
     match ty {
         "bool" => "godot_runtime.ret_bool(ret, $value)",
         "int" => "godot_runtime.ret_plain<i64>(ret, $value)",
@@ -167,7 +189,7 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
         if a.required {
             out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, $i))")
         } else {
-            if !any(DIRECT, a.ty) && !any(PLAIN, a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+            if needs_reader(a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
             out.push(", ${read_argument(a.ty, i)}")
         }
     }
@@ -638,6 +660,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     out.push(plain_entry)
     if jobs != "" { out.push(JOB_ENTRY.replace("        // JOBS\n", jobs)) }
     for name in objects {
+        let item = typed_item(name)
+        if item != "" {
+            let copy = if item == "Dictionary" { ".clone()" } else { "" }
+            out.push("\npriv fn list_$item(list: Vec<godot.Variant>) -> Vec<godot.$item> {\n    let out: Vec<godot.$item> = []\n    for x in list { out.push(match x { .$item { value } => value$copy, _ => { assert false; continue } }) }\n    out\n}\n")
+            continue
+        }
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
     }
     NodeCode { entry: out, properties: if accessors == "" { "" } else { "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $home\n$accessors" } }

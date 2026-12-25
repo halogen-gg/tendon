@@ -3,7 +3,7 @@
 namespace tendon
 
 /// The ones games use. The others are listed as unsupported in the manifest.
-pub const CALLBACKS: [str; 64] = [
+pub const CALLBACKS: [str; 99] = [
     "Node._enter_tree", "Node._ready", "Node._process", "Node._physics_process", "Node._exit_tree",
     "Node._input", "Node._shortcut_input", "Node._unhandled_input", "Node._unhandled_key_input",
     "CanvasItem._draw",
@@ -24,6 +24,18 @@ pub const CALLBACKS: [str; 64] = [
     "TextEdit._handle_unicode_input", "TextEdit._backspace", "TextEdit._cut", "TextEdit._copy", "TextEdit._paste", "TextEdit._paste_primary_clipboard",
     "RichTextEffect._process_custom_fx", "SubViewportContainer._propagate_input_event",
     "PhysicalBone3D._integrate_forces", "VisualInstance3D._get_aabb", "PrimitiveMesh._create_mesh_array",
+    "Node._get_configuration_warnings",
+    "Control._structured_text_parser", "Control._get_tooltip_auto_translate_mode_at", "TileMapLayer._update_cells",
+    "CodeEdit._confirm_code_completion", "CodeEdit._request_code_completion", "CodeEdit._filter_code_completion_candidates",
+    "SyntaxHighlighter._get_line_syntax_highlighting", "SyntaxHighlighter._clear_highlighting_cache", "SyntaxHighlighter._update_cache",
+    "GraphEdit._is_in_input_hotzone", "GraphEdit._is_in_output_hotzone", "GraphEdit._get_connection_line", "GraphEdit._is_node_hover_valid",
+    "GraphNode._draw_port",
+    "Texture2D._get_width", "Texture2D._get_height", "Texture2D._get_image", "Texture2D._get_format", "Texture2D._get_mipmap_count",
+    "Texture2D._has_alpha", "Texture2D._has_mipmaps", "Texture2D._is_pixel_opaque",
+    "Texture2D._draw", "Texture2D._draw_rect", "Texture2D._draw_rect_region",
+    "AnimationMixer._post_process_key_value", "AnimationNode._process", "AnimationNode._get_child_nodes", "AnimationNode._has_filter",
+    "AnimationNode._get_parameter_list", "AnimationNode._get_parameter_default_value", "AnimationNode._is_parameter_read_only",
+    "SkeletonModification2D._setup_modification", "SkeletonModification2D._execute",
 ]
 
 @derive(std.Json)
@@ -51,6 +63,7 @@ pub struct Callback {
 
 @derive(std.Json)
 pub struct CallbackArgument {
+    /// As in the dump, but an enum has the name it has in Blood: `enum::ImageFormat`.
     @std.Json(rename: "type") ty: str
     /// An object that is never null.
     required: bool
@@ -58,7 +71,13 @@ pub struct CallbackArgument {
 
 /// Types `tendon nodes` knows how to pass to and from a callback.
 priv fn is_passed(ty: str, classes: Set<str>) -> bool {
-    any(DIRECT, ty) || any(PLAIN, ty) || classes.contains(ty)
+    any(DIRECT, ty) || any(PLAIN, ty) || classes.contains(ty) || ty.starts_with(ENUM) || packed_item(ty) != "" || typed_item(ty) != ""
+}
+
+priv fn with_blood_enum(ty: str, enums: Map<str, str>, name: str) -> str fails { GenError } {
+    if !ty.starts_with(ENUM) { return ty.clone() }
+    let .Some(found) = enums.lookup(ty[ENUM.len()..ty.len()]) else { fail GenError.Unsupported { why: "$name has unknown $ty" } }
+    "$ENUM$found"
 }
 
 pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { GenError } {
@@ -68,6 +87,8 @@ pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { G
         names.insert(c.name.clone())
         classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" } })
     }
+    let enums: Map<str, str> = Map.new()
+    for e in normalize(api)?.enums { enums.insert(e.source.clone(), e.name.clone()) }
     let found: Vec<Callback> = []
     for c in api.classes {
         let .Some(methods) = c.methods else { continue }
@@ -78,11 +99,11 @@ pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { G
             let arguments: Vec<CallbackArgument> = []
             if m.arguments is .Some(list) {
                 for a in list {
-                    if !is_passed(a.ty, names) { fail GenError.Unsupported { why: "$name takes a ${a.ty}" } }
-                    arguments.push(CallbackArgument { ty: a.ty.clone(), required: match a.meta { .Some(m) => m == "required", .None => false } })
+                    if a.ty != "StringName" && !is_passed(a.ty, names) { fail GenError.Unsupported { why: "$name takes a ${a.ty}" } }
+                    arguments.push(CallbackArgument { ty: with_blood_enum(a.ty, enums, name)?, required: match a.meta { .Some(m) => m == "required", .None => false } })
                 }
             }
-            let returns = match m.return_value { .Some(r) => r.ty.clone(), .None => "" }
+            let returns = match m.return_value { .Some(r) => with_blood_enum(r.ty, enums, name)?, .None => "" }
             if returns != "" && !is_passed(returns, names) { fail GenError.Unsupported { why: "$name returns a $returns" } }
             found.push(Callback { class: c.name.clone(), name: m.name.clone(), hash, arguments, returns })
         }
