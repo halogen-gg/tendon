@@ -30,26 +30,39 @@ pub struct Live {
 /// More than either system needs.
 const LOCK_BYTES: u64 = 64
 
+/// The free slots, and how many objects there are. Changed under the lock.
+@repr(C)
+@derive(Copy)
+priv struct Used {
+    /// Index + 1 of the first free slot.
+    free: u32
+    live: u32
+}
+
+/// The system's lock for the table of instances and the list of `workers`, and the functions that take and give it.
+/// Held for a few instructions, never while engine or game code runs. In memory of its own, because the threads that
+/// wait change it while the one that has it writes the `State`.
+@repr(C)
+@derive(Copy)
+pub struct Lock {
+    at: u64
+    take: u64
+    give: u64
+}
+
 @repr(C)
 @derive(Copy)
 priv struct State {
     live_check: Live
+    used: Used
+    lock: Lock
     table: godot.raw.Table
     library: u64
     names: u64
-    /// Index + 1 of the first free slot.
-    free: u32
-    live: u32
     rejected: u32
     int_to_variant: u64
     variant_to_int: u64
     door: u64
-    /// The system's lock for the table of instances and the list of `workers`, and the functions that take and give it.
-    /// Held for a few instructions, never while engine or game code runs. In memory of its own, because the threads that
-    /// wait change it while the one that has it writes this whole block.
-    guard: u64
-    lock: u64
-    unlock: u64
     /// The first `Extension` that is a worker's. See `workers.blood`.
     workers: u64
     /// Holds an integer for the length of one engine call that cannot call back into us.
@@ -159,10 +172,12 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     let rt = Runtime { base }
     let windows = std.os.target() is .Windows
     rt.save(State {
-        live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0, user: 0 },
-        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), free: NO_SLOT, live: 0, rejected: 0, int_to_variant: 0, variant_to_int: 0, door: 0,
-        guard: 0, lock: if windows { Loader.lock_windows().raw() } else { Loader.lock_linux().raw() },
-        unlock: if windows { Loader.unlock_windows().raw() } else { Loader.unlock_linux().raw() }, workers: 0, cell: 0,
+        live_check: Live { main_thread: std.perf.thread_id(), slots: 0, capacity: 0, user: 0 }, used: Used { free: NO_SLOT, live: 0 },
+        table: godot.raw.Table.at(table.raw()), library, names: names.raw(), rejected: 0, int_to_variant: 0, variant_to_int: 0, door: 0,
+        lock: Lock {
+            at: 0, take: if windows { Loader.lock_windows().raw() } else { Loader.lock_linux().raw() },
+            give: if windows { Loader.unlock_windows().raw() } else { Loader.unlock_linux().raw() },
+        }, workers: 0, cell: 0,
     })
     let (major, minor) = rt.version()
     if major != godot.raw.ENGINE_MAJOR || minor != godot.raw.ENGINE_MINOR {
@@ -183,7 +198,8 @@ pub fn Runtime.start(get_proc: u64, library: u64, own_address: u64) -> Option<Ru
     std.ffi.MutPtr.from_raw<u64>(door).write(base)
     let s = rt.load()
     rt.save(State {
-        door, guard,
+        door,
+        lock: Lock { at: guard, ..s.lock },
         int_to_variant: s.table.get_variant_from_type_constructor(godot.raw.VARIANT_TYPE_INT),
         variant_to_int: s.table.get_variant_to_type_constructor(godot.raw.VARIANT_TYPE_INT),
         ..s
@@ -216,12 +232,12 @@ pub fn Runtime.link(rt: Runtime, worker: u64) needs { std.Unsafe } {
 pub fn Runtime.unlink(rt: Runtime) needs { std.Unsafe } { rt.save(State { workers: 0, ..rt.load() }) }
 
 /// Both take the lock's address and return nothing we need, so they are called like any other such function.
-pub fn Runtime.take(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().lock, rt.load().guard) }
-pub fn Runtime.give(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().unlock, rt.load().guard) }
+pub fn Runtime.take(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().lock.take, rt.load().lock.at) }
+pub fn Runtime.give(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().lock.give, rt.load().lock.at) }
 
 pub fn Runtime.table(rt: Runtime) -> godot.raw.Table needs { std.Unsafe } { rt.load().table }
 pub fn Runtime.library(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().library }
-pub fn Runtime.live(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().live }
+pub fn Runtime.live(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().used.live }
 pub fn Runtime.rejected(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().rejected }
 
 pub fn Runtime.user(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().live_check.user }
@@ -266,7 +282,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         slots = older
         capacity = capacity / 2
     }
-    rt.release(s.guard)
+    rt.release(s.lock.at)
     rt.release(s.live_check.user)
     rt.release(rt.base)
 }
@@ -315,6 +331,57 @@ priv fn Runtime.slot(rt: Runtime, index: u32) -> std.ffi.MutPtr<Slot> needs { st
     std.ffi.MutPtr.from_raw<Slot>(rt.load().live_check.slots).add(index.to_u64())
 }
 
+/// Only this is written when objects come and go, so that other threads never write back what the main thread changed.
+priv fn Runtime.used(rt: Runtime) -> std.ffi.MutPtr<Used> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Used>(rt.base + std.mem.size_of<Live>()) }
+
+// Freeing a simple object without a guard, in steps for `tendon_free`. It calls the lock itself, because Blood follows a
+// check for null only inside one function. Nothing here can trap.
+
+/// Where the object is, if it is a simple one: the main thread's, without kept properties, buffers or a lock, and with
+/// room to keep its memory. Otherwise 0, and `free_node` does it.
+@inline(always)
+pub fn find_simple(record: u64, handle: u64) -> u64 needs { std.Unsafe } {
+    let class = std.ffi.load_unchecked<ClassRecord>(record)
+    if class.runtime == 0 || class.kept != 0 || class.spares >= MOST_SPARES { return 0 }
+    let live = std.ffi.load_unchecked<Live>(class.runtime)
+    let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+    if live.main_thread != std.perf.thread_id() || index >= live.capacity.to_u64() { return 0 }
+    let slot = std.ffi.load_unchecked<Slot>(live.slots.wrapping_add(index.wrapping_mul(std.mem.size_of<Slot>())))
+    // After the last generation `remove` starts again.
+    if slot.next != IN_USE || slot.generation.to_u64() != handle >> 32 || slot.generation == 0xFFFF_FFFF { return 0 }
+    let head = std.ffi.load_unchecked<Header>(slot.instance.value.to_u64())
+    if head.class != class.id || head.maker != 0 || head.buffers != 0 || head.apart != 0 { return 0 }
+    slot.instance.value.to_u64()
+}
+
+@inline(always)
+pub fn lock_of(record: u64) -> Lock needs { std.Unsafe } {
+    std.ffi.load_unchecked<Lock>(std.ffi.load_unchecked<ClassRecord>(record).runtime.wrapping_add(std.mem.size_of<Live>()).wrapping_add(std.mem.size_of<Used>()))
+}
+
+/// What `remove` does, for a handle `find_simple` has found. Under the lock.
+@inline(always)
+pub fn remove_simple(record: u64, handle: u64) needs { std.Unsafe } {
+    let runtime = std.ffi.load_unchecked<ClassRecord>(record).runtime
+    let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
+    let at = std.ffi.load_unchecked<Live>(runtime).slots.wrapping_add(index.wrapping_mul(std.mem.size_of<Slot>()))
+    let counts = runtime.wrapping_add(std.mem.size_of<Live>())
+    let used = std.ffi.load_unchecked<Used>(counts)
+    std.ffi.store_unchecked<Slot>(at, Slot { generation: std.ffi.load_unchecked<Slot>(at).generation.wrapping_add(1), next: used.free, instance: Instance { object: 0, value: 0 } })
+    // Both halves of `Used`: `free`, then `live`.
+    std.ffi.store_unchecked<u64>(counts, (handle & 0xFFFF_FFFF) | (used.live.wrapping_sub(1).to_u64() << 32))
+}
+
+/// Keeps the memory for the next object of the class.
+@inline(always)
+pub fn keep_simple(record: u64, node: u64) needs { std.Unsafe } {
+    let class = std.ffi.load_unchecked<ClassRecord>(record)
+    godot.Context.disown_unchecked(std.ffi.load_unchecked<Live>(class.runtime).user, std.ffi.load_unchecked<Header>(node).object_id)
+    std.ffi.store_unchecked<u64>(node, class.spare)
+    std.ffi.store_unchecked<u64>(record.wrapping_add(SPARE_AT), node)
+    std.ffi.store_unchecked<u64>(record.wrapping_add(SPARE_AT.wrapping_add(8)), class.spares.wrapping_add(1))
+}
+
 priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {
     let s = rt.load()
     let old = s.live_check
@@ -330,10 +397,10 @@ priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } 
     let before = std.ffi.Ptr.from_raw<Slot>(old.slots)
     for i in 0..old.capacity { first.write_at(i.to_u64(), before.read_at(i.to_u64())) }
     for i in old.capacity..capacity {
-        let next = if i + 1 < capacity { i + 2 } else { s.free }
+        let next = if i + 1 < capacity { i + 2 } else { s.used.free }
         first.write_at(i.to_u64(), Slot { generation: 1, next, instance: Instance { object: 0, value: 0 } })
     }
-    rt.save(State { live_check: Live { slots, capacity, ..old }, free: old.capacity + 1, ..s })
+    rt.save(State { live_check: Live { slots, capacity, ..old }, used: Used { free: old.capacity + 1, ..s.used }, ..s })
     true
 }
 
@@ -345,13 +412,13 @@ pub fn Runtime.add_instance(rt: Runtime, object: u64, value: i64) -> u64 needs {
     handle
 }
 priv fn Runtime.add(rt: Runtime, object: u64, value: i64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
-    if rt.load().free == NO_SLOT && !rt.grow() { return 0 }
-    let s = rt.load()
-    let at = rt.slot(s.free - 1)
+    if rt.used().read().free == NO_SLOT && !rt.grow() { return 0 }
+    let used = rt.used().read()
+    let at = rt.slot(used.free - 1)
     let slot = at.read()
     at.write(Slot { next: IN_USE, instance: Instance { object, value }, ..slot })
-    rt.save(State { free: slot.next, live: s.live + 1, ..s })
-    (slot.generation.to_u64() << 32) | s.free.to_u64()
+    rt.used().write(Used { free: slot.next, live: used.live + 1 })
+    (slot.generation.to_u64() << 32) | used.free.to_u64()
 }
 
 priv fn Runtime.find(rt: Runtime, handle: u64) -> Option<u32> needs { std.Unsafe } {
@@ -392,14 +459,14 @@ pub fn Runtime.remove_instance(rt: Runtime, handle: u64) -> bool needs { std.Uns
 }
 priv fn Runtime.remove(rt: Runtime, handle: u64) -> bool needs { std.Unsafe } {
     let .Some(index) = rt.find(handle) else { return false }
-    let s = rt.load()
+    let used = rt.used().read()
     let generation = rt.slot(index).read().generation.wrapping_add(1)
     rt.slot(index).write(Slot {
         // Generation 0 would make a handle look like a bare index.
-        generation: if generation == 0 { 1 } else { generation }, next: s.free,
+        generation: if generation == 0 { 1 } else { generation }, next: used.free,
         instance: Instance { object: 0, value: 0 },
     })
-    rt.save(State { free: index + 1, live: s.live - 1, ..s })
+    rt.used().write(Used { free: index + 1, live: used.live - 1 })
     true
 }
 

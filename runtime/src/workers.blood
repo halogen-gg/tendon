@@ -87,11 +87,13 @@ pub fn Runtime.gone(rt: Runtime, base: u64, root: u64) needs { std.Unsafe, godot
 
 /// The context, for the runtime's own work that can free objects, and so come back in here. End with `part`.
 pub fn Runtime.visit(rt: Runtime) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    if rt.on_main_thread() { return rt.user() }
     let base = rt.here(VISIT)
     count_call(base, true)
     base
 }
 pub fn Runtime.part(rt: Runtime, base: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if base == rt.user() { return }
     count_call(base, false)
     rt.gone(base, VISIT)
 }

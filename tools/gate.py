@@ -48,7 +48,7 @@ LOCK = lock.load()
 SOURCES = ("workspace.blood", "generator", "sdk", "runtime", "probes", "examples", "fixtures")
 # Left behind by Blood, Python and Godot, so neither copied nor hashed.
 BUILT = (".blood", "__pycache__", ".godot", "bin", "*.uid")
-NODE_CHECKS = 124
+NODE_CHECKS = 129
 # What tools/fuzz.py and probes/nodes/project/fuzz.gd start from.
 FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
@@ -753,7 +753,7 @@ class Gate:
         exe = self.work / f"nodes_harness{tendon.EXE}"
         self.cc("shutdown", "-Wno-cast-function-type", self.engine_flag(), self.work / "probes" / "nodes" / "harness.c", *([] if WINDOWS else ["-ldl", "-pthread"]), "-o", exe)
         out, _ = self.ok("shutdown", exe, lib)
-        self.checks(out, 13)
+        self.checks(out, 14)
         self.play("shutdown", *tendon.FIRST_SCAN, project=project)
         for _ in range(LAUNCHES):
             text = self.play("shutdown", "--quit-after", "2000", project=project)
@@ -767,7 +767,7 @@ class Gate:
         self.blood_library("nodes", project / "bin", header=False)
         _, out, err = self.run("shutdown", self.engine.binary, "--headless", "--path", project, "--quit-after", "2000")
         require("This engine lacks a method the bindings need" in out + err and "set_text" in out + err, "a changed method went unnoticed")
-        return f"13 checks, {LAUNCHES} clean runs, changed method refused"
+        return f"14 checks, {LAUNCHES} clean runs, changed method refused"
 
     def tendon(self, log, *args, **kw):
         return self.run(log, sys.executable, REPO / "tools" / "tendon.py", *args, **kw)

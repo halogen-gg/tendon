@@ -2,6 +2,11 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Making and freeing a node is 18% faster, and faster than in 1.3 too. With 500 nodes made first and freed later, it's
+  13%. For this, each class keeps the memory of up to 1,024 freed objects until the game ends
+
 ## 1.4.0
 
 Needs Blood 0.0.22: follow [the steps to upgrade](docs/support.md#upgrading), then build your game again. Nothing in it

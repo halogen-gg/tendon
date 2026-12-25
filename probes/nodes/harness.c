@@ -63,7 +63,16 @@ static void count_memory(GDExtensionClassInstancePtr on, GDExtensionConstTypePtr
         subject.create_instance_func(subject.class_userdata, 0);
         subject.free_instance_func(subject.class_userdata, last_instance);
     }
-    check(allocations == before + 10000 && blocks == held, "10000 nodes made and freed take one block each and give it back");
+    check(allocations == before + 1 && blocks == held + 1, "10000 nodes made and freed one by one use the same block");
+    static GDExtensionClassInstancePtr many[3000];
+    for (int i = 0; i < 3000; i++) {
+        subject.create_instance_func(subject.class_userdata, 0);
+        many[i] = last_instance;
+    }
+    bool all = blocks >= held + 3000;
+    for (int i = 0; i < 3000; i++) subject.free_instance_func(subject.class_userdata, many[i]);
+    /* The table of nodes grew too, in a few blocks. */
+    check(all && blocks >= held + 1024 && blocks < held + 1024 + 16, "of 3000 nodes at once, 1024 leave their block for later");
 }
 
 /* One life in which a method casts a node and calls it, twice. */

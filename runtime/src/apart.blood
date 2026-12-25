@@ -52,8 +52,8 @@ priv fn warm_up(rt: Runtime, base: u64, class: ClassRecord) needs { std.Unsafe, 
     if class.apart <= 1 { return }
     godot.Context.enter(base, worker_at(base).read().stack)
     for kind in 1i32..64i32 { if (class.apart >> kind.to_u64()) & 1 != 0 { godot.Context.warm(base, kind) } }
-    let at = class_at(extension(rt), class.id)
-    at.write(ClassRecord { apart: 1, ..at.read() })
+    // Only this field, because the main thread changes others.
+    std.ffi.MutPtr.from_raw<u64>(class_at(extension(rt), class.id).raw() + APART_AT).write(1)
 }
 
 priv fn make_apart(rt: Runtime, base: u64, class: ClassRecord) -> u64 needs { std.Unsafe, godot.raw.Calls } {

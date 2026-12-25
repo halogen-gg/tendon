@@ -254,6 +254,7 @@ func _ready() -> void:
 	check(subject.array_then_trap([1]) == {}, "a trap in a method that returns a dictionary gives an empty one")
 	left_by_traps(subject)
 	freed_while_running()
+	memory_used_again()
 	subject.pass_freed_in_array()
 	check(not subject.has_meta("freed") and subject.echo("ok") == "ok!", "a freed object in an array is refused")
 	subject.call_myself()
@@ -267,8 +268,10 @@ func _ready() -> void:
 	untyped.callv("sum", [{}])
 	untyped.callv("child", [null])
 	var stranger := RefCounted.new()
+	# A release build of Godot 4.7 can keep a second reference for itself.
+	var references := stranger.get_reference_count()
 	check(untyped.callv("describe", [stranger]) == null and untyped.callv("same_thing", [self]) == null, "an object of another class is refused")
-	check(untyped.describe(self) == str(name) and stranger.get_reference_count() == 1, "one that extends the class is not")
+	check(untyped.describe(self) == str(name) and stranger.get_reference_count() == references, "one that extends the class is not")
 	var gone = Node.new()
 	gone.free()
 	check(untyped.describe(gone) == "nothing" and untyped.describe(null) == "nothing", "a freed object arrives as nothing")
@@ -340,6 +343,68 @@ func freed_while_running() -> void:
 		inner.free())
 	check(other.free_then_use("gone") and is_equal_approx(other.rotation, 1.0), "another node that ran and went away in between changes nothing")
 	other.free()
+
+
+## Freed objects leave their memory to the next ones of their class. Nothing of the old ones may show.
+func memory_used_again() -> void:
+	var fresh := func(count: int) -> bool:
+		var all: Array[TendonSubject] = []
+		var ok := true
+		for i in count:
+			var one := TendonSubject.new()
+			ok = ok and one.health == 5 and one.speed == 120.5 and one.offset == Vector2(1, 2)
+			one.health = i
+			one.offset = Vector2(i, i)
+			all.append(one)
+		for i in count:
+			ok = ok and all[i].health == i and all[i].offset == Vector2(i, i)
+		# Every third one first, so that the order is not the one they were made in.
+		for start in 3:
+			for i in range(start, count, 3):
+				all[i].free()
+		return ok
+	# More than a class keeps.
+	check(fresh.call(3000) and fresh.call(3000), "new nodes start with their defaults, not with what freed ones had")
+	var bytes := Performance.get_monitor(Performance.MEMORY_STATIC)
+	var ok := true
+	for i in 10:
+		ok = fresh.call(3000) and ok
+	bytes = Performance.get_monitor(Performance.MEMORY_STATIC) - bytes
+	check(ok and bytes < 4096, "and making them again and again takes no more memory (%d bytes)" % bytes)
+
+	var gone := TendonSubject.new()
+	var method: Callable = gone.echo
+	gone.free()
+	var next := TendonSubject.new()
+	check(not is_instance_valid(gone) and not method.is_valid() and next.echo("x") == "x!", "a reference to a freed node never reaches the one that has its memory now")
+	next.free()
+
+	var kept := TendonMarker.new()
+	kept.note = "old"
+	kept.links = [1, 2]
+	kept.free()
+	kept = TendonMarker.new()
+	var again := TendonMarker.new()
+	check(kept.note == again.note and kept.note != "old" and kept.links == again.links and kept.links != [1, 2], "text and lists start again too")
+	kept.free()
+	again.free()
+
+	# Made on another thread, used and freed here, then made here.
+	var thread := Thread.new()
+	thread.start(func() -> Array: return range(50).map(func(i: int) -> TendonItem:
+		var item := TendonItem.new()
+		item.label = "made there"
+		item.price = i
+		return item))
+	var items: Array = thread.wait_to_finish()
+	ok = items[49].price == 49 and items[0].label == "made there"
+	items.clear()
+	var plain := TendonItem.new()
+	for i in 100:
+		var item := TendonItem.new()
+		ok = ok and item.price == plain.price and item.label == plain.label
+		items.append(item)
+	check(ok, "also when another thread made the old ones")
 
 
 ## A call by name gets its arguments as copies, and a trap must not leave them behind.

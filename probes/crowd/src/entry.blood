@@ -201,7 +201,22 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
 
 @c_fn("tendon_free")
 pub fn free(class: u64, handle: u64) {
-    provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps } {
+    provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
+        let node = godot_runtime.find_simple(class, handle)
+        if node != 0 {
+            let lock = godot_runtime.lock_of(class)
+            let take = lock.take
+            let give = lock.give
+            if take != 0 {
+                if give != 0 {
+                    godot.raw.Calls.call_ptr_destructor(take, lock.at)
+                    godot_runtime.remove_simple(class, handle)
+                    godot.raw.Calls.call_ptr_destructor(give, lock.at)
+                    godot_runtime.keep_simple(class, node)
+                    return
+                }
+            }
+        }
         let calls = std.ffi.load_unchecked<godot_runtime.Guarded>(class)
         let f = calls.second
         if f != 0 { Guarded.free(f, class, handle) }

@@ -254,6 +254,15 @@ pub const SUPPORT: str = """
         word(base).write_at(OWN_AT, id)
         word(base).write_at(OWN_AT + 1, object)
     }
+    /// The same for code without a guard, which must not trap.
+    @inline(always)
+    pub fn Context.disown_unchecked(base: u64, id: u64) needs { std.Unsafe } {
+        let own = base.wrapping_add(OWN_AT.wrapping_mul(8))
+        if std.ffi.load_unchecked<u64>(own) == id {
+            std.ffi.store_unchecked<u64>(own, 0)
+            std.ffi.store_unchecked<u64>(own.wrapping_add(8), 0)
+        }
+    }
     pub fn Context.disown(base: u64, id: u64) needs { std.Unsafe } { if context(base).own_id == id { Context.own(base, 0, 0) } }
 
     @inline(never)

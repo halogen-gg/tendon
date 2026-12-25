@@ -105,6 +105,39 @@ Most of the guard is Blood saving the state of its memory. It saves less for fun
 Godot. With a guarded function for simple methods only, a call took 24.2 ns instead of 27.3 in the same run. That needs
 one more exported function per method, and helps only methods that do nothing but arithmetic. Not done.
 
+## Where the time to make and free a node goes
+
+Date: 2026-12-25
+
+1.4 needs 1.6 times as long as C to make a node and free it. To see why, we built versions with single steps left out, for
+measuring only, and ran them in turns on Windows. About 115 of 315 ns are ours:
+
+| Step | ns | Now |
+|---|---|---|
+| The guards, one for each half | 34 | one: freeing a simple node has none |
+| A block of memory for the state, which the C version doesn't have | 27 | used again |
+| Two times the lock that other threads need | 19 | as before |
+| Finding out what this thread uses | 9 | not on the main thread |
+| Properties that Godot keeps, for a class without any | 8 | skipped |
+| Looking up the classes above, and the notification | up to 8 | partly |
+
+The two guards are an estimate, from the version written by hand in Blood. Median ns per node in the same run:
+
+| | System | 1.4.0 | After | C |
+|---|---|---|---|---|
+| Each node freed right away | Windows | 317 | 259 | 214 |
+| | Linux | 214 | 174 | 123 |
+| 500 made, then all freed | Windows | 345 | 300 | 248 |
+| 5,000 made, then all freed | Windows | 500 | 488 | 258 |
+
+The last row is within noise: single runs went from 382 to 518 ns in both. We didn't measure the last two on Linux.
+
+- A class keeps up to 1,024 blocks, for the main thread only, so they need no lock. More are given back to Godot.
+- `tendon_free` handles simple nodes itself: the main thread's, without kept properties, buffers or a lock. All others go
+  to the guarded function as before. Blood follows a check for null only inside one function, so the calls of the lock are
+  in the generated code and not in a helper. The gate fails if the guard comes back.
+- Making a node keeps its guard, because it runs the game's `new`.
+
 ## No bulk calls
 
 Date: 2026-12-23
