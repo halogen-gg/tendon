@@ -23,6 +23,7 @@ pub fn Runtime.keep_value(rt: Runtime, id: u64, class: u64, text: std.ffi.CStr) 
     let setter = getter.add(1)
     let inherited = if c.above == 0 { 0 } else { class_at(e, c.above - 1).read().kept }
     owner.write(ClassRecord { kept: c.kept + 1, first_kept: if c.kept == inherited { id } else { c.first_kept }, ..c })
+    owner.write(ClassRecord { room: room_for(owner.read()), ..owner.read() })
     getter.write(MethodRecord { open: 0, slot: c.kept + 1, text: text.as_ptr(), ..getter.read() })
     setter.write(MethodRecord { open: 0, slot: c.kept + 1, ..setter.read() })
 }

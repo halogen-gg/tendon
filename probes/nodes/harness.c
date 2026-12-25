@@ -64,15 +64,20 @@ static void count_memory(GDExtensionClassInstancePtr on, GDExtensionConstTypePtr
         subject.free_instance_func(subject.class_userdata, last_instance);
     }
     check(allocations == before + 1 && blocks == held + 1, "10000 nodes made and freed one by one use the same block");
-    static GDExtensionClassInstancePtr many[3000];
-    for (int i = 0; i < 3000; i++) {
-        subject.create_instance_func(subject.class_userdata, 0);
-        many[i] = last_instance;
+    enum { MANY = 100000 };
+    static GDExtensionClassInstancePtr many[MANY];
+    int kept[2];
+    for (int round = 0; round < 2; round++) {
+        for (int i = 0; i < MANY; i++) {
+            subject.create_instance_func(subject.class_userdata, 0);
+            many[i] = last_instance;
+        }
+        for (int i = 0; i < MANY; i++) subject.free_instance_func(subject.class_userdata, many[i]);
+        kept[round] = blocks - held;
     }
-    bool all = blocks >= held + 3000;
-    for (int i = 0; i < 3000; i++) subject.free_instance_func(subject.class_userdata, many[i]);
-    /* The table of nodes grew too, in a few blocks. */
-    check(all && blocks >= held + 1024 && blocks < held + 1024 + 16, "of 3000 nodes at once, 1024 leave their block for later");
+    /* 4 MiB of them, and a few blocks for the table of nodes. */
+    check(kept[0] > 5000 && kept[0] < MANY / 2 && kept[1] == kept[0], "of 100000 nodes at once, a class keeps only some blocks for later");
+    printf("     %d blocks kept\n", kept[0]);
 }
 
 /* One life in which a method casts a node and calls it, twice. */

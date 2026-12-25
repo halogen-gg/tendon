@@ -4,8 +4,9 @@
 
 ## Unreleased
 
-- Making and freeing a node is 18% faster, and faster than in 1.3 too. With 500 nodes made first and freed later, it's
-  13%. For this, each class keeps the memory of up to 1,024 freed objects until the game ends
+- Making and freeing a node is 13 to 17% faster, and on Windows faster than in 1.3 too. With 5,000 nodes made first and
+  freed later, it's 37% on Windows and 12% on Linux. For this, each class keeps up to 4 MiB of freed objects until the
+  game ends
 
 ## 1.4.0
 

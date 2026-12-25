@@ -342,7 +342,7 @@ priv fn Runtime.used(rt: Runtime) -> std.ffi.MutPtr<Used> needs { std.Unsafe } {
 @inline(always)
 pub fn find_simple(record: u64, handle: u64) -> u64 needs { std.Unsafe } {
     let class = std.ffi.load_unchecked<ClassRecord>(record)
-    if class.runtime == 0 || class.kept != 0 || class.spares >= MOST_SPARES { return 0 }
+    if class.runtime == 0 || class.kept != 0 || class.room == 0 { return 0 }
     let live = std.ffi.load_unchecked<Live>(class.runtime)
     let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
     if live.main_thread != std.perf.thread_id() || index >= live.capacity.to_u64() { return 0 }
@@ -379,7 +379,7 @@ pub fn keep_simple(record: u64, node: u64) needs { std.Unsafe } {
     godot.Context.disown_unchecked(std.ffi.load_unchecked<Live>(class.runtime).user, std.ffi.load_unchecked<Header>(node).object_id)
     std.ffi.store_unchecked<u64>(node, class.spare)
     std.ffi.store_unchecked<u64>(record.wrapping_add(SPARE_AT), node)
-    std.ffi.store_unchecked<u64>(record.wrapping_add(SPARE_AT.wrapping_add(8)), class.spares.wrapping_add(1))
+    std.ffi.store_unchecked<u64>(record.wrapping_add(SPARE_AT.wrapping_add(8)), class.room.wrapping_sub(1))
 }
 
 priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } {

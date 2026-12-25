@@ -121,22 +121,33 @@ measuring only, and ran them in turns on Windows. About 115 of 315 ns are ours:
 | Properties that Godot keeps, for a class without any | 8 | skipped |
 | Looking up the classes above, and the notification | up to 8 | partly |
 
-The two guards are an estimate, from the version written by hand in Blood. Median ns per node in the same run:
+The two guards are an estimate, from the version written by hand in Blood. Median ns per node, all three in turns:
 
 | | System | 1.4.0 | After | C |
 |---|---|---|---|---|
-| Each node freed right away | Windows | 317 | 259 | 214 |
-| | Linux | 214 | 174 | 123 |
-| 500 made, then all freed | Windows | 345 | 300 | 248 |
-| 5,000 made, then all freed | Windows | 500 | 488 | 258 |
+| Each node freed right away | Windows | 315 | 262 | 204 |
+| | Linux | 207 | 180 | 126 |
+| 500 made, then all freed | Windows | 342 | 294 | 241 |
+| | Linux | 261 | 215 | 182 |
+| 5,000 made, then all freed | Windows | 502 | 314 | 249 |
+| | Linux | 266 | 234 | 189 |
 
-The last row is within noise: single runs went from 382 to 518 ns in both. We didn't measure the last two on Linux.
-
-- A class keeps up to 1,024 blocks, for the main thread only, so they need no lock. More are given back to Godot.
+- A class keeps up to 4 MiB of freed blocks, for the main thread only, so they need no lock. More are given back to
+  Godot. A first version kept 1,024 blocks, and 5,000 nodes gained next to nothing: 385 ns in a run where C needed 248.
+  With no limit it was 309. Making 64 blocks at once, so that they are next to each other, changed nothing, so each
+  node still has its own.
 - `tendon_free` handles simple nodes itself: the main thread's, without kept properties, buffers or a lock. All others go
   to the guarded function as before. Blood follows a check for null only inside one function, so the calls of the lock are
   in the generated code and not in a helper. The gate fails if the guard comes back.
 - Making a node keeps its guard, because it runs the game's `new`.
+
+## Linux libraries built on Windows
+
+Date: 2026-12-25
+
+The same sources, built for Linux on Windows and on Linux, and run on Linux in turns: calls take 27.7 ns with both, and
+making and freeing a node 175 and 180 ns. So exporting for Linux from Windows costs no speed here. We didn't compare
+whole games.
 
 ## No bulk calls
 

@@ -27,11 +27,11 @@ pub const TOP_AT: u64 = 16
 pub const CALLS_AT: u64 = 32
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 72
-/// Where `ClassRecord.apart` and `spare` are. `spares` follows.
+/// Where `ClassRecord.apart` and `spare` are. `room` follows.
 const APART_AT: u64 = 144
 const SPARE_AT: u64 = 160
-/// How many a class keeps.
-const MOST_SPARES: u64 = 1024
+/// How many bytes of freed objects a class keeps.
+const MOST_SPARE: u64 = 4194304
 const USAGE_DEFAULT: u32 = 6
 const USAGE_NIL_IS_VARIANT: u32 = 131072
 /// Instead of a `VARIANT_TYPE_*`: a value of any type.
@@ -138,10 +138,10 @@ pub struct ClassRecord {
     apart: u64
     /// For `Header.kinds`.
     kinds: u64
-    /// Memory of freed objects for the next ones, each with the address of another in front, and how many. Only the
-    /// main thread uses these.
+    /// Memory of freed objects for the next ones, each with the address of another in front, and how many more
+    /// there is room for. Only the main thread uses these.
     spare: u64
-    spares: u64
+    room: u64
 }
 
 @repr(C)
@@ -324,8 +324,8 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     let kept = if above == 0 { 0 } else { class_at(extension(rt), above - 1).read().kept }
     at.write(ClassRecord {
         calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
-        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0, apart: 0, kinds: 0, spare: 0, spares: 0 })
-    at.write(ClassRecord { kinds: kinds_above(rt, at.read()), ..at.read() })
+        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0, apart: 0, kinds: 0, spare: 0, room: 0 })
+    at.write(ClassRecord { kinds: kinds_above(rt, at.read()), room: room_for(at.read()), ..at.read() })
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 8, parent.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 16, engine.as_ptr(), 0)
@@ -545,7 +545,7 @@ pub fn Runtime.end_class(rt: Runtime, id: u64) needs { std.Unsafe, godot.raw.Cal
         rt.release(spare)
         spare = next
     }
-    at.write(ClassRecord { runtime: 0, spare: 0, spares: MOST_SPARES, ..at.read() })
+    at.write(ClassRecord { runtime: 0, spare: 0, room: 0, ..at.read() })
 }
 
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
@@ -631,23 +631,26 @@ pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls }
     rt.part(base)
 }
 
+/// How many freed objects the class may keep. Changes with its properties, so before the first object is made.
+priv fn room_for(class: ClassRecord) -> u64 { MOST_SPARE / (std.mem.size_of<Header>() + body_size(class)) }
+
 /// Memory for an object of the class from one that was freed, or 0.
 priv fn take_spare(rt: Runtime, record: u64, class: ClassRecord) -> u64 needs { std.Unsafe } {
     if class.spare == 0 || !rt.on_main_thread() { return 0 }
     let at = std.ffi.MutPtr.from_raw<u64>(record + SPARE_AT)
     at.write(std.ffi.Ptr.from_raw<u64>(class.spare).read())
-    at.write_at(1, class.spares - 1)
+    at.write_at(1, class.room + 1)
     class.spare
 }
 priv fn keep_spare(rt: Runtime, record: u64, block: u64) needs { std.Unsafe, godot.raw.Calls } {
     // Freeing its properties can have run code that made or freed others.
     let class = std.ffi.Ptr.from_raw<ClassRecord>(record).read()
     let own = std.ffi.Ptr.from_raw<Header>(block).read().class == class.id
-    if !own || class.spares >= MOST_SPARES || !rt.on_main_thread() { rt.release(block); return }
+    if !own || class.room == 0 || !rt.on_main_thread() { rt.release(block); return }
     std.ffi.MutPtr.from_raw<u64>(block).write(class.spare)
     let at = std.ffi.MutPtr.from_raw<u64>(record + SPARE_AT)
     at.write(block)
-    at.write_at(1, class.spares + 1)
+    at.write_at(1, class.room - 1)
 }
 
 /// What Godot gets back when it asks whether the class has the callback `name`: a `VirtualRecord`, or 0.
