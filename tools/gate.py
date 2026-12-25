@@ -11,7 +11,9 @@ Exits 0 only if every required step ran and passed. Logs go to build/gate/<syste
 
 import argparse
 import concurrent.futures
+import contextlib
 import copy
+import ctypes
 import datetime
 import fnmatch
 import hashlib
@@ -58,7 +60,7 @@ FAMILY_CHECKS = 40
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
-BENCHMARK = "blood-0.0.22"
+BENCHMARK = "1.4"
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
 # A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
@@ -121,6 +123,19 @@ def source_hash():
         digest.update(path.relative_to(REPO).as_posix().encode() + b"\0")
         digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return digest.hexdigest()
+
+
+def memory():
+    """The memory of this machine in GB."""
+    if not WINDOWS:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    status = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size, then the total
+    require(ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)), "could not read the size of the memory")
+    return status[1] / 2**30
+
+
+# The largest build, probes/nodes, takes 4.5 GB. More of them than fit make each one run into its timeout.
+BUILDS = threading.BoundedSemaphore(max(1, int(memory() // 5)))
 
 
 class Gate:
@@ -194,8 +209,11 @@ class Gate:
     def run(self, log, *cmd, cwd=None, timeout=300, env={}):
         """Runs a command and logs it. The caller judges the exit code."""
         cmd = [str(c) for c in cmd]
-        done = subprocess.run(cmd, cwd=cwd or self.work, env={**self.env, **env}, timeout=timeout,
-                              stdin=subprocess.DEVNULL, capture_output=True)
+        builds = {"build", "export", "test", "check"} & set(cmd[1:3]) and (cmd[0] == str(self.blood) or cmd[1].endswith("tendon.py"))
+        # The time limit starts when it's this one's turn.
+        with BUILDS if builds else contextlib.nullcontext():
+            done = subprocess.run(cmd, cwd=cwd or self.work, env={**self.env, **env}, timeout=timeout,
+                                  stdin=subprocess.DEVNULL, capture_output=True)
         out = done.stdout.decode("utf-8", "replace")
         err = done.stderr.decode("utf-8", "replace")
         with open(self.logs / f"{log}.log", "a", encoding="utf-8", newline="\n") as f:
@@ -613,8 +631,7 @@ class Gate:
             log = alone.name
             self.ok(log, tool, "nodes", "--input", package / "nodes.json", "--callbacks", known, "--namespace", "every.entry", "--output", package / "src" / "entry.blood", "--properties", alone / "none.blood")
             self.ok(log, self.blood, "build", "every", "--emit", "cdylib", *LTO, "-o", project / "bin" / f"{prefix}{alone.name.split('-')[0]}{end}", cwd=alone)
-        # Each takes over a gigabyte, and other steps build at the same time. A WSL with 4 cores and 6 GB ran out of memory.
-        with concurrent.futures.ThreadPoolExecutor(max(2, min(4, (os.cpu_count() or 1) // 4))) as pool:
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
             list(pool.map(build, [p for p in root.glob("every*") if p.is_dir()]))
         text = self.play("every", project=project)
         count = len(json.loads(known.read_text(encoding="utf-8"))["callbacks"])
@@ -680,7 +697,7 @@ class Gate:
         tools, listed = folder / "src" / "tools.blood", folder / "nodes.json"
         before = {p: p.read_bytes() for p in (tools, listed)}
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            editor = pool.submit(self.play, "reload", "--editor", "res://reload.tscn", project=project)
+            editor = pool.submit(self.play, "reload", "--editor", "res://reload.tscn", project=project, timeout=900)  # Its builds may wait
             try:
                 lines(1)
                 # Another field in front, another property, other code, and a class that is gone.
