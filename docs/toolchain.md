@@ -59,6 +59,11 @@ for the release export template (1.3 GB download). The gate, the benchmark and e
 `--godot 4.7` installs the other supported version next to it. The gate needs both, with templates. [Decision 5](decisions/0005-godot-versions.md)
 says how to add one.
 
+On Windows the gate also exports for Linux and starts the result in WSL. That needs `--for linux`, once for each
+Godot version, and a WSL system called `Ubuntu-24.04`, or another one named in `TENDON_WSL`. The libraries to link
+with come from Debian 12, unpacked into `.toolchain/linux-libraries`. They have an older glibc than Ubuntu 24.04, so
+a game doesn't ask for a newer one than if it was built there.
+
 ## Bindings
 
 `sdk/generated` and `probes/layout/generated` are written by the generator. Don't edit them; the gate

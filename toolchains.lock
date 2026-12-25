@@ -35,6 +35,18 @@ license = "Apache-2.0 WITH LLVM-exception"
 archive = "clang+llvm-21.1.8-x86_64-pc-windows-msvc.tar.xz"
 sha256 = "749d22f565fcd5718dbed06512572d0e5353b502c03fe1f7f17ee8b8aca21a47"
 
+[linux_libraries]
+# Windows only, for `export --for linux`: the system libraries to link with, from Debian 12. They are only read
+# while linking. The game uses the ones of the machine it runs on.
+url = "https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main"
+files_sha256 = "03ec9085144af9bdc270d4b008d7a806252fa0a86d16cde6940c948a583165bf"
+
+[linux_libraries.packages]
+"g/glibc/libc6_2.36-9+deb12u14_amd64.deb" = "ba4f88f73dbc3ae9055f3c20f4523bfdbaf1ad13ff95e258924f77d20b4fbedf"
+"g/glibc/libc6-dev_2.36-9+deb12u14_amd64.deb" = "0218fc2befcd784c1b0c6292c0a137ce89fad054efaa579ad083bee0f2c01aae"
+"g/gcc-12/libgcc-12-dev_12.2.0-14+deb12u1_amd64.deb" = "d720259380a84f2ffc6fe516eff5cbe9c8a005138e8d6a5748747ba4b3404a82"
+"g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb" = "3016e62cb4b7cd8038822870601f5ed131befe942774d0f745622cc77d8a88f7"
+
 [host]
 # What the recorded evidence was made with. The gate needs Python 3.12+, and Clang 16+ on Linux.
 python_linux = "3.12.3"

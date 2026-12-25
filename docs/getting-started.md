@@ -286,8 +286,17 @@ python tools/setup_godot.py --templates                      # once, a 1.3 GB do
 python tools/tendon.py export examples/sparks --to build/sparks
 ```
 
-The folder holds the game, its data and the library. They have to stay together. Export on the system
-you build for; there is no cross-building.
+The folder holds the game, its data and the library. They have to stay together.
+
+Windows can also make the game for Linux:
+
+```sh
+python tools/setup_godot.py --for linux                      # once: the Linux template and 7 MB of system libraries
+python tools/tendon.py export examples/sparks --to build/sparks-linux --for linux
+```
+
+Windows can't mark a file as a program, so on Linux run `chmod +x sparks` once. The other way round isn't possible
+yet: export for Windows on Windows.
 
 ## Godot 4.7
 

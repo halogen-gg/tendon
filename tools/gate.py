@@ -70,6 +70,10 @@ SWARM = ("sdk", "blood", "c", "unchecked", "gdscript")
 NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
               ("lanterns", "lanterns.entry", "examples/lanterns"),
               ("switchboard", "switchboard.entry", "examples/switchboard"))
+# Where Windows starts the games it made for Linux.
+WSL = os.environ.get("TENDON_WSL", "Ubuntu-24.04")
+# With files of its own for user://, which are gone afterwards.
+ON_LINUX = 'd=$(mktemp -d); XDG_DATA_HOME=$d XDG_CONFIG_HOME=$d XDG_CACHE_HOME=$d "$@"; code=$?; rm -rf "$d"; exit $code'
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
 
 
@@ -874,19 +878,56 @@ class Gate:
         code, _, err = self.tendon(name, "export", folder, "--to", app.parent, "--godot", self.engine.minor)
         require(code == 1 and "is not empty" in err, "an export over an older one was accepted")
 
-        project = folder / "project"
+        self.add_player(folder / "project", script)
+        self.play(name, *tendon.FIRST_SCAN, project=folder / "project")
+        text = self.play(name, "--fixed-fps", "60", project=folder / "project")
+        self.checks(text, checks)
+        require("ERROR" not in text, "the game reported an error")
+        self.checks(self.app(name, exported(f"{name}-played")), checks)
+        return f"{checks} checks, in Godot and exported"
+
+    def add_player(self, project, script):
         shutil.copy(self.work / "probes" / "play" / script, project / "play.gd")
         # Another name means another user:// folder, so a test never touches a player's saved files.
         settings = (project / "project.godot").read_text(encoding="utf-8")
         require(settings.count('config/name="') == 1, "the project has no name")
         settings = settings.replace('config/name="', 'config/name="Test of ')
         (project / "project.godot").write_text(settings + '\n[autoload]\n\nPlay="*res://play.gd"\n', encoding="utf-8", newline="\n")
-        self.play(name, *tendon.FIRST_SCAN, project=project)
-        text = self.play(name, "--fixed-fps", "60", project=project)
-        self.checks(text, checks)
+
+    def for_linux(self):
+        """Exports for Linux on Windows, and runs the result on Linux."""
+        def start(app, *args):
+            code, out, err = self.run("for-linux", "wsl", "-d", WSL, "--exec", "sh", "-c", ON_LINUX, "sh", f"./{app.name}", "--headless", *args, cwd=app.parent, timeout=120)
+            require(code == 0, f"{app.name} exited with {code} on Linux, in the WSL system {WSL} (see for-linux.log)")
+            require("leaked" not in out + err and "never freed" not in out + err, f"{app.name} left something behind")
+            return out + err
+        # A game, the way its author would do it.
+        sparks = self.work / "examples" / "sparks"
+        self.add_player(sparks / "project", "play.gd")
+        code, _, err = self.tendon("for-linux", "export", sparks, "--to", self.work / "sparks for linux", "--for", "linux", "--godot", self.engine.minor)
+        require(code == 0, f"the export failed: {err.strip().splitlines()[-1:]}")
+        text = start(self.work / "sparks for linux" / "sparks", "--fixed-fps", "60")
+        self.checks(text, 15)
         require("ERROR" not in text, "the game reported an error")
-        self.checks(self.app(name, exported(f"{name}-played")), checks)
-        return f"{checks} checks, in Godot and exported"
+        # And everything the node classes can do. tendon.py refuses this project, because one class breaks on purpose.
+        project = self.work / "probes" / "nodes" / "project"
+        self.blood_library("nodes", project / "bin", header=False)
+        with self.building:
+            self.ok("for-linux", self.blood, "build", "nodes", "--emit", "cdylib", *LTO, "--target", tendon.LINUX_TARGET, "-o", project / "bin" / "libnodes.so")
+        (project / "export_presets.cfg").write_text(tendon.presets(self.engine.template_for("linux"), "linux"), encoding="utf-8")
+        app = self.work / "nodes for linux" / "nodes"
+        app.parent.mkdir()
+        self.play("for-linux", *tendon.FIRST_SCAN, project=project)
+        self.play("for-linux", "--export-release", "release", app, project=project)
+        require(app.is_file(), "the export produced nothing (see for-linux.log)")
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("fuzz", 0)):
+            (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
+            text = start(app, *(("--", "--seed=1") if scene == "fuzz" else ()))
+            if count:
+                self.checks(text, count)
+            else:
+                require("FUZZ seed 1: 21000 calls" in text and "0 objects left, works" in text, "random calls broke something")
+        return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks and 21000 random calls on Linux"
 
     def other_godot(self):
         """`tendon.py --godot` builds for this Godot and leaves the game's sources alone. A library for one
@@ -986,12 +1027,12 @@ class Gate:
             require(record["system"] == system and record["phase"] == phase, f"{path.name} is mislabeled")
             require(record["source_sha256"] == want, f"{system} evidence is for different sources, record it again")
             steps = {r["step"]: r["ok"] for r in record["results"]}
-            first, groups = self.steps(phase)
+            first, groups = self.steps(phase, system)
             require(set(steps) == {name for group in [first, *groups] for name, _ in group} and all(steps.values()),
                     f"{system} evidence is incomplete or failed")
         return "both systems"
 
-    def steps(self, phase):
+    def steps(self, phase, system=SYSTEM):
         """The first group runs alone, in order. The others don't depend on each other, so as many as the
         machine can take run at the same time, and each works in its own copy of the sources."""
         first = [("toolchain", "toolchain"), ("inventory", "inventory")]
@@ -1009,6 +1050,8 @@ class Gate:
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
         if phase == "P3":
+            if system == "windows":
+                groups.append([("for Linux", "for_linux")])
             for minor in tendon.ENGINES:
                 if minor == tendon.DEFAULT.minor:
                     continue
@@ -1016,7 +1059,7 @@ class Gate:
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
                     [("nodes", "nodes")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
-                    [("3D game", "game_3d")], [("puzzle game", "game_ui")])]
+                    [("3D game", "game_3d")], [("puzzle game", "game_ui")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
         return first, groups
 
     def of(self, name):
