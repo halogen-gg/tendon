@@ -1,0 +1,13 @@
+{
+  "classes": [
+    { "name": "TendonNote", "parent": "Resource", "state": "plugin.Note", "properties": [{ "name": "text", "type": "String" }] },
+    { "name": "TendonPlugin", "parent": "EditorPlugin", "state": "plugin.Plugin",
+      "callbacks": ["enter_tree", "exit_tree", "process", "get_plugin_name", "has_main_screen", "handles", "edit", "make_visible", "get_state", "get_unsaved_status", "get_window_layout", "set_window_layout"] },
+    { "name": "TendonInspector", "parent": "EditorInspectorPlugin", "state": "plugin.Inspector",
+      "callbacks": ["can_handle", "parse_begin", "parse_category", "parse_group", "parse_property", "parse_end"] },
+    { "name": "TendonImporter", "parent": "EditorImportPlugin", "state": "plugin.Importer",
+      "callbacks": ["get_importer_name", "get_visible_name", "get_preset_count", "get_preset_name", "get_recognized_extensions", "get_import_options", "get_save_extension", "get_resource_type", "get_priority", "get_import_order", "get_format_version", "get_option_visibility", "can_import_threaded", "import"] },
+    { "name": "TendonExporter", "parent": "EditorExportPlugin", "state": "plugin.Exporter",
+      "callbacks": ["get_name", "supports_platform", "export_begin", "export_file", "export_end", "get_export_features", "begin_customize_resources", "customize_resource", "end_customize_resources", "begin_customize_scenes", "customize_scene", "end_customize_scenes", "get_customization_configuration_hash", "get_export_options"] }
+  ]
+}

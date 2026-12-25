@@ -1,0 +1,11 @@
+/// Every overridable method there is, to try out how values get in and out. `tools/every.py` writes the code.
+Package {
+    name: "every"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

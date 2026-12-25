@@ -7,9 +7,11 @@
 Needs Blood 0.0.22. Run the setup script again.
 
 - On Windows, `export --for linux` makes a game for Linux
-- 35 more of Godot's overridable methods can be written in Blood, 99 in total. New are the ones for textures, code
-  and graph editors, syntax colors, animation nodes, 2D skeletons and the warnings a node shows in the editor
-- Callbacks can take and return enums, packed arrays and typed arrays, and take a `StringName`
+- All 1,449 of Godot's overridable methods can be written in Blood, up from 64. New are sound, effects, translations,
+  loggers, file formats, network peers, editor plugins, and everything that replaces a part of the engine
+- Callbacks that Godot runs on other threads get the state of the object, with a lock, but not the engine
+- A callback that fails gives Godot zero, `false` or nothing. For numbers and vectors it was whatever was in memory
+- Callbacks can take and return enums, `StringName`, `NodePath`, packed arrays and typed arrays
 
 ## 1.3.0
 

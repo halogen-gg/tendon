@@ -77,11 +77,24 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.
 
+## Callbacks on other threads
+
+- Godot calls some methods on its own threads. The generator has the list, and their functions get no node and no `godot.Godot`, so using the engine there doesn't compile. It isn't in Godot's API dump, so it comes from reading Godot's code and from watching the editor and a game.
+- Every object of such a class has a `Mutex` of Godot's. Where all of a class's methods can run anywhere, the lock is held while one runs. None of them can use the engine, so none can wait for a thread that waits for the lock. Other classes have only a few such methods. Those get a copy of the state, and the lock is held only while it is copied.
+- After a trap the lock is given back by a second guarded call, as the trap skips everything else.
+- Another thread may look up a handle while the table of handles grows, so the old table is kept until the extension stops. Together the old ones are smaller than the one in use.
+- An object in a `Variant` is only its id there, and nothing keeps it alive.
+
+## Raw pointers
+
+- What Godot reads through a pointer becomes part of the result, and what it passes becomes a list. `runtime/src/pointers.blood` copies both ways, and never writes more than Godot has room for.
+- Some methods return memory that Godot reads later: packets and glyphs. It belongs to the object, and stays until the next result for the same purpose, or for glyphs until `_free_rid` for that text.
+- Only the engine can hold a `Callable` that belongs to its own code. So Blood gets an object with a signal that is connected to it.
+- `tools/every.py` writes a class for every method and calls them all. It works out the bytes of Godot's structures on its own, from the C layout rules.
+
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
 - `Variant`, typed arrays, and Blood classes by name as the type of a property. Use `Array`, or the Godot class it extends.
 - Making Blood nodes or resources on another thread, which includes `ResourceLoader.load_threaded_request`.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.
-- Most overridable methods. Godot has 1,449, and 99 can be written in Blood: the ones for input, drawing, controls, buttons, style boxes, textures, text and code editing, syntax colors, text effects, graph editors, mouse picking, physics bodies, pathfinding, meshes, tiles, 3D and 2D skeletons, animation nodes, resources and the warnings of a node. The rule is that a game would write it, Godot calls it on the main thread, and a test can make Godot call it. That leaves out `AnimationNode._get_caption` and `_get_child_by_name`, and the ones for screen readers. Most others replace a part of the engine. `sdk/generated/manifest.json` has both lists.
-- Editor plugins. In the editor a class is a placeholder with the right properties and defaults, unless it is listed with `"tool": true`.

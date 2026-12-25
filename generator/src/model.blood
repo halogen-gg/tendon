@@ -143,6 +143,8 @@ pub struct Constructor {
 @derive(std.Json)
 pub struct Class {
     name: str
+    /// `core` or `editor`.
+    api_type: str
     is_refcounted: bool
     is_instantiable: bool
     inherits: Option<str>

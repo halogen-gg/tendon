@@ -223,7 +223,14 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
         if names.read_at(i) != 0 { godot.raw.Calls.call_ptr_destructor(destroy, names.add(i).raw()) }
     }
     if s.door != 0 { std.ffi.MutPtr.from_raw<u64>(s.door).write(0) }
-    rt.release(s.live_check.slots)
+    let slots = s.live_check.slots
+    let capacity = s.live_check.capacity.to_u64()
+    while slots != 0 {
+        let older = std.ffi.Ptr.from_raw<u64>(slots + capacity * std.mem.size_of<Slot>()).read()
+        rt.release(slots)
+        slots = older
+        capacity = capacity / 2
+    }
     rt.release(s.live_check.user)
     rt.release(rt.base)
 }
@@ -274,10 +281,15 @@ priv fn Runtime.grow(rt: Runtime) -> bool needs { std.Unsafe, godot.raw.Calls } 
     let s = rt.load()
     let old = s.live_check
     let capacity = if old.capacity == 0 { FIRST_SLOTS } else { old.capacity * 2 }
-    let bytes = std.ffi.CSize.from_u64(capacity.to_u64() * std.mem.size_of<Slot>())
-    let slots = if old.slots == 0 { s.table.mem_alloc2(bytes, 0) } else { s.table.mem_realloc2(old.slots, bytes, 0) }
+    // Another thread may be looking up a handle, so the old table stays, and stays right for the handles it has.
+    // Its address goes behind the new one. All old ones together are smaller than that.
+    let bytes = capacity.to_u64() * std.mem.size_of<Slot>()
+    let slots = s.table.mem_alloc2(std.ffi.CSize.from_u64(bytes + 8), 0)
     if slots == 0 { return false }
+    std.ffi.MutPtr.from_raw<u64>(slots + bytes).write(old.slots)
     let first = std.ffi.MutPtr.from_raw<Slot>(slots)
+    let before = std.ffi.Ptr.from_raw<Slot>(old.slots)
+    for i in 0..old.capacity { first.write_at(i.to_u64(), before.read_at(i.to_u64())) }
     for i in old.capacity..capacity {
         let next = if i + 1 < capacity { i + 2 } else { s.free }
         first.write_at(i.to_u64(), Slot { generation: 1, next, instance: Instance { object: 0, value: 0 } })

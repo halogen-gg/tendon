@@ -19,10 +19,10 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"Callable","constructors":[{"index":2,"arguments":[{"name":"object","type":"Object"},{"name":"method","type":"StringName"}]}]}],
 "singletons":[{"name":"World","type":"World"}],
 "classes":[
-{"name":"Node","is_refcounted":false,"is_instantiable":true,"inherits":"Object",
+{"name":"Node","api_type":"core","is_refcounted":false,"is_instantiable":true,"inherits":"Object",
 "enums":[{"name":"ProcessFlags","is_bitfield":true,"values":[{"name":"FLAG_A","value":1},{"name":"FLAG_B","value":2}]}],
 "methods":[{"name":"_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":4,"arguments":[{"name":"delta","type":"float"}]},
-{"name":"_get_warnings","is_static":false,"is_vararg":false,"is_virtual":true,"hash":23,"return_value":{"type":"StringName"}},
+{"name":"_get_warnings","is_static":false,"is_vararg":false,"is_virtual":true,"hash":23,"return_value":{"type":"uint8_t*"}},
 {"name":"_enter_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":20},
 {"name":"_exit_tree","is_static":false,"is_vararg":false,"is_virtual":true,"hash":21},
 {"name":"_physics_process","is_static":false,"is_vararg":false,"is_virtual":true,"hash":22},
@@ -39,12 +39,12 @@ const API: str = r#"{"header":{"version_major":4,"version_minor":8,"version_patc
 {"name":"emit","is_static":false,"is_vararg":true,"is_virtual":false,"hash":11},
 {"name":"wire","is_static":true,"is_vararg":false,"is_virtual":false,"hash":16,"arguments":[{"name":"nodes","type":"typedarray::Node"},{"name":"extra","type":"Dictionary","default_value":"{}"}],"return_value":{"type":"PackedInt32Array"}},
 {"name":"poke","is_static":false,"is_vararg":false,"is_virtual":false,"hash":12,"arguments":[{"name":"at","type":"uint8_t*"}]}]},
-{"name":"Node2D","is_refcounted":false,"is_instantiable":true,"inherits":"Node","methods":[{"name":"set_position","is_static":false,"is_vararg":false,"is_virtual":false,"hash":5,"arguments":[{"name":"position","type":"Vector2"}]},
+{"name":"Node2D","api_type":"core","is_refcounted":false,"is_instantiable":true,"inherits":"Node","methods":[{"name":"set_position","is_static":false,"is_vararg":false,"is_virtual":false,"hash":5,"arguments":[{"name":"position","type":"Vector2"}]},
 {"name":"get_rect","is_static":false,"is_vararg":false,"is_virtual":false,"hash":13,"return_value":{"type":"Rect2"}}]},
-{"name":"Object","is_refcounted":false,"is_instantiable":true,"constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"is_class","is_static":false,"is_vararg":false,"is_virtual":false,"hash":4},{"name":"notification","is_static":false,"is_vararg":false,"is_virtual":false,"hash":3}]},
-{"name":"RefCounted","is_refcounted":true,"is_instantiable":true,"inherits":"Object","methods":[{"name":"reference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":30,"return_value":{"type":"bool"}},{"name":"unreference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":31,"return_value":{"type":"bool"}}]},
-{"name":"Resource","is_refcounted":true,"is_instantiable":true,"inherits":"RefCounted"},
-{"name":"World","is_refcounted":false,"is_instantiable":false,"inherits":"Object"}]}"#
+{"name":"Object","api_type":"core","is_refcounted":false,"is_instantiable":true,"constants":[{"name":"NOTIFICATION_POSTINITIALIZE","value":0}],"methods":[{"name":"is_class","is_static":false,"is_vararg":false,"is_virtual":false,"hash":4},{"name":"notification","is_static":false,"is_vararg":false,"is_virtual":false,"hash":3}]},
+{"name":"RefCounted","api_type":"core","is_refcounted":true,"is_instantiable":true,"inherits":"Object","methods":[{"name":"reference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":30,"return_value":{"type":"bool"}},{"name":"unreference","is_static":false,"is_vararg":false,"is_virtual":false,"hash":31,"return_value":{"type":"bool"}}]},
+{"name":"Resource","api_type":"core","is_refcounted":true,"is_instantiable":true,"inherits":"RefCounted"},
+{"name":"World","api_type":"core","is_refcounted":false,"is_instantiable":false,"inherits":"Object"}]}"#
 
 const TYPES: str = r#"{"name":"GDExtensionBool","kind":"alias","type":"uint8_t"},
 {"name":"GDExtensionObjectPtr","kind":"handle"},
@@ -395,7 +395,7 @@ test "what can't be bound is listed with its reason" {
     let list = ""
     for u in ir.unsupported { list.push("${u.name}: ${u.why}\n") }
     assert ir.callbacks == ["Node._process", "Node._enter_tree", "Node._exit_tree", "Node._physics_process", "Node._ready"]
-    assert list == "Node._get_warnings: virtual\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
+    assert list == "Node._get_warnings: overridable, with a pointer\nNode.poke: raw pointer\nRefCounted.reference: done by keep and release\nRefCounted.unreference: done by keep and release\n"
 }
 
 test "colliding names stay apart" {
@@ -437,10 +437,10 @@ test "a double precision or malformed dump is refused" {
     assert typed(API.replace("\"is_vararg\":true,", "")).starts_with("bad JSON at ")
 }
 
-const KNOWN: str = r#"{"engine":"4.8-stable","classes":[{"name":"Object","parent":""},{"name":"Node","parent":"Object"},{"name":"Node2D","parent":"Node"},{"name":"Control","parent":"Node"},{"name":"StyleBox","parent":"Object"},{"name":"Resource","parent":"Object"}],
-"callbacks":[{"class":"Node","name":"_ready","hash":2,"arguments":[],"returns":""},{"class":"Node","name":"_process","hash":4,"arguments":[{"type":"float","required":false}],"returns":""},
-{"class":"Control","name":"_drop","hash":5,"arguments":[{"type":"Variant","required":false},{"type":"Node","required":true},{"type":"Node","required":false}],"returns":"Variant"},
-{"class":"Control","name":"_draw","hash":6,"arguments":[],"returns":""},{"class":"StyleBox","name":"_draw","hash":7,"arguments":[],"returns":"Object"}]}"#
+const KNOWN: str = r#"{"engine":"4.8-stable","classes":[{"name":"Object","parent":"","editor":false},{"name":"Node","parent":"Object","editor":false},{"name":"Node2D","parent":"Node","editor":false},{"name":"Control","parent":"Node","editor":false},{"name":"StyleBox","parent":"Object","editor":false},{"name":"Resource","parent":"Object","editor":false},{"name":"EditorPlugin","parent":"Node","editor":true}],
+"callbacks":[{"class":"Node","name":"_ready","hash":2,"arguments":[],"returns":"","apart":false},{"class":"Node","name":"_process","hash":4,"arguments":[{"type":"float","required":false,"at":0}],"returns":"","apart":false},
+{"class":"Control","name":"_drop","hash":5,"arguments":[{"type":"Variant","required":false,"at":0},{"type":"Node","required":true,"at":1},{"type":"Node","required":false,"at":2}],"returns":"Variant","apart":false},
+{"class":"Control","name":"_draw","hash":6,"arguments":[],"returns":"","apart":false},{"class":"StyleBox","name":"_draw","hash":7,"arguments":[],"returns":"Object","apart":false}]}"#
 
 const NODES: str = r#"{"classes":[{"name":"Player","parent":"Node2D","state":"game.Player","callbacks":["ready","process"],
 "properties":[{"name":"speed","type":"float","range":"0,10,0.5"}],
@@ -459,7 +459,7 @@ test "node classes are registered and dispatched with exact types" {
     assert out.contains("rt.begin_classes(1, 3, 2)")
     assert out.contains("rt.add_class(0, c\"Player\", c\"Node2D\", c\"Node2D\", 0, std.mem.size_of<game.Player>(), false, functions)")
     assert nodes_of(NODES.replace("\"parent\":\"Node2D\"", "\"parent\":\"Node2D\",\"tool\":true")).contains("std.mem.size_of<game.Player>(), true, functions)")
-    assert out.contains("rt.add_callback(1, 1, 0, c\"_process\", c\"Player._process\", 4, functions)")
+    assert out.contains("rt.add_callback(1, 1, 0, c\"_process\", c\"Player._process\", 4, 0, functions)")
     assert out.contains("rt.add_argument(c\"at\", godot.raw.VARIANT_TYPE_VECTOR2, c\"\")\n    rt.add_signal(0, c\"hit\")")
     assert out.contains("rt.add_argument(c\"other\", godot.raw.VARIANT_TYPE_OBJECT, c\"Node\")")
     assert out.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<f64>(args, 0))")
@@ -472,40 +472,61 @@ test "node classes are registered and dispatched with exact types" {
 
 test "a callback is looked up in what the class extends" {
     let control = nodes_of(NODES.replace("Node2D", "Control").replace("\"ready\"", "\"draw\",\"drop\""))
-    assert control.contains("c\"Player._draw\", 6, functions)")
+    assert control.contains("c\"Player._draw\", 6, 0, functions)")
     assert control.contains("godot_runtime.ret_variant(e, ret, game.Player.drop(mut s, me, godot_runtime.arg_variant(e, args, 0), godot.Node.from_id(godot_runtime.arg_object(e, args, 1)), object_Node(godot_runtime.arg_object(e, args, 2))))")
     let style = nodes_of(NODES.replace("Node2D", "StyleBox").replace("\"ready\",\"process\"", "\"draw\""))
-    assert style.contains("c\"Player._draw\", 7, functions)") && style.contains("godot_runtime.ret_object(e, ret, match game.Player.draw(mut s, me)")
+    assert style.contains("c\"Player._draw\", 7, 8, functions)") && style.contains("godot_runtime.ret_object(e, ret, match game.Player.draw(mut s, me)")
     assert nodes_of(NODES.replace("\"ready\"", "\"drop\"")) == "refused: Player can't have the callback \"drop\", which needs a Control"
     assert nodes_of(NODES.replace("\"ready\"", "\"draw\"")) == "refused: Player can't have the callback \"draw\", which needs a Control or StyleBox"
     let damaged: CallbackFile = std.json.decode(KNOWN.replace("\"type\":\"float\"", "\"type\":\"no) evil(\""))?
     let why = try { let _ = emit_nodes(std.json.decode(NODES)?, damaged, "game.entry")?; "accepted" } catch { GenError.Unsupported { why } => why.clone(), std.json.Bad { .. } => "bad JSON" }
     assert why == "callback process has unknown type \"no) evil(\""
     // Types only callbacks have. Each part that ends up in the code is checked.
-    for bad in ["enum::Side) evil(", "typedarray::Node", "typedarray::RID) evil(", "enum::"] {
+    for bad in ["enum::Side) evil(", "typedarray::Nod", "typedarray::RID) evil(", "enum::"] {
         let odd: CallbackFile = std.json.decode(KNOWN.replace("\"type\":\"float\"", "\"type\":\"$bad\""))?
         assert try { let _ = emit_nodes(std.json.decode(NODES)?, odd, "game.entry")?; false } catch { GenError.Unsupported { .. } => true, std.json.Bad { .. } => false }
     }
-    let types: CallbackFile = std.json.decode(KNOWN.replace("\"arguments\":[{\"type\":\"float\",\"required\":false}],\"returns\":\"\"",
-        "\"arguments\":[{\"type\":\"enum::Side\",\"required\":false},{\"type\":\"StringName\",\"required\":false},{\"type\":\"typedarray::Vector2i\",\"required\":false},{\"type\":\"PackedInt32Array\",\"required\":false}],\"returns\":\"typedarray::Dictionary\""))?
+    let types: CallbackFile = std.json.decode(KNOWN.replace("\"arguments\":[{\"type\":\"float\",\"required\":false,\"at\":0}],\"returns\":\"\"",
+        "\"arguments\":[{\"type\":\"enum::Side\",\"required\":false,\"at\":0},{\"type\":\"StringName\",\"required\":false,\"at\":1},{\"type\":\"typedarray::Vector2i\",\"required\":false,\"at\":2},{\"type\":\"PackedInt32Array\",\"required\":false,\"at\":3}],\"returns\":\"typedarray::Dictionary\""))?
     let made = emit_nodes(std.json.decode(NODES)?, types, "game.entry")?.entry
     assert made.contains("game.Player.process(mut s, me, godot_runtime.arg_plain<godot.Side>(args, 0), godot_runtime.arg_name(e, args, 1), list_Vector2i(godot_runtime.arg_array(e, args, 2)), godot_runtime.arg_items<i32>(e, args, 3, godot.raw.VARIANT_TYPE_PACKED_INT32_ARRAY))")
     assert made.contains("[godot.Variant.Dictionary { value: x.clone() } for x in game.Player.process(") && made.contains("priv fn list_Vector2i(")
     assert nodes_of(NODES.replace("Node2D", "Nod2D")) == "refused: Player extends Nod2D, which Godot 4.8-stable doesn't have"
 }
 
-test "callbacks come from the dump or not at all" {
+test "a callback comes from the dump, if Blood can pass its types" {
     let api: Api = std.json.decode(API)?
-    let text = write_callbacks(callbacks(api, "4.8-stable", ["Node._process"])?)
-    assert text.contains("{ \"name\": \"Node2D\", \"parent\": \"Node\" },\n")
-    assert text.contains("{ \"class\": \"Node\", \"name\": \"_process\", \"hash\": 4, \"arguments\": [{ \"type\": \"float\", \"required\": false }], \"returns\": \"\" }\n")
+    let text = write_callbacks(callbacks(api, "4.8-stable")?)
+    assert text.contains("{ \"name\": \"Node2D\", \"parent\": \"Node\", \"editor\": false },\n")
+    assert text.contains("{ \"class\": \"Node\", \"name\": \"_process\", \"hash\": 4, \"arguments\": [{ \"type\": \"float\", \"required\": false, \"at\": 0 }], \"returns\": \"\", \"apart\": false },\n")
+    assert !text.contains("_get_warnings")
     let again: CallbackFile = std.json.decode(text)?
-    assert again.above("Node2D") == ["Node2D", "Node", "Object"] && again.callbacks[0].hash == 4
-    let why = ""
-    for one in ["Node._gone", "Node._get_warnings"] {
-        why.push(try { let _ = callbacks(api, "", [one.clone()])?; "accepted;" } catch { GenError.Unsupported { why } => "$why;" })
+    assert again.above("Node2D") == ["Node2D", "Node", "Object"] && again.callbacks.len() == 5
+    for (from, to) in [("StringName", "StringName"), ("typedarray::Node", "typedarray::Node"), ("bitfield::Node.ProcessFlags", "enum::NodeProcessFlags"), ("typeddictionary::StringName;Variant", "Dictionary")] {
+        let other: Api = std.json.decode(API.replace("\"hash\":23,\"return_value\":{\"type\":\"uint8_t*\"}", "\"hash\":23,\"return_value\":{\"type\":\"$from\"}"))?
+        assert write_callbacks(callbacks(other, "")?).contains("\"returns\": \"$to\", \"apart\": false }")
     }
-    assert why == "extension_api.json lacks a callback;Node._get_warnings returns a StringName;"
+}
+
+test "names, paths and lists of anything go to and from a callback" {
+    let lists: CallbackFile = std.json.decode(KNOWN.replace("\"arguments\":[{\"type\":\"float\",\"required\":false,\"at\":0}],\"returns\":\"\"",
+        "\"arguments\":[{\"type\":\"NodePath\",\"required\":false,\"at\":0},{\"type\":\"typedarray::Node\",\"required\":false,\"at\":1},{\"type\":\"typedarray::NodePath\",\"required\":false,\"at\":2},{\"type\":\"typedarray::Array\",\"required\":false,\"at\":3}],\"returns\":\"StringName\""))?
+    let out = emit_nodes(std.json.decode(NODES)?, lists, "game.entry")?.entry
+    assert out.contains("godot_runtime.ret_name(e, ret, game.Player.process(mut s, me, godot_runtime.arg_path(e, args, 0), list_Node(godot_runtime.arg_array(e, args, 1)), list_NodePath(godot_runtime.arg_array(e, args, 2)), list_Array(godot_runtime.arg_array(e, args, 3))))")
+    assert out.contains("priv fn list_Node(list: Vec<godot.Variant>) -> Vec<godot.Node> needs { std.Unsafe } {") && out.contains("priv fn list_NodePath(list: Vec<godot.Variant>) -> Vec<str> {")
+    assert out.contains("priv fn list_Array(list: Vec<godot.Variant>) -> Vec<Vec<godot.Variant>> {")
+    let back: CallbackFile = std.json.decode(KNOWN.replace("\"returns\":\"Object\"", "\"returns\":\"typedarray::Node\""))?
+    let style = emit_nodes(std.json.decode(NODES.replace("Node2D", "StyleBox").replace("\"ready\",\"process\"", "\"draw\""))?, back, "game.entry")?.entry
+    assert style.contains("[godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in game.Player.draw(mut s, me)]")
+}
+
+test "a class of the editor is registered with the editor's own" {
+    assert !nodes_of(NODES).contains("level == godot.raw.INITIALIZATION_EDITOR")
+    let out = nodes_of(NODES.replace("Node2D", "EditorPlugin"))
+    let editor = out[(out.find("if level == godot.raw.INITIALIZATION_EDITOR {") ?? 0)..out.len()]
+    assert editor.contains("std.mem.size_of<game.Player>(), true, functions)") && editor.contains("rt.add_plugin(0)\n")
+    assert out.contains("rt.end_class(0)\n")
+    assert editor.contains("    }\n    if level != godot.raw.INITIALIZATION_SCENE { return }\n")
 }
 
 test "methods take and return containers and objects" {
@@ -635,4 +656,28 @@ test "mistakes in classes that extend each other are explained" {
     assert nodes_of(FAMILY.replace("\"pack\"", "\"base\"")) == "refused: property Wolf.base can't be called base, which is the state of Beast"
     assert nodes_of(FAMILY.replace("game.Wolf", "game.Beast")).starts_with("refused: Wolf has the same state as a class it extends")
     assert nodes_of(FAMILY.replace("\"Node2D\"", "\"Wolf\"")) == "refused: Beast extends Wolf, which has to be listed before it"
+}
+
+test "methods with raw pointers get lists and results instead" {
+    let api: Api = std.json.decode(API.replace("\"hash\":23,\"return_value\":{\"type\":\"uint8_t*\"}", "\"hash\":23,\"arguments\":[{\"name\":\"p\",\"type\":\"const uint8_t*\"},{\"name\":\"n\",\"type\":\"int\"},{\"name\":\"c\",\"type\":\"Callable\"}],\"return_value\":{\"type\":\"void*\"}"))?
+    assert write_callbacks(callbacks(api, "")?).contains("\"arguments\": [{ \"type\": \"in::bytes::0,1\", \"required\": false, \"at\": 0 }, { \"type\": \"in::callable::2\", \"required\": false, \"at\": 2 }], \"returns\": \"out::address\", \"apart\": false }")
+    let known = KNOWN.replace("\"arguments\":[{\"type\":\"float\",\"required\":false,\"at\":0}],\"returns\":\"\"", "\"arguments\":[{\"type\":\"in::bytes::0,1\",\"required\":false,\"at\":0},{\"type\":\"float\",\"required\":false,\"at\":2}],\"returns\":\"out::received::3,4,5\"")
+    let out = emit_nodes(std.json.decode(NODES)?, std.json.decode(known)?, "game.entry")?.entry
+    assert out.contains("godot_runtime.out_received(e, args, ret, game.Player.process(mut s, me, godot_runtime.in_bytes(e, args, 0, 1), godot_runtime.arg_plain<f64>(args, 2)), 3, 4, 5)")
+    for bad in ["in::bytes::0) evil(", "in::evil::0", "in::bytes::0,", "in::bytes::0::1", "in::bytes::100"] { assert pointer_word(bad).0 == "" }
+}
+
+test "a class used on other threads gets a lock, and no engine there" {
+    // Every method runs anywhere, so none gets the object.
+    let known = KNOWN.replace("\"Control\"", "\"Logger\"").replace("\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":false", "\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":true")
+    let logger = NODES.replace("Node2D", "Logger").replace("\"ready\",\"process\"", "\"draw\"").replace("{\"name\":\"other\",\"type\":\"Node\"}", "{\"name\":\"other\",\"type\":\"int\"}")
+    let out = emit_nodes(std.json.decode(logger)?, std.json.decode(known)?, "game.entry")?.entry
+    assert out.contains("rt.set_apart(0)\n") && out.contains("rt.open_apart(0, [])\n") && out.contains("godot_runtime.begin_apart(")
+    assert out.contains("game.Player.draw(mut s)\n") && out.contains("e.claim()") && out.contains("e.unclaim()")
+    // Only one method does, so it reads a copy.
+    let some = KNOWN.replace("\"Control\"", "\"Translation\"").replace("\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":false", "\"hash\":6,\"arguments\":[],\"returns\":\"\",\"apart\":true")
+    let translation = emit_nodes(std.json.decode(logger.replace("Logger", "Translation"))?, std.json.decode(some)?, "game.entry")?.entry
+    assert translation.contains("e.let_go()\n            game.Player.draw(s)\n            e.done()") && !translation.contains("e.claim()")
+    // Other games have none of it.
+    assert !nodes_of(NODES).contains("begin_apart") && !nodes_of(NODES).contains("e.hold()")
 }

@@ -1,0 +1,233 @@
+/// Callbacks whose signature has raw pointers. Game code never sees one: what Godot reads through a pointer is
+/// part of the result, and what it passes that way is a list. `a`, `b` and `c` are the numbers of the arguments that
+/// hold the pointers. Where Godot gives room for a number of items, any more than that are left out.
+namespace godot_runtime
+
+/// The pointer in argument `i`, or 0.
+priv fn pointer(args: u64, i: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(address(args, i)).read() }
+priv fn number(args: u64, i: u64) -> u64 needs { std.Unsafe } { std.num.max(std.ffi.Ptr.from_raw<i64>(address(args, i)).read(), 0).to_u64() }
+priv fn put<T: std.Copy>(at: u64, move value: T) needs { std.Unsafe } { if at != 0 { std.ffi.MutPtr.from_raw<T>(at).write(move value) } }
+priv fn put_bool(ret: u64, value: bool) needs { std.Unsafe } { put<u8>(ret, if value { 1 } else { 0 }) }
+priv fn put_list<T: std.Copy>(at: u64, list: Vec<T>, room: u64) -> u64 needs { std.Unsafe } {
+    if at == 0 { return 0 }
+    let count = std.num.min(list.len(), room)
+    for i in 0..count { std.ffi.MutPtr.from_raw<T>(at).write_at(i, list[i].clone()) }
+    count
+}
+priv fn take_list<T: std.Copy>(at: u64, count: u64) -> Vec<T> needs { std.Unsafe } {
+    let out: Vec<T> = []
+    if at != 0 { for i in 0..count { out.push(std.ffi.Ptr.from_raw<T>(at).read_at(i)) } }
+    out
+}
+
+/// An address Godot only passes on, such as the next one in a list of OpenXR's structures.
+pub fn in_address(e: Entered, args: u64, a: u64) -> u64 needs { std.Unsafe } { pointer(args, a) }
+pub fn out_address(e: Entered, args: u64, ret: u64, value: u64) needs { std.Unsafe } { put<u64>(ret, value) }
+pub fn in_bytes(e: Entered, args: u64, a: u64, b: u64) -> Vec<u8> needs { std.Unsafe } { take_list<u8>(pointer(args, a), number(args, b)) }
+pub fn in_frames(e: Entered, args: u64, a: u64, b: u64) -> Vec<godot.AudioFrame> needs { std.Unsafe } { take_list<godot.AudioFrame>(pointer(args, a), number(args, b)) }
+
+/// Godot doesn't clear the room for sound, and what it isn't given has to be silent.
+priv fn put_frames(at: u64, list: Vec<godot.AudioFrame>, room: u64) -> u64 needs { std.Unsafe } {
+    let count = put_list<godot.AudioFrame>(at, list, room)
+    if at != 0 { for i in count..room { std.ffi.MutPtr.from_raw<godot.AudioFrame>(at).write_at(i, godot.AudioFrame { left: 0.0, right: 0.0 }) } }
+    count
+}
+pub fn out_mix(e: Entered, args: u64, ret: u64, value: Vec<godot.AudioFrame>, a: u64, b: u64) needs { std.Unsafe } { put<i64>(ret, put_frames(pointer(args, a), value, number(args, b)).to_i64()) }
+pub fn out_frames(e: Entered, args: u64, ret: u64, value: Vec<godot.AudioFrame>, a: u64, b: u64) needs { std.Unsafe } { let _ = put_frames(pointer(args, a), value, number(args, b)) }
+
+pub fn out_received(e: Entered, args: u64, ret: u64, value: (godot.Error, Vec<u8>), a: u64, b: u64, c: u64) needs { std.Unsafe } {
+    put<i32>(pointer(args, c), put_list<u8>(pointer(args, a), value.1, number(args, b)).to_i32())
+    put<i64>(ret, value.0.value)
+}
+pub fn out_sent(e: Entered, args: u64, ret: u64, value: (godot.Error, i64), a: u64) needs { std.Unsafe } {
+    put<i32>(pointer(args, a), std.num.min(std.num.max(value.1, 0), 0x7FFF_FFFF).to_i32())
+    put<i64>(ret, value.0.value)
+}
+
+// Memory Godot reads after the callback is over. It belongs to the object, one block for each purpose.
+
+@repr(C)
+@derive(Copy)
+priv struct Buffer { next: u64, purpose: u64, subject: u64, bytes: u64, room: u64 }
+
+priv fn buffers_at(state: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(state - 8) }
+
+/// Memory for `bytes` that stays until the next call for the same purpose and subject, or until the object goes.
+priv fn buffer(e: Entered, purpose: u64, subject: u64, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    let rt = Runtime.from_userdata(e.runtime)
+    let link = buffers_at(e.state)
+    while link.read() != 0 {
+        let at = std.ffi.MutPtr.from_raw<Buffer>(link.read())
+        let b = at.read()
+        if b.purpose == purpose && b.subject == subject {
+            // Asking twice gives the same address, so the first answer stays good.
+            if bytes <= b.room { at.write(Buffer { bytes, ..b }); return at.add(1).raw() }
+            link.write(b.next)
+            rt.release(at.raw())
+            break
+        }
+        link = std.ffi.MutPtr.from_raw<u64>(at.raw())
+    }
+    let at = rt.alloc(std.mem.size_of<Buffer>() + bytes)
+    if at == 0 { return 0 }
+    let first = buffers_at(e.state)
+    std.ffi.MutPtr.from_raw<Buffer>(at).write(Buffer { next: first.read(), purpose, subject, bytes, room: bytes })
+    first.write(at)
+    at + std.mem.size_of<Buffer>()
+}
+
+/// Frees the buffers about a subject, or all of them for 0.
+pub fn drop_buffers(rt: Runtime, state: u64, subject: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let link = buffers_at(state)
+    while link.read() != 0 {
+        let at = link.read()
+        let b = std.ffi.Ptr.from_raw<Buffer>(at).read()
+        if subject == 0 || b.subject == subject { link.write(b.next); rt.release(at) } else { link = std.ffi.MutPtr.from_raw<u64>(at) }
+    }
+}
+
+/// For `TextServer._free_rid`.
+pub fn forget_subject(e: Entered, args: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let subject = pointer(args, 0)
+    if subject != 0 { drop_buffers(Runtime.from_userdata(e.runtime), e.state, subject) }
+}
+
+pub fn out_packet(e: Entered, args: u64, ret: u64, value: (godot.Error, Vec<u8>), a: u64, b: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let at = buffer(e, 0, 0, value.1.len())
+    let count = put_list<u8>(at, value.1, value.1.len())
+    put<u64>(pointer(args, a), at)
+    put<i32>(pointer(args, b), count.to_i32())
+    put<i64>(ret, value.0.value)
+}
+
+/// `which` tells the three lists of glyphs a text has apart.
+pub fn out_glyphs(e: Entered, args: u64, ret: u64, value: Vec<godot.Glyph>, a: u64, which: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if value.len() == 0 { put<u64>(ret, 0); return }
+    let at = buffer(e, 1 + which, pointer(args, a), value.len() * std.mem.size_of<godot.Glyph>())
+    let _ = put_list<godot.Glyph>(at, value, value.len())
+    put<u64>(ret, at)
+}
+pub fn out_carets(e: Entered, args: u64, ret: u64, value: godot.CaretInfo, a: u64) needs { std.Unsafe } { put<godot.CaretInfo>(pointer(args, a), value) }
+
+pub fn out_profile(e: Entered, args: u64, ret: u64, value: Vec<godot.ScriptLanguageExtensionProfilingInfo>, a: u64, b: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let count = if pointer(args, a) == 0 { 0 } else { std.num.min(value.len(), number(args, b)) }
+    for i in 0..count {
+        let at = pointer(args, a) + i * 32
+        ret_name(e, at, value[i].signature)
+        put<[u64; 3]>(at + 8, [value[i].call_count, value[i].total_time, value[i].self_time])
+    }
+    put<i64>(ret, count.to_i64())
+}
+
+// Physics. Godot's structures also have the address of the object that was hit, which comes from its id.
+
+@repr(C)
+@derive(Copy)
+priv struct Ray2 { position: godot.Vector2, normal: godot.Vector2, rid: godot.RID, collider_id: u64, collider: u64, shape: i32 }
+@repr(C)
+@derive(Copy)
+priv struct Ray3 { position: godot.Vector3, normal: godot.Vector3, rid: godot.RID, collider_id: u64, collider: u64, shape: i32, face_index: i32 }
+@repr(C)
+@derive(Copy)
+priv struct Shape { rid: godot.RID, collider_id: u64, collider: u64, shape: i32 }
+
+priv fn object_of(e: Entered, id: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } { if id == 0 { 0 } else { Runtime.from_userdata(e.runtime).table().object_get_instance_from_id(id) } }
+
+pub fn out_ray2(e: Entered, args: u64, ret: u64, value: Option<godot.PhysicsServer2DExtensionRayResult>, a: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if value is .Some(v) { put<Ray2>(pointer(args, a), Ray2 { position: v.position, normal: v.normal, rid: v.rid, collider_id: v.collider_id, collider: object_of(e, v.collider_id), shape: v.shape }) }
+    put_bool(ret, value.is_some())
+}
+pub fn out_ray3(e: Entered, args: u64, ret: u64, value: Option<godot.PhysicsServer3DExtensionRayResult>, a: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if value is .Some(v) { put<Ray3>(pointer(args, a), Ray3 { position: v.position, normal: v.normal, rid: v.rid, collider_id: v.collider_id, collider: object_of(e, v.collider_id), shape: v.shape, face_index: v.face_index }) }
+    put_bool(ret, value.is_some())
+}
+pub fn out_shapes2(e: Entered, args: u64, ret: u64, value: Vec<godot.PhysicsServer2DExtensionShapeResult>, a: u64, b: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let list = [Shape { rid: v.rid, collider_id: v.collider_id, collider: object_of(e, v.collider_id), shape: v.shape } for v in value]
+    put<i64>(ret, put_list<Shape>(pointer(args, a), list, number(args, b)).to_i64())
+}
+pub fn out_shapes3(e: Entered, args: u64, ret: u64, value: Vec<godot.PhysicsServer3DExtensionShapeResult>, a: u64, b: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let list = [Shape { rid: v.rid, collider_id: v.collider_id, collider: object_of(e, v.collider_id), shape: v.shape } for v in value]
+    put<i64>(ret, put_list<Shape>(pointer(args, a), list, number(args, b)).to_i64())
+}
+pub fn out_rest2(e: Entered, args: u64, ret: u64, value: Option<godot.PhysicsServer2DExtensionShapeRestInfo>, a: u64) needs { std.Unsafe } {
+    if value is .Some(v) { put<godot.PhysicsServer2DExtensionShapeRestInfo>(pointer(args, a), v) }
+    put_bool(ret, value.is_some())
+}
+pub fn out_rest3(e: Entered, args: u64, ret: u64, value: Option<godot.PhysicsServer3DExtensionShapeRestInfo>, a: u64) needs { std.Unsafe } {
+    if value is .Some(v) { put<godot.PhysicsServer3DExtensionShapeRestInfo>(pointer(args, a), v) }
+    put_bool(ret, value.is_some())
+}
+/// How far a shape can move: the part of the way that is safe, and the one where it hits.
+pub fn out_cast2(e: Entered, args: u64, ret: u64, value: Option<(f64, f64)>, a: u64, b: u64) needs { std.Unsafe } {
+    if value is .Some(v) { put<f32>(pointer(args, a), v.0.to_f32()); put<f32>(pointer(args, b), v.1.to_f32()) }
+    put_bool(ret, value.is_some())
+}
+pub fn out_cast3(e: Entered, args: u64, ret: u64, value: Option<(f64, f64, Option<godot.PhysicsServer3DExtensionShapeRestInfo>)>, a: u64, b: u64, c: u64) needs { std.Unsafe } {
+    if value is .Some(v) {
+        put<f32>(pointer(args, a), v.0.to_f32())
+        put<f32>(pointer(args, b), v.1.to_f32())
+        if v.2 is .Some(info) { put<godot.PhysicsServer3DExtensionShapeRestInfo>(pointer(args, c), info) }
+    }
+    put_bool(ret, value.is_some())
+}
+/// Pairs of points, one on each shape.
+pub fn out_contacts2(e: Entered, args: u64, ret: u64, value: Vec<(godot.Vector2, godot.Vector2)>, a: u64, b: u64, c: u64) needs { std.Unsafe } {
+    let list: Vec<[godot.Vector2; 2]> = [[v.0, v.1] for v in value]
+    put<i32>(pointer(args, c), put_list<[godot.Vector2; 2]>(pointer(args, a), list, number(args, b)).to_i32())
+    put_bool(ret, value.len() > 0)
+}
+pub fn out_contacts3(e: Entered, args: u64, ret: u64, value: Vec<(godot.Vector3, godot.Vector3)>, a: u64, b: u64, c: u64) needs { std.Unsafe } {
+    let list: Vec<[godot.Vector3; 2]> = [[v.0, v.1] for v in value]
+    put<i32>(pointer(args, c), put_list<[godot.Vector3; 2]>(pointer(args, a), list, number(args, b)).to_i32())
+    put_bool(ret, value.len() > 0)
+}
+/// Whether the body hits something, and how far it gets either way.
+pub fn out_motion2(e: Entered, args: u64, ret: u64, value: (bool, godot.PhysicsServer2DExtensionMotionResult), a: u64) needs { std.Unsafe } {
+    put<godot.PhysicsServer2DExtensionMotionResult>(pointer(args, a), value.1)
+    put_bool(ret, value.0)
+}
+
+const COLLISIONS_AT: u64 = 40
+const MOST_COLLISIONS: u64 = 32
+pub fn out_motion3(e: Entered, args: u64, ret: u64, value: (bool, godot.PhysicsServer3DExtensionMotionResult), a: u64) needs { std.Unsafe } {
+    let at = pointer(args, a)
+    if at != 0 {
+        let v = value.1
+        put<[godot.Vector3; 2]>(at, [v.travel, v.remainder])
+        put<[f32; 3]>(at + 24, [v.collision_depth, v.collision_safe_fraction, v.collision_unsafe_fraction])
+        let count = put_list<godot.PhysicsServer3DExtensionMotionCollision>(at + COLLISIONS_AT, v.collisions, MOST_COLLISIONS)
+        put<i32>(at + COLLISIONS_AT + MOST_COLLISIONS * std.mem.size_of<godot.PhysicsServer3DExtensionMotionCollision>(), count.to_i32())
+    }
+    put_bool(ret, value.0)
+}
+
+/// An object with a signal `called` that is connected to the `Callable`, or nothing if that is empty. Only the engine
+/// can hold a `Callable` that belongs to its own code.
+pub fn in_callable(e: Entered, args: u64, a: u64) -> Option<godot.RefCounted> needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
+    let t = Runtime.from_userdata(e.runtime).table()
+    let made = godot.RefCounted.new()
+    made.as_object().add_user_signal("called")
+    // Two names, two arguments' addresses, the result of `connect`, an error, and four Variants.
+    let at = godot.Context.reserve(e.context, 48 + 4 * 24)
+    let on = at + 48
+    t.string_name_new_with_latin1_chars(at, c"connect".as_ptr(), 0)
+    t.string_name_new_with_latin1_chars(at + 8, c"called".as_ptr(), 0)
+    godot.write_variant(e.context, on, godot.Variant.Object { value: made.as_object() })
+    to_variant_of(t, godot.raw.VARIANT_TYPE_STRING_NAME, on + 24, at + 8)
+    to_variant_of(t, godot.raw.VARIANT_TYPE_CALLABLE, on + 48, address(args, a))
+    let empty = t.variant_booleanize(on + 48) == 0
+    if !empty {
+        put<[u64; 2]>(at + 16, [on + 24, on + 48])
+        t.variant_call(on, at, at + 16, 2, on + 72, std.ffi.MutPtr.from_raw<godot.raw.CallError>(at + 32))
+        t.variant_destroy(on + 72)
+    }
+    for i in 0..3 { t.variant_destroy(on + i * 24) }
+    let c = std.ffi.Ptr.from_raw<godot.Context>(e.context).read()
+    godot.raw.Calls.call_ptr_destructor(c.free_string_name, at)
+    godot.raw.Calls.call_ptr_destructor(c.free_string_name, at + 8)
+    godot.Context.give_back(e.context, at)
+    if empty { .None } else { .Some(made) }
+}
+priv fn to_variant_of(t: godot.raw.Table, kind: i32, variant: u64, value: u64) needs { std.Unsafe, godot.raw.Calls } {
+    godot.raw.Calls.call_variant_from_type_constructor_func(t.get_variant_from_type_constructor(kind), variant, value)
+}

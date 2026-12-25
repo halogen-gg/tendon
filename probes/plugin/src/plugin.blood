@@ -1,0 +1,157 @@
+/// An editor plugin that takes part in the inspector, in imports and in exports. Each callback notes its first
+/// call in a file, where the gate looks for it.
+namespace plugin
+
+const NOTES: str = "res://notes.log"
+
+priv fn note(what: str) needs { godot.Godot } {
+    let old = if godot.FileAccess.file_exists(NOTES) { godot.FileAccess.get_file_as_string(NOTES) } else { "" }
+    if old.contains("$what\n") { return }
+    let .Some(file) = godot.FileAccess.open(NOTES, godot.FileAccessModeFlags.WRITE) else { return }
+    let _ = file.store_string("$old$what\n")
+    file.close()
+}
+priv fn made(class: str) -> godot.Object needs { godot.Godot } {
+    match godot.ClassDB.singleton().instantiate(class) { .Object { value } => value, _ => { assert false; godot.Object.new() } }
+}
+
+/// What the importer makes of a `.note` file.
+@derive(Copy)
+pub struct Note { read: i64 = 0 }
+pub fn Note.new() -> Note { Note { } }
+
+@derive(Copy)
+pub struct Plugin {
+    frames: i64 = 0
+    inspector: Option<godot.EditorInspectorPlugin> = .None
+    importer: Option<godot.EditorImportPlugin> = .None
+    exporter: Option<godot.EditorExportPlugin> = .None
+}
+pub fn Plugin.new() -> Plugin { Plugin { } }
+pub fn Plugin.enter_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Godot } {
+    note("plugin enter_tree")
+    p.inspector = godot.EditorInspectorPlugin.cast(made("TendonInspector"))
+    p.importer = godot.EditorImportPlugin.cast(made("TendonImporter"))
+    p.exporter = godot.EditorExportPlugin.cast(made("TendonExporter"))
+    me.add_inspector_plugin(p.inspector)
+    me.add_import_plugin(p.importer)
+    me.add_export_plugin(p.exporter)
+}
+pub fn Plugin.exit_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Godot } {
+    note("plugin exit_tree")
+    me.remove_inspector_plugin(p.inspector)
+    me.remove_import_plugin(p.importer)
+    me.remove_export_plugin(p.exporter)
+}
+/// Not right away: Godot asks the plugin about the node, which is still running.
+priv fn look_at(node: godot.Variant) needs { godot.Godot } { let _ = godot.EditorInterface.singleton().as_object().call_deferred("edit_node", [node.clone()]) }
+/// Looks at a node, as a user would by clicking on it.
+pub fn Plugin.process(mut p: Plugin, me: godot.EditorPlugin, delta: f64) needs { godot.Godot } {
+    note("plugin process")
+    p.frames += 1
+    if p.frames == 60 {
+        if godot.EditorInterface.singleton().get_edited_scene_root() is .Some(root) { look_at(.Object { value: root.as_object() }) }
+    }
+    if p.frames == 120 { look_at(.Nil) }
+}
+pub fn Plugin.get_plugin_name(mut p: Plugin, me: godot.EditorPlugin) -> str needs { godot.Godot } { note("plugin get_plugin_name"); "Notes" }
+pub fn Plugin.has_main_screen(mut p: Plugin, me: godot.EditorPlugin) -> bool needs { godot.Godot } { note("plugin has_main_screen"); false }
+pub fn Plugin.handles(mut p: Plugin, me: godot.EditorPlugin, object: Option<godot.Object>) -> bool needs { godot.Godot } {
+    note("plugin handles")
+    match object { .Some(o) => o.get_class() == "Node2D", .None => false }
+}
+pub fn Plugin.edit(mut p: Plugin, me: godot.EditorPlugin, object: Option<godot.Object>) needs { godot.Godot } {
+    if object is .Some(o) { note("plugin edit ${o.get_class()}") }
+}
+pub fn Plugin.make_visible(mut p: Plugin, me: godot.EditorPlugin, on: bool) needs { godot.Godot } { note("plugin make_visible $on") }
+pub fn Plugin.get_state(mut p: Plugin, me: godot.EditorPlugin) -> godot.Dictionary needs { godot.Godot } {
+    note("plugin get_state")
+    let d = godot.Dictionary.new()
+    d.set("frames", godot.Variant.Int { value: p.frames })
+    d
+}
+pub fn Plugin.get_unsaved_status(mut p: Plugin, me: godot.EditorPlugin, scene: str) -> str needs { godot.Godot } { note("plugin get_unsaved_status"); "" }
+pub fn Plugin.get_window_layout(mut p: Plugin, me: godot.EditorPlugin, layout: Option<godot.ConfigFile>) needs { godot.Godot } { note("plugin get_window_layout") }
+pub fn Plugin.set_window_layout(mut p: Plugin, me: godot.EditorPlugin, layout: Option<godot.ConfigFile>) needs { godot.Godot } { note("plugin set_window_layout") }
+
+@derive(Copy)
+pub struct Inspector { seen: i64 = 0 }
+pub fn Inspector.new() -> Inspector { Inspector { } }
+pub fn Inspector.can_handle(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>) -> bool needs { godot.Godot } {
+    note("inspector can_handle")
+    match object { .Some(o) => o.get_class() == "Node2D", .None => false }
+}
+pub fn Inspector.parse_begin(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>) needs { godot.Godot } {
+    note("inspector parse_begin")
+    let label = godot.Label.new()
+    label.set_text("Written in Blood")
+    me.add_custom_control(.Some(label.as_control()))
+}
+pub fn Inspector.parse_category(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>, category: str) needs { godot.Godot } { if category == "Node2D" { note("inspector parse_category") } }
+pub fn Inspector.parse_group(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>, group: str) needs { godot.Godot } { if group == "Transform" { note("inspector parse_group") } }
+pub fn Inspector.parse_property(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>, kind: godot.VariantType, name: str, hint: godot.PropertyHint, text: str, usage: godot.PropertyUsageFlags, wide: bool) -> bool needs { godot.Godot } {
+    if name == "position" && kind.value == godot.VariantType.TYPE_VECTOR2.value { note("inspector parse_property") }
+    false
+}
+pub fn Inspector.parse_end(mut i: Inspector, me: godot.EditorInspectorPlugin, object: Option<godot.Object>) needs { godot.Godot } { note("inspector parse_end") }
+
+@derive(Copy)
+pub struct Importer { files: i64 = 0 }
+pub fn Importer.new() -> Importer { Importer { } }
+pub fn Importer.get_importer_name(i: Importer) -> str { "tendon.note" }
+pub fn Importer.get_visible_name(i: Importer) -> str { "Note" }
+pub fn Importer.get_preset_count(mut i: Importer, me: godot.EditorImportPlugin) -> i64 needs { godot.Godot } { note("importer get_preset_count"); 1 }
+pub fn Importer.get_preset_name(mut i: Importer, me: godot.EditorImportPlugin, which: i64) -> str needs { godot.Godot } { note("importer get_preset_name"); "Default" }
+pub fn Importer.get_recognized_extensions(i: Importer) -> Vec<str> { ["note"] }
+pub fn Importer.get_import_options(mut i: Importer, me: godot.EditorImportPlugin, path: str, preset: i64) -> Vec<godot.Dictionary> needs { godot.Godot } {
+    note("importer get_import_options")
+    let shout = godot.Dictionary.new()
+    shout.set("name", godot.Variant.Text { value: "shout" })
+    shout.set("default_value", godot.Variant.Bool { value: true })
+    [shout]
+}
+pub fn Importer.get_save_extension(i: Importer) -> str { "tres" }
+pub fn Importer.get_resource_type(i: Importer) -> str { "Resource" }
+pub fn Importer.get_priority(i: Importer) -> f64 { 1.0 }
+pub fn Importer.get_import_order(i: Importer) -> i64 { 0 }
+pub fn Importer.get_format_version(i: Importer) -> i64 { 1 }
+pub fn Importer.get_option_visibility(mut i: Importer, me: godot.EditorImportPlugin, path: str, option: str, options: godot.Dictionary) -> bool needs { godot.Godot } { note("importer get_option_visibility"); true }
+/// Blood runs on the main thread, so imports have to as well.
+pub fn Importer.can_import_threaded(i: Importer) -> bool { false }
+pub fn Importer.r#import(mut i: Importer, me: godot.EditorImportPlugin, from: str, to: str, options: godot.Dictionary, variants: Vec<str>, made_files: Vec<str>) -> godot.Error needs { godot.Godot } {
+    let text = godot.FileAccess.get_file_as_string(from)
+    let .Some(resource) = godot.Resource.cast(made("TendonNote")) else { return godot.Error.FAILED }
+    let shout = match options.get("shout") { .Some(.Bool { value }) => value, _ => false }
+    resource.as_object().set("text", godot.Variant.Text { value: if shout { "${text.trim()}!" } else { text.clone() } })
+    note("importer import ${text.trim()} $shout")
+    godot.ResourceSaver.singleton().save(resource, "$to.tres")
+}
+
+@derive(Copy)
+pub struct Exporter { files: i64 = 0 }
+pub fn Exporter.new() -> Exporter { Exporter { } }
+pub fn Exporter.get_name(mut e: Exporter, me: godot.EditorExportPlugin) -> str needs { godot.Godot } { note("exporter get_name"); "TendonExporter" }
+pub fn Exporter.supports_platform(mut e: Exporter, me: godot.EditorExportPlugin, platform: Option<godot.EditorExportPlatform>) -> bool needs { godot.Godot } { note("exporter supports_platform"); true }
+pub fn Exporter.export_begin(mut e: Exporter, me: godot.EditorExportPlugin, features: Vec<str>, debug: bool, path: str, flags: i64) needs { godot.Godot } {
+    note("exporter export_begin ${features.contains("release")} $debug")
+    me.add_file("res://added.txt", [66, 108, 111, 111, 100], false)
+}
+pub fn Exporter.export_file(mut e: Exporter, me: godot.EditorExportPlugin, path: str, kind: str, features: Vec<str>) needs { godot.Godot } {
+    e.files += 1
+    if path == "res://main.gd" { note("exporter export_file") }
+}
+pub fn Exporter.export_end(mut e: Exporter, me: godot.EditorExportPlugin) needs { godot.Godot } { note("exporter export_end ${e.files > 0}") }
+pub fn Exporter.get_export_features(mut e: Exporter, me: godot.EditorExportPlugin, platform: Option<godot.EditorExportPlatform>, debug: bool) -> Vec<str> needs { godot.Godot } { note("exporter get_export_features"); ["blood"] }
+pub fn Exporter.begin_customize_resources(mut e: Exporter, me: godot.EditorExportPlugin, platform: Option<godot.EditorExportPlatform>, features: Vec<str>) -> bool needs { godot.Godot } { note("exporter begin_customize_resources"); true }
+pub fn Exporter.customize_resource(mut e: Exporter, me: godot.EditorExportPlugin, resource: Option<godot.Resource>, path: str) -> Option<godot.Resource> needs { godot.Godot } { note("exporter customize_resource"); .None }
+pub fn Exporter.end_customize_resources(mut e: Exporter, me: godot.EditorExportPlugin) needs { godot.Godot } { note("exporter end_customize_resources") }
+pub fn Exporter.begin_customize_scenes(mut e: Exporter, me: godot.EditorExportPlugin, platform: Option<godot.EditorExportPlatform>, features: Vec<str>) -> bool needs { godot.Godot } { note("exporter begin_customize_scenes"); true }
+/// The exported scene has another name than the one in the editor.
+pub fn Exporter.customize_scene(mut e: Exporter, me: godot.EditorExportPlugin, scene: Option<godot.Node>, path: str) -> Option<godot.Node> needs { godot.Godot } {
+    note("exporter customize_scene")
+    if scene is .Some(root) { root.set_name("Changed") }
+    scene
+}
+pub fn Exporter.end_customize_scenes(mut e: Exporter, me: godot.EditorExportPlugin) needs { godot.Godot } { note("exporter end_customize_scenes") }
+pub fn Exporter.get_customization_configuration_hash(mut e: Exporter, me: godot.EditorExportPlugin) -> i64 needs { godot.Godot } { note("exporter get_customization_configuration_hash"); 1 }
+pub fn Exporter.get_export_options(mut e: Exporter, me: godot.EditorExportPlugin, platform: Option<godot.EditorExportPlatform>) -> Vec<godot.Dictionary> needs { godot.Godot } { note("exporter get_export_options"); [] }

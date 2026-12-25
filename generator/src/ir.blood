@@ -326,7 +326,6 @@ priv fn default_for(ty: Ty, text: str, known: Known) -> Option<str> {
 const LOCALS: [str; 5] = ["this", "frame", "out", "more", "callee"]
 
 priv fn method(class: str, m: Method, known: Known, mut names: Names) -> MethodIr fails { Unbound } {
-    if m.is_virtual { fail Unbound { why: "virtual" } }
     if class == "RefCounted" && any(["init_ref", "reference", "unreference"], m.name) { fail Unbound { why: "done by keep and release" } }
     let .Some(hash) = m.hash else { fail Unbound { why: "no hash" } }
     let params: Vec<Param> = []
@@ -451,6 +450,8 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
     let methods: Vec<MethodIr> = []
     let unsupported: Vec<Skipped> = []
     let callbacks: Vec<str> = []
+    let every_class = class_names(api)
+    let every_enum = blood_enums(enums)
     for c in api.classes {
         let above = ancestors(c.name, known)?
         let constants: Vec<EnumValue> = match c.constants { .Some(list) => list.clone(), .None => [] }
@@ -467,8 +468,11 @@ pub fn normalize(api: Api) -> Ir fails { GenError } {
         for a in above { let _ = inside.claim(cast_name(a)) }
         if c.methods is .Some(list) {
             for m in list {
-                if m.is_virtual && any(CALLBACKS, "${c.name}.${m.name}") {
-                    callbacks.push("${c.name}.${m.name}")
+                if m.is_virtual {
+                    try {
+                        let _ = callback(c.name, m, every_class, every_enum)?
+                        callbacks.push("${c.name}.${m.name}")
+                    } catch { Unbound { why } => unsupported.push(Skipped { name: "${c.name}.${m.name}", why }) }
                     continue
                 }
                 try { methods.push(method(c.name, m, known, mut inside)?) } catch {

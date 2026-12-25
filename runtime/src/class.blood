@@ -26,7 +26,7 @@ pub const TOP_AT: u64 = 16
 /// And `Context.calls`.
 pub const CALLS_AT: u64 = 32
 /// Where `ClassRecord.name` is. `parent` follows.
-const NAME_AT: u64 = 64
+const NAME_AT: u64 = 72
 const USAGE_DEFAULT: u32 = 6
 const USAGE_NIL_IS_VARIANT: u32 = 131072
 /// Instead of a `VARIANT_TYPE_*`: a value of any type.
@@ -76,6 +76,8 @@ pub struct Guarded {
     /// Blood's own functions that tell whether the last call trapped, and why.
     trapped: u64
     message: u64
+    /// For an object with a lock, the function that gives it back after a trap. Otherwise 0.
+    drop: u64
 }
 
 /// What a trap leaves behind, for the thread it happened on. Blood puts these in every library. The
@@ -122,6 +124,9 @@ pub struct ClassRecord {
     /// How many properties Godot keeps, with those of the classes above, and the getter of the first of its own.
     kept: u64
     first_kept: u64
+    /// 1 if other threads use its objects, so that each has a lock. Until the first one is made, also a bit for
+    /// each `VARIANT_TYPE_*` to look up then.
+    apart: u64
 }
 
 @repr(C)
@@ -133,6 +138,10 @@ pub struct VirtualRecord {
     class: u64
     id: u64
     open: u64
+    /// 1 if Godot calls it on any thread.
+    apart: u64
+    /// Bytes of a result that Godot gives no value of its own, so a call that fails has to. 0 for the others.
+    plain: u64
     /// A `StringName`, held here until the extension stops.
     name: u64
     /// Says which signature Godot uses.
@@ -201,6 +210,10 @@ pub struct Header {
     object: u64
     /// A bit for each class above it with a number under 64, so their methods can run on it without a search.
     kinds: u64
+    /// Address of its lock, or 0. See `apart.blood`.
+    apart: u64
+    /// The first `Buffer`. Has to be last. See `pointers.blood`.
+    buffers: u64
 }
 
 /// The functions `tendon nodes` exports. The guarded ones are addresses.
@@ -214,6 +227,7 @@ pub struct Callbacks {
     guarded_call: u64
     guarded_ptrcall: u64
     guarded_clean: u64
+    guarded_drop: u64
     create: std.ffi.CFn<fn(u64, u8) -> u64>
     recreate: std.ffi.CFn<fn(u64, u64) -> u64>
     free: std.ffi.CFn<fn(u64, u64) -> ()>
@@ -290,8 +304,8 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     let print_error = t.address(godot.raw.AT_PRINT_ERROR)
     let kept = if above == 0 { 0 } else { class_at(extension(rt), above - 1).read().kept }
     at.write(ClassRecord {
-        calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0 })
+        calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
+        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0, apart: 0 })
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 8, parent.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 16, engine.as_ptr(), 0)
@@ -319,14 +333,27 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
 
 /// Adds callback number `place` to the class that was added last. `name` is Godot's, such as `_ready`, and `id`
 /// says which function to run. A class that extends another one runs the same as that, unless it has its own.
-pub fn Runtime.add_callback(rt: Runtime, place: u64, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, functions: Callbacks)
+/// The result of a callback that failed or wasn't let in: zero, not whatever was in that memory. Runs outside the
+/// guard, so nothing here can trap.
+@inline(always)
+pub fn no_result(record: u64, ret: u64) needs { std.Unsafe } {
+    let bytes = std.ffi.load_unchecked<VirtualRecord>(record).plain
+    if ret == 0 { return }
+    let i: u64 = 0
+    while i < bytes { std.ffi.store_unchecked<u8>(ret.wrapping_add(i), 0); i = i.wrapping_add(1) }
+}
+
+/// For `Guarded.drop`.
+priv fn drop_for(rt: Runtime, class: u64, functions: Callbacks) -> u64 needs { std.Unsafe } { if class_at(extension(rt), class).read().apart != 0 { functions.guarded_drop } else { 0 } }
+
+pub fn Runtime.add_callback(rt: Runtime, place: u64, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, plain: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let e = extension(rt)
     let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(place)
     at.write(VirtualRecord {
-        calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
-        runtime: rt.userdata(), class, id, open: 1, name: 0, hash })
+        calls: Guarded { first: functions.guarded_call_virtual, second: 0, print_error: t.address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: drop_for(rt, class, functions) },
+        runtime: rt.userdata(), class, id, open: 1, apart: 0, plain, name: 0, hash })
     // The name comes before the hash, at the end of the record.
     t.string_name_new_with_latin1_chars(at.raw() + std.mem.size_of<VirtualRecord>() - 16, name.as_ptr(), 0)
     let owner = class_at(e, class)
@@ -417,7 +444,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
     if returns != godot.raw.VARIANT_TYPE_NIL && returns != ANY { convert = t.get_variant_from_type_constructor(returns) }
     if returns == godot.raw.VARIANT_TYPE_NIL && e.argument_count == 1 && types[0] != godot.raw.VARIANT_TYPE_NIL { convert = t.get_variant_to_type_constructor(types[0]) }
     at.write(MethodRecord {
-        calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
+        calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: drop_for(rt, class, functions) },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
         cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, job: 0, room: [0; 8] })
@@ -479,18 +506,30 @@ pub fn Runtime.add_signal(rt: Runtime, class: u64, name: std.ffi.CStr) needs { s
     forget_arguments(rt, list)
 }
 
+/// Whether the class was added and is still there.
+pub fn Runtime.has_class(rt: Runtime, id: u64) -> bool needs { std.Unsafe } { class_at(extension(rt), id).read().runtime != 0 }
+
+/// Makes the editor use a class that extends `EditorPlugin`.
+pub fn Runtime.add_plugin(rt: Runtime, id: u64) needs { std.Unsafe, godot.raw.Calls } {
+    rt.table().editor_add_plugin(class_at(extension(rt), id).raw() + NAME_AT)
+}
+
+/// Unregisters a class. The editor's own go before the others.
+pub fn Runtime.end_class(rt: Runtime, id: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if !rt.has_class(id) { return }
+    let at = class_at(extension(rt), id)
+    rt.table().classdb_unregister_extension_class(rt.library(), at.raw() + NAME_AT)
+    free_name(rt, at.raw() + NAME_AT)
+    free_name(rt, at.raw() + NAME_AT + 8)
+    free_name(rt, at.raw() + NAME_AT + 16)
+    at.write(ClassRecord { runtime: 0, ..at.read() })
+}
+
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
 pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() == 0 { return }
     let e = extension(rt)
-    for i in 0..e.class_count {
-        let at = class_at(e, e.class_count - 1 - i).raw()
-        if std.ffi.Ptr.from_raw<ClassRecord>(at).read().runtime == 0 { continue }
-        rt.table().classdb_unregister_extension_class(rt.library(), at + NAME_AT)
-        free_name(rt, at + NAME_AT)
-        free_name(rt, at + NAME_AT + 8)
-        free_name(rt, at + NAME_AT + 16)
-    }
+    for i in 0..e.class_count { rt.end_class(e.class_count - 1 - i) }
     // Before it loads a new build, the editor takes the state of living nodes away while their class goes.
     if rt.live() != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
     for i in 0..e.callback_count {
@@ -527,7 +566,7 @@ pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, god
         return .None
     }
     let _ = rt.set_value(handle, block.to_i64())
-    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class) })
+    std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: 0, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: kinds_above(rt, class), apart: if class.apart != 0 { make_apart(rt, class) } else { 0 }, buffers: 0 })
     start_slots(rt, class, block + head + slots_at(class.size))
     // Godot ties an old object to what it gets back itself.
     if old == 0 { t.object_set_instance(object, record + NAME_AT, handle) }
@@ -556,6 +595,8 @@ pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls }
     let _ = rt.remove_instance(handle)
     godot.Context.disown(rt.user(), std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
     end_slots(rt, class, me.value.to_u64() + std.mem.size_of<Header>())
+    drop_buffers(rt, me.value.to_u64() + std.mem.size_of<Header>(), 0)
+    free_apart(rt, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().apart)
     rt.release(me.value.to_u64())
 }
 
@@ -820,6 +861,8 @@ pub fn arg_text(e: Entered, args: u64, i: u64) -> str needs { std.Unsafe, godot.
 }
 /// The text of a `StringName`.
 pub fn arg_name(e: Entered, args: u64, i: u64) -> str needs { std.Unsafe, godot.raw.Calls } { godot.read_name(e.context, address(args, i)) }
+/// The text of a `NodePath`.
+pub fn arg_path(e: Entered, args: u64, i: u64) -> str needs { std.Unsafe, godot.raw.Calls } { godot.read_path(e.context, address(args, i)) }
 /// The id of an object argument, or 0.
 pub fn arg_object(e: Entered, args: u64, i: u64) -> u64 needs { std.Unsafe, godot.raw.Calls } {
     godot.Context.hold(e.context, std.ffi.Ptr.from_raw<u64>(address(args, i)).read())
@@ -836,6 +879,12 @@ pub fn ret_text(e: Entered, ret: u64, value: str) needs { std.Unsafe, godot.raw.
     let c = std.ffi.Ptr.from_raw<godot.Context>(e.context).read()
     godot.raw.Calls.call_ptr_destructor(c.free_string, ret)
     godot.write_text(c.table, ret, value)
+}
+/// Replaces the `StringName` the engine put there.
+pub fn ret_name(e: Entered, ret: u64, value: str) needs { std.Unsafe, godot.raw.Calls } {
+    let c = std.ffi.Ptr.from_raw<godot.Context>(e.context).read()
+    godot.raw.Calls.call_ptr_destructor(c.free_string_name, ret)
+    godot.write_name(c.table, ret, value)
 }
 /// Replaces the Variant the engine put there.
 pub fn ret_variant(e: Entered, ret: u64, value: godot.Variant) needs { std.Unsafe, godot.raw.Calls } {

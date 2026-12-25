@@ -53,6 +53,7 @@ GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 36
 JOB_CHECKS = 22
+ANYWHERE_CHECKS = 43
 FAMILY_CHECKS = 40
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
@@ -67,7 +68,14 @@ GUARD_FRAME = 0x80 if WINDOWS else 200
 C_FLAGS = ("-O3", "-march=x86-64-v3", "-ffp-contract=off")
 SWARM = ("sdk", "blood", "c", "unchecked", "gdscript")
 # Packages whose callbacks `tendon nodes` writes: name, namespace, folder.
-NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
+# What probes/plugin has to note while the editor scans, shows a scene and exports.
+PLUGIN_NOTES = frozenset((
+    "exporter begin_customize_resources", "exporter begin_customize_scenes", "exporter customize_resource", "exporter customize_scene", "exporter end_customize_resources", "exporter end_customize_scenes",
+    "exporter export_begin true false", "exporter export_end true", "exporter get_customization_configuration_hash", "exporter get_export_features", "exporter get_export_options", "exporter get_name",
+    "exporter supports_platform", "importer get_import_options", "importer import Hello true", "inspector can_handle", "inspector parse_begin", "inspector parse_category", "inspector parse_end",
+    "inspector parse_group", "inspector parse_property", "plugin edit Node2D", "plugin enter_tree", "plugin exit_tree", "plugin get_plugin_name", "plugin get_window_layout", "plugin handles",
+    "plugin has_main_screen", "plugin make_visible true", "plugin process", "plugin set_window_layout"))
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry", "probes/plugin"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
               ("lanterns", "lanterns.entry", "examples/lanterns"),
               ("switchboard", "switchboard.entry", "examples/switchboard"))
 # Where Windows starts the games it made for Linux.
@@ -502,7 +510,7 @@ class Gate:
         errors = [line for line in text.splitlines() if "ERROR" in line]
         require(len(errors) == 1 and "nodes.Broken.new" in errors[0], "the editor reported an error, or not the one from TendonBroken")
         app = self.exported("nodes", project)
-        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS)):
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("anywhere", ANYWHERE_CHECKS)):
             text = self.scene_of("nodes", app, scene)
             self.checks(text, count)
             require("leaked" not in text and "never freed" not in text, "the exported game left something behind")
@@ -527,6 +535,10 @@ class Gate:
         text = self.play("nodes", "res://family.tscn", project=project)
         self.checks(text, FAMILY_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error about classes that extend each other")
+        text = self.play("nodes", "res://anywhere.tscn", project=project)
+        self.checks(text, ANYWHERE_CHECKS)
+        # Except for the mistakes it makes on purpose.
+        require("nodes.Playback.mix" in text and all("nodes.Playback.mix" in line for line in text.splitlines() if "ERROR" in line) and "leaked" not in text, "Godot reported an error on another thread")
         text = self.play("nodes", "res://jobs.tscn", project=project)
         self.checks(text, JOB_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error during the jobs")
@@ -547,20 +559,79 @@ class Gate:
             wanted = ["marker ready, radius 20", "marker area 1200", "beacon ready", "marker ready, radius 40", "marker area 4800", *["marker process", "marker draw"] * 2, *(["asleep ready, radius 30"] if where == "game" else ["marker warnings"] * 2)]
             found = notes.read_text(encoding="utf-8").splitlines() if notes.is_file() else []
             require(sorted(found) == sorted(f"{where}: {w}" for w in wanted), f"in the {where} the tool scene did {found}")
-        # Each callback that is offered has to be in a class of that scene, and each one there is checked.
+        # The callbacks Godot itself calls in these scenes. The docs say how many. `every` calls all the others.
         known = json.loads((self.work / "sdk/generated/callbacks.json").read_text(encoding="utf-8"))
         parents = {c["name"]: c["parent"] for c in known["classes"]}
         offered = {f"{c['class']}.{c['name']}" for c in known["callbacks"]}
         listed = set()
+        def called(at, name):
+            while at in parents and f"{at}._{name}" not in offered:
+                at = parents[at]
+            listed.add(f"{at}._{name}")
+        for note in PLUGIN_NOTES:
+            who, name = note.split()[:2]
+            called({"plugin": "EditorPlugin", "importer": "EditorImportPlugin", "inspector": "EditorInspectorPlugin", "exporter": "EditorExportPlugin"}[who], name)
         for k in json.loads((self.work / "probes/nodes/nodes.json").read_text(encoding="utf-8"))["classes"]:
             for name in k.get("callbacks", []):
-                at = k["parent"]
-                while at in parents and f"{at}._{name}" not in offered:
-                    at = parents[at]
-                listed.add(f"{at}._{name}")
+                called(k["parent"], name)
             parents[k["name"]] = k["parent"]
-        require(listed == offered, f"callbacks without a test: {offered - listed}")
-        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
+        require(listed <= offered, f"unknown callbacks: {listed - offered}")
+        if self.engine.default:
+            require(f"Godot itself calls {len(listed)} of them in our tests" in (REPO / "docs" / "support.md").read_text(encoding="utf-8"), f"docs/support.md doesn't say that Godot calls {len(listed)} callbacks")
+        return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 2 * 21000} random calls"
+
+    def every(self):
+        """Every method a class can override, called with Godot's own values the way Godot does it."""
+        # In a workspace of its own, since all of its code is written here.
+        root = self.work / "every"
+        known = self.work / "sdk" / "generated" / "callbacks.json"
+        shutil.copytree(self.work / "probes" / "every", root)
+        self.ok("every", sys.executable, REPO / "tools" / "every.py", known, root)
+        with self.building:
+            tool = tendon.generator(self.work)
+        project = root / "project"
+        prefix, end = ("", ".dll") if WINDOWS else ("lib", ".so")
+        build_c(self, root / "shim.c", project / "bin" / f"{prefix}shim{end}", *([] if WINDOWS else ["-ldl"]))
+
+        def build(package):
+            alone = root / f"{package.name}-workspace"
+            for name in ("sdk", "runtime"):
+                shutil.copytree(self.work / name, alone / name, ignore=shutil.ignore_patterns(*BUILT))
+            package = package.rename(alone / "every")
+            (alone / "workspace.blood").write_text('Workspace {\n    members: ["sdk", "runtime", "every"]\n}\n', encoding="utf-8")
+            log = alone.name
+            self.ok(log, tool, "nodes", "--input", package / "nodes.json", "--callbacks", known, "--namespace", "every.entry", "--output", package / "src" / "entry.blood", "--properties", alone / "none.blood")
+            self.ok(log, self.blood, "build", "every", "--emit", "cdylib", *LTO, "-o", project / "bin" / f"{prefix}{alone.name.split('-')[0]}{end}", cwd=alone)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            list(pool.map(build, [p for p in root.glob("every*") if p.is_dir()]))
+        text = self.play("every", project=project)
+        count = len(json.loads(known.read_text(encoding="utf-8"))["callbacks"])
+        require(f"every: {count} methods, 0 failures" in text, "a value came through wrong (see every.log)")
+        require("ERROR" not in text and "leaked" not in text and "never freed" not in text, "calling every method left something behind")
+        return f"{count} methods get and give the right values"
+
+    def plugin(self):
+        """An editor plugin in Blood: it imports a file, shows up in the inspector and changes an exported game."""
+        project = self.work / "probes" / "plugin" / "project"
+        self.blood_library("plugin", project / "bin", header=False)
+        notes, seen = project / "notes.log", set()
+        def run(*args):
+            text = self.play("plugin", *args, project=project)
+            require("ERROR" not in text and "leaked" not in text, "the editor reported an error (see plugin.log)")
+            if notes.is_file():
+                seen.update(notes.read_text(encoding="utf-8").splitlines())
+                notes.unlink()
+        run(*tendon.FIRST_SCAN)
+        run("--editor", "res://main.tscn", "--quit-after", "300")
+        app = self.work / "plugin-app" / f"plugin{tendon.EXE}"
+        app.parent.mkdir()
+        (project / "export_presets.cfg").write_text(tendon.presets(self.engine.template), encoding="utf-8")
+        run("--export-release", "release", app)
+        require(PLUGIN_NOTES <= seen, f"Godot didn't call {sorted(PLUGIN_NOTES - seen)}")
+        code, out, err = self.exported_run("plugin", app, "--headless")
+        require(code == 0 and "ERROR" not in out + err, "the exported game failed (see plugin.log)")
+        require("note: Hello!, scene: Changed, added: Blood, plugin classes: false" in out, "the plugin did not change the exported game")
+        return f"{len(PLUGIN_NOTES)} kinds of calls from the editor"
 
     def reload(self):
         """An open editor loads new builds, also ones with other state, properties and classes."""
@@ -920,14 +991,14 @@ class Gate:
         self.play("for-linux", *tendon.FIRST_SCAN, project=project)
         self.play("for-linux", "--export-release", "release", app, project=project)
         require(app.is_file(), "the export produced nothing (see for-linux.log)")
-        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("fuzz", 0)):
+        for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("anywhere", ANYWHERE_CHECKS), ("fuzz", 0)):
             (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
             text = start(app, *(("--", "--seed=1") if scene == "fuzz" else ()))
             if count:
                 self.checks(text, count)
             else:
                 require("FUZZ seed 1: 21000 calls" in text and "0 objects left, works" in text, "random calls broke something")
-        return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS} checks and 21000 random calls on Linux"
+        return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks and 21000 random calls on Linux"
 
     def other_godot(self):
         """`tendon.py --godot` builds for this Godot and leaves the game's sources alone. A library for one
@@ -1045,7 +1116,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase in ("P1", "P2", "P3"):
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("every method", "every")], [("editor plugin", "plugin")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
         if phase in ("P2", "P3"):
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
@@ -1058,7 +1129,7 @@ class Gate:
                 first += [(f"{minor}: Godot", "godot_editor"), (f"{minor}: API dumps", "api_dumps"), (f"{minor}: bindings", "older_bindings")]
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
-                    [("nodes", "nodes")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
+                    [("nodes", "nodes")], [("every method", "every")], [("editor plugin", "plugin")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
                     [("3D game", "game_3d")], [("puzzle game", "game_ui")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
         return first, groups
 

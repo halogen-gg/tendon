@@ -98,7 +98,7 @@ pub fn Runtime.add_job(rt: Runtime, id: u64, which: u64, label: std.ffi.CStr, re
     let at = rt.alloc(std.mem.size_of<JobRecord>())
     assert at != 0
     std.ffi.MutPtr.from_raw<JobRecord>(at).write(JobRecord {
-        calls: Guarded { first: guarded, second: 0, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message },
+        calls: Guarded { first: guarded, second: 0, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
         next: e.job_records, run: run.raw(), over, which, result, finish: finish.as_ptr() })
     save(rt, Extension { job_records: at, ..e })
     let method = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)

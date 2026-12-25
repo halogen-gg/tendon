@@ -71,7 +71,7 @@ pub const DIRECT: [str; 7] = ["bool", "int", "float", "String", "Variant", "Arra
 const MAX_ARGUMENTS: u64 = 8
 /// Only callbacks have these, so far.
 pub const ENUM: str = "enum::"
-const TYPED: str = "typedarray::"
+pub const TYPED: str = "typedarray::"
 
 priv fn is_identifier(name: str) -> bool {
     if name.len() == 0 { return false }
@@ -106,7 +106,12 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
 }
 
 priv fn check_type(known: CallbackFile, ty: str, callback: str) fails { GenError } {
-    if ty == "StringName" || typed_item(ty) != "" || (ty.starts_with(ENUM) && is_class(ty[ENUM.len()..ty.len()])) { return }
+    if pointer_word(ty).0 != "" { return }
+    if ty.starts_with(TYPED) && listed(ty) == "" {
+        if typed_item(ty) == "" || known.above(typed_item(ty)).is_empty() { fail GenError.Unsupported { why: "callback $callback has unknown type \"$ty\"" } }
+        return
+    }
+    if ty == "StringName" || ty == "NodePath" || ty.starts_with(TYPED) || (ty.starts_with(ENUM) && is_class(ty[ENUM.len()..ty.len()])) { return }
     let _ = variant_type(known, ty, "callback $callback")?
     if !is_class(ty) && !any(DIRECT, ty) { fail GenError.Unsupported { why: "callback $callback has a type with a bad name" } }
 }
@@ -128,22 +133,34 @@ pub fn packed_item(ty: str) -> str {
     ""
 }
 
-/// What a typed array holds. Empty for any other type, and for items callbacks can't have.
+/// What a typed array holds. Empty for any other type.
 pub fn typed_item(ty: str) -> str {
     if !ty.starts_with(TYPED) { return "" }
     let item = ty[TYPED.len()..ty.len()].clone()
-    if item == "Dictionary" || any(PLAIN, item) { item } else { "" }
+    if is_class(item) { item } else { "" }
 }
+
+/// The type of each item of a typed array in Blood, unless they are objects, and which case of
+/// `godot.Variant` has them.
+priv fn listed(ty: str) -> str {
+    let item = typed_item(ty)
+    if any(["String", "StringName", "NodePath"], item) { return "str" }
+    if item == "Array" { return "Vec<godot.Variant>" }
+    if packed_item(item) != "" { return "Vec<${packed_item(item)}>" }
+    if item == "Dictionary" || any(PLAIN, item) { "godot.$item" } else { "" }
+}
+priv fn listed_case(ty: str) -> str { if listed(ty) == "str" { "Text" } else { typed_item(ty) } }
 
 /// Whether the entry file needs a function of its own to read this type.
 priv fn needs_reader(ty: str) -> bool {
-    typed_item(ty) != "" || !(any(DIRECT, ty) || any(PLAIN, ty) || ty == "StringName" || ty.starts_with(ENUM) || packed_item(ty) != "")
+    typed_item(ty) != "" || !(any(DIRECT, ty) || any(PLAIN, ty) || ty == "StringName" || ty == "NodePath" || ty.starts_with(ENUM) || packed_item(ty) != "")
 }
 
 /// What the game calls its function. Blood keeps two names for itself, so they get `_` on the end, as in the bindings.
 priv fn function(name: str) -> str { if name == "copy" || name == "clone" { "${name}_" } else { ident(name) } }
 
 priv fn read_argument(ty: str, i: u64) -> str {
+    if ty.starts_with("in::") { let (word, numbers) = pointer_word(ty); return "godot_runtime.in_$word(e, args$numbers)" }
     let item = packed_item(ty)
     if item == "str" { return "godot_runtime.arg_texts(e, args, $i)" }
     if item != "" { return "godot_runtime.arg_items<$item>(e, args, $i, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
@@ -151,6 +168,7 @@ priv fn read_argument(ty: str, i: u64) -> str {
     if ty.starts_with(ENUM) { return "godot_runtime.arg_plain<godot.${ty[ENUM.len()..ty.len()]}>(args, $i)" }
     match ty {
         "StringName" => "godot_runtime.arg_name(e, args, $i)",
+        "NodePath" => "godot_runtime.arg_path(e, args, $i)",
         "bool" => "godot_runtime.arg_bool(args, $i)",
         "int" => "godot_runtime.arg_plain<i64>(args, $i)",
         "float" => "godot_runtime.arg_plain<f64>(args, $i)",
@@ -163,17 +181,22 @@ priv fn read_argument(ty: str, i: u64) -> str {
 }
 
 priv fn write_result(ty: str, value: str) -> str {
+    if ty.starts_with("out::") { let (word, numbers) = pointer_word(ty); return "godot_runtime.out_$word(e, args, ret, $value$numbers)" }
     let item = packed_item(ty)
     if item == "str" { return "godot_runtime.ret_texts(e, ret, $value)" }
     if item != "" { return "godot_runtime.ret_items<$item>(e, ret, $value, godot.raw.VARIANT_TYPE_${upper(packed_name(ty))})" }
     let typed = typed_item(ty)
-    if typed != "" { return "godot_runtime.ret_array(e, ret, [godot.Variant.$typed { value: ${if typed == "Dictionary" { "x.clone()" } else { "x" }} } for x in $value])" }
+    if typed != "" {
+        let one = if listed(ty) == "" { "Object { value: godot.Object.from_id(x.instance_id()) }" } else { "${listed_case(ty)} { value: ${if any(PLAIN, typed) { "x" } else { "x.clone()" }} }" }
+        return "godot_runtime.ret_array(e, ret, [godot.Variant.$one for x in $value])"
+    }
     if ty.starts_with(ENUM) { return "godot_runtime.ret_plain<godot.${ty[ENUM.len()..ty.len()]}>(ret, $value)" }
     match ty {
         "bool" => "godot_runtime.ret_bool(ret, $value)",
         "int" => "godot_runtime.ret_plain<i64>(ret, $value)",
         "float" => "godot_runtime.ret_plain<f64>(ret, $value)",
         "String" => "godot_runtime.ret_text(e, ret, $value)",
+        "StringName" => "godot_runtime.ret_name(e, ret, $value)",
         "Array" => "godot_runtime.ret_array(e, ret, $value)",
         "Variant" => "godot_runtime.ret_variant(e, ret, $value)",
         "Dictionary" => "godot_runtime.ret_dictionary(e, ret, $value)",
@@ -187,10 +210,10 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
     for i in 0..c.arguments.len() {
         let a = c.arguments[i]
         if a.required {
-            out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, $i))")
+            out.push(", godot.${a.ty}.from_id(godot_runtime.arg_object(e, args, ${a.at}))")
         } else {
-            if needs_reader(a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
-            out.push(", ${read_argument(a.ty, i)}")
+            if !a.ty.starts_with("in::") && needs_reader(a.ty) && !any_text(objects, a.ty) { objects.push(a.ty.clone()) }
+            out.push(", ${read_argument(a.ty, a.at)}")
         }
     }
     out
@@ -198,6 +221,8 @@ priv fn read_callback(c: Callback, mut objects: Vec<str>) -> str {
 
 /// A callback's result, or just the call if it has none.
 priv fn return_callback(c: Callback, call: str) -> str {
+    // Godot is done with a text, and with the glyphs it was given for it.
+    if c.class == "TextServerExtension" && c.name == "_free_rid" { return "$call\n            godot_runtime.forget_subject(e, args)" }
     if c.returns == "" { return call.clone() }
     write_result(c.returns, call)
 }
@@ -233,6 +258,8 @@ priv struct Family {
     members: Vec<str>
     callbacks: Vec<Inherited>
     methods: Vec<Replaceable>
+    /// As `thread_use` says.
+    threads: u64
 }
 /// A method a class below can have its own version of. Godot knows only the first one, so it doesn't matter
 /// how a script calls it: that one's arm looks at the class of the node.
@@ -246,7 +273,7 @@ priv struct Replaceable {
 }
 /// What a method does for some classes. `body` is an arm without its label.
 priv struct Version { id: u64, classes: Vec<u64>, body: str }
-priv struct Inherited { name: str, godot: str, label: str, hash: u64, arm: u64 }
+priv struct Inherited { name: str, godot: str, label: str, hash: u64, plain: str, arm: u64, apart: str }
 
 /// Where state number `i` of a node starts, as text to add to the address of the first. Each state has a
 /// place of its own, because Blood decides how a struct is laid out and `base` can be anywhere in it.
@@ -281,7 +308,39 @@ priv fn store(f: Family, at: str, value: str) -> str {
 /// `body` runs with the state in `s` and the node in `me`, then stores the state.
 priv fn arm(label: str, f: Family, body: str) -> str { "        $label => ${arm_body(f, body)}" }
 priv fn arm_body(f: Family, body: str) -> str {
+    // Other threads read the state, so it changes under a lock.
+    if f.threads == 1 { return "{\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { e.hold(); ${store(f, "e.state", "s")}; e.let_go() }\n        }\n" }
+    // And here they change it too. The lock is held all the way, so the game's code gets no way to the engine.
+    if f.threads == 2 { return "{\n            e.claim()\n            let s = ${load(f, "e.state")}\n$body            ${store(f, "e.state", "s")}\n            e.unclaim()\n            e.done()\n        }\n" }
     "{\n            let s = ${load(f, "e.state")}\n            let me = godot.${f.engine}.from_id(e.object_id)\n$body            if e.finish() { ${store(f, "e.state", "s")} }\n        }\n"
+}
+
+/// The same for a callback on any thread, in a class where the others are not. It can't change the state.
+priv fn apart_arm(label: str, f: Family, body: str) -> str { "        $label => {\n            e.hold()\n            let s = ${load(f, "e.state")}\n            e.let_go()\n$body            e.done()\n        }\n" }
+
+/// What a method of the game gets first.
+priv fn first_arguments(f: Family, apart: bool) -> str { if f.threads == 2 { "mut s" } else if apart { "s" } else { "mut s, me" } }
+
+/// For `VirtualRecord.plain`: the size of a result, unless it is a value Godot has made already.
+priv fn result_bytes(ty: str) -> str {
+    let word = pointer_word(ty).0
+    if ty == "bool" || any(["cast2", "cast3", "contacts2", "contacts3", "motion2", "motion3", "ray2", "ray3", "rest2", "rest3"], word) { return "1" }
+    if any(["", "frames", "carets"], if word == "" { ty } else { word }) { return "0" }
+    if any(["String", "StringName", "NodePath", "Array", "Dictionary", "Variant"], ty) || packed_item(ty) != "" || ty.starts_with(TYPED) { return "0" }
+    if any(PLAIN, ty) { return "std.mem.size_of<godot.$ty>()" }
+    "8"
+}
+
+/// Lets a callback run on other threads, and says which containers it needs there.
+priv fn open_apart(place: u64, c: Callback) -> str {
+    let kinds: Vec<str> = []
+    let types = [a.ty.clone() for a in c.arguments]
+    types.push(c.returns.clone())
+    for ty in types {
+        if packed_item(ty) != "" { kinds.push("godot.raw.VARIANT_TYPE_${upper(packed_name(ty))}") }
+        if ty == "Array" || ty == "Dictionary" || ty == "Variant" || ty.starts_with(TYPED) { kinds.push("godot.raw.VARIANT_TYPE_DICTIONARY") }
+    }
+    "    rt.open_apart($place, [${std.text.join(kinds, ", ")}])\n"
 }
 
 /// The types of a method, to compare it with the one it replaces.
@@ -311,8 +370,11 @@ priv fn plain_property(c: NodeClass, f: Family, p: NodeProperty, id: u64, mut me
     let name = ident(p.name)
     let own = place(f, f.states.len() - 1)
     let state = "std.ffi.MutPtr.from_raw<${c.state}>(e.state$own)"
-    methods.push("        $id => {\n            ${write_result(p.ty, "$state.read().$name")}\n            let _ = e.finish()\n        }\n")
-    methods.push("        ${id + 1} => {\n            $state.write(${c.state} { $name: ${read_argument(p.ty, 0)}, ..$state.read() })\n            let _ = e.finish()\n        }\n")
+    let hold = if f.threads == 0 { "" } else { "            e.hold()\n" }
+    let let_go = if f.threads == 0 { "" } else { "            e.let_go()\n" }
+    methods.push("        $id => {\n$hold            ${write_result(p.ty, "$state.read().$name")}\n$let_go            let _ = e.finish()\n        }\n")
+    methods.push("        ${id + 1} => {\n$hold            $state.write(${c.state} { $name: ${read_argument(p.ty, 0)}, ..$state.read() })\n$let_go            let _ = e.finish()\n        }\n")
+    if f.threads != 0 { return }
     let held = match p.ty { "int" => "i64", "float" => "f64", "bool" => "u8", _ => "godot.${p.ty}" }
     let kind = "godot.raw.VARIANT_TYPE_${upper(p.ty)}"
     let load = "std.ffi.load_unchecked<${c.state}>(state$own)"
@@ -433,6 +495,9 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let accessors = ""
     if file.classes.len() == 0 { fail GenError.Unsupported { why: "the file lists no classes" } }
     let register = ""
+    let editor_register = ""
+    let editor_end = ""
+    let first_editor: u64 = 0
     let create = ""
     let virtuals = ""
     let methods = ""
@@ -462,7 +527,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         for i in 0..families.len() { if families[i].name == c.parent { extended = i + 1 } }
         if extended == 0 && class_names.contains(c.parent) { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which has to be listed before it" } }
         // Every kind of member shares one set of names in Godot.
-        let family = Family { name: c.name.clone(), engine: c.parent.clone(), states: [], members: [], callbacks: [], methods: [] }
+        let family = Family { name: c.name.clone(), engine: c.parent.clone(), states: [], members: [], callbacks: [], methods: [], threads: 0 }
         if extended != 0 {
             let a = families[extended - 1]
             family.engine = a.engine.clone()
@@ -473,7 +538,11 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         family.states.push(c.state.clone())
         let above = known.above(family.engine)
         if above.is_empty() { fail GenError.Unsupported { why: "${c.name} extends ${c.parent}, which Godot ${known.engine} doesn't have" } }
-        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", c\"${family.engine}\", $extended, ${room_for(family)}, ${c.tool ?? false}, functions)\n")
+        let in_editor = known.in_editor(family.engine)
+        family.threads = thread_use(above)
+        let first = register.len()
+        register.push("    rt.add_class($id, c\"${c.name}\", c\"${c.parent}\", c\"${family.engine}\", $extended, ${room_for(family)}, ${in_editor || (c.tool ?? false)}, functions)\n")
+        if family.threads != 0 { register.push("    rt.set_apart($id)\n") }
         if c.callbacks is .Some(list) {
             let listed: Set<str> = Set.new()
             for name in list {
@@ -482,10 +551,14 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 for a in callback.arguments { check_type(known, a.ty, name)? }
                 if callback.returns != "" { check_type(known, callback.returns, name)? }
                 if !listed.insert(name.clone()) { fail GenError.Unsupported { why: "${c.name} lists callback $name twice" } }
-                let call = "${c.state}.${function(name)}(mut s, me${read_callback(callback, mut objects)})"
-                virtuals.push(arm("$next_callback", family, "            ${return_callback(callback, call)}\n"))
-                register.push("    rt.add_callback($next_callback, $next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, functions)\n")
-                family.callbacks.push(Inherited { name: name.clone(), godot: callback.name.clone(), label: "${c.name}.${callback.name}", hash: callback.hash, arm: next_callback })
+                if callback.apart && family.threads == 0 { fail GenError.Unsupported { why: "callback $name is for other threads, but ${c.parent} isn't" } }
+                let call = "${c.state}.${function(name)}(${first_arguments(family, callback.apart)}${read_callback(callback, mut objects)})"
+                let body = "            ${return_callback(callback, call)}\n"
+                virtuals.push(if callback.apart && family.threads == 1 { apart_arm("$next_callback", family, body) } else { arm("$next_callback", family, body) })
+                let plain = result_bytes(callback.returns)
+                register.push("    rt.add_callback($next_callback, $next_callback, $id, c\"${callback.name}\", c\"${c.name}.${callback.name}\", ${callback.hash}, $plain, functions)\n")
+                if callback.apart { register.push(open_apart(next_callback, callback)) }
+                family.callbacks.push(Inherited { name: name.clone(), godot: callback.name.clone(), label: "${c.name}.${callback.name}", hash: callback.hash, plain, arm: next_callback, apart: if callback.apart { open_apart(next_callback, callback) } else { "" } })
                 next_callback += 1
             }
         }
@@ -496,7 +569,8 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 let replaced = false
                 for j in 0..own { if family.callbacks[j].name == i.name { replaced = true } }
                 if replaced { continue }
-                register.push("    rt.add_callback($next_callback, ${i.arm}, $id, c\"${i.godot}\", c\"${i.label}\", ${i.hash}, functions)\n")
+                register.push("    rt.add_callback($next_callback, ${i.arm}, $id, c\"${i.godot}\", c\"${i.label}\", ${i.hash}, ${i.plain}, functions)\n")
+                if i.apart != "" { register.push(i.apart.replace("open_apart(${i.arm},", "open_apart($next_callback,")) }
                 family.callbacks.push(i.clone())
                 next_callback += 1
             }
@@ -527,7 +601,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 let read = ""
                 let registered = ""
                 arguments_of(known, m.arguments, what, mut registered, mut read, mut objects)?
-                let call = "${c.state}.${function(m.name)}(mut s, me$read)"
+                let call = "${c.state}.${function(m.name)}(${first_arguments(family, false)}$read)"
                 let kind = "NIL"
                 let class = ""
                 let body = "            $call\n"
@@ -590,7 +664,8 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                     shown = if any_text(kinds, "Resource") { "17" } else { "34" }
                     hint = p.ty.clone()
                 }
-                let functions = if kept { "functions" } else { "plain" }
+                if kept && family.threads == 2 { fail GenError.Unsupported { why: "${c.name} has the property ${p.name}. Its methods run on other threads, where only numbers and plain values can be used" } }
+                let functions = if kept || family.threads != 0 { "functions" } else { "plain" }
                 register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $functions)\n")
                 if kept { accessors.push(accessor(c, family.engine, p, kind)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
                 register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
@@ -604,6 +679,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         if c.jobs is .Some(list) {
             for job in list {
                 let what = "job ${c.name}.${job.name}"
+                if family.threads == 2 { fail GenError.Unsupported { why: "$what belongs to a class that runs on other threads itself" } }
                 check_name(job.name, "job of ${c.name}")?
                 for name in [job.name.clone(), "start_${job.name}", "${job.name}_done", "_${job.name}_finished"] {
                     add_member(mut family, families, extended, name)?
@@ -631,6 +707,14 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         }
         for m in family.methods { if m.version != 0 { versions[m.version - 1].classes.push(id) } }
         if extended != 0 { for name in families[extended - 1].members { family.members.push(name.clone()) } }
+        if in_editor {
+            // Its parent isn't there before the editor's own classes are.
+            if editor_register == "" { first_editor = id }
+            editor_register.push(register[first..register.len()])
+            register = register[0..first].clone()
+            if any_text(above, "EditorPlugin") { editor_register.push("    rt.add_plugin($id)\n") }
+            editor_end = "    rt.end_class($id)\n$editor_end"
+        }
         families.push(move family)
     }
     for m in method_arms {
@@ -655,6 +739,15 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let job_parts: [str; 6] = ["", "", "", "", "", ""]
     if jobs != "" { job_parts = [JOB_SYMBOLS.clone(), JOB_GUARD.clone(), JOB_END.clone(), JOB_START.clone(), JOB_START_BY_NAME.clone(), ""] }
     for (i, name) in [(0u64, "JOB_SYMBOLS"), (1u64, "JOB_GUARD"), (2u64, "JOB_END"), (3u64, "JOB_START"), (4u64, "JOB_START_BY_NAME")] { entry = fill(entry, name, job_parts[i]) }
+    entry = fill(entry, "APART", if register.contains("rt.open_apart(") || editor_register.contains("rt.open_apart(") { APART_CALL } else { "" })
+    let editor_parts: [str; 2] = ["", ""]
+    if editor_register != "" {
+        editor_parts = [
+            "if level == godot.raw.INITIALIZATION_EDITOR {\n    if rt.user() == 0 || rt.has_class($first_editor) { return }\n$editor_register}\n",
+            "if level == godot.raw.INITIALIZATION_EDITOR && rt.user() != 0 {\n$editor_end}\n",
+        ]
+    }
+    entry = fill(fill(entry, "EDITOR_REGISTER", editor_parts[0]), "EDITOR_END", editor_parts[1])
     out.push(fill(fill(entry, "FIND", FIND), "MARK", MARK).replace("    // REGISTER\n", register).replace("COUNTS", "${file.classes.len()}, $next, $next_callback").replace("            // CREATE\n", create)
         .replace("        // VIRTUALS\n", virtuals).replace("        // METHODS\n", methods))
     out.push(plain_entry)
@@ -662,8 +755,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     for name in objects {
         let item = typed_item(name)
         if item != "" {
-            let copy = if item == "Dictionary" { ".clone()" } else { "" }
-            out.push("\npriv fn list_$item(list: Vec<godot.Variant>) -> Vec<godot.$item> {\n    let out: Vec<godot.$item> = []\n    for x in list { out.push(match x { .$item { value } => value$copy, _ => { assert false; continue } }) }\n    out\n}\n")
+            let copy = if any(PLAIN, item) { "" } else { ".clone()" }
+            let of = listed(name)
+            // A list can have empty places for objects.
+            let one = if of == "" { ".Object { value } => godot.$item.from_id(value.instance_id()), .Nil => continue" } else { ".${listed_case(name)} { value } => value$copy" }
+            let into = if of == "" { "godot.$item" } else { of.clone() }
+            out.push("\npriv fn list_$item(list: Vec<godot.Variant>) -> Vec<$into>${if of == "" { " needs { std.Unsafe }" } else { "" }} {\n    let out: Vec<$into> = []\n    for x in list { out.push(match x { $one, _ => { assert false; continue } }) }\n    out\n}\n")
             continue
         }
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
@@ -683,11 +780,12 @@ const ENTRY: str = """
         @c_symbol("tendon_call_virtual") fn call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> ()>;
         @c_symbol("tendon_call") fn call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
         @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
-        @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+        @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
         @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8, u64) -> u64>;
         @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
         @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
         @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+        @c_symbol("tendon_guarded_drop") fn guarded_drop_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
         @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
         @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
         // JOB_SYMBOLS
@@ -695,13 +793,14 @@ const ENTRY: str = """
 
     /// The guarded functions below, by address.
     pub extern service Guarded {
-        @indirect fn register(fp: u64, userdata: u64);
+        @indirect fn register(fp: u64, userdata: u64, level: i32);
         @indirect fn create(fp: u64, class: u64, notify: u8, old: u64) -> u64;
         @indirect fn free(fp: u64, class: u64, handle: u64);
         @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
         @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
         @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
         @indirect fn clean(fp: u64, userdata: u64, handle: u64, error: u64);
+        @indirect fn drop(fp: u64, runtime: u64, handle: u64);
         @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
         @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
         @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -726,8 +825,7 @@ const ENTRY: str = """
     @c_fn("tendon_initialize")
     pub fn initialize(userdata: u64, level: i32) {
         provide { std.Unsafe, Symbols } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
-            if level != godot.raw.INITIALIZATION_SCENE { return }
-            Guarded.register(Symbols.guarded_register_ptr().raw(), userdata)
+            Guarded.register(Symbols.guarded_register_ptr().raw(), userdata, level)
             if godot_runtime.Traps.trapped(godot_runtime.Traps.trapped_ptr().raw()) != 0 {
                 let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
                 rt.table().print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
@@ -739,6 +837,7 @@ const ENTRY: str = """
     pub fn deinitialize(userdata: u64, level: i32) {
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+            // EDITOR_END
             // JOB_END
             if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
             if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
@@ -746,20 +845,23 @@ const ENTRY: str = """
     }
 
     @c_fn("tendon_guarded_register")
-    pub fn guarded_register(userdata: u64) {
-        provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt) } } }
+    pub fn guarded_register(userdata: u64, level: i32) {
+        provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt, level) } } }
     }
 
-    priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-        if !rt.begin_classes(COUNTS) { return }
+    priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
+        if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
+        if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(COUNTS) { return }
         let functions = godot_runtime.Callbacks {
             create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
             call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
             trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
             guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
             guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
-            guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
+            guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(), guarded_drop: Symbols.guarded_drop_ptr().raw(),
         }
+        // EDITOR_REGISTER
+        if level != godot.raw.INITIALIZATION_SCENE { return }
         // REGISTER
     }
 
@@ -863,11 +965,14 @@ const ENTRY: str = """
                 let trapped = calls.trapped
                 if trapped != 0 {
                     if godot_runtime.Traps.trapped(trapped) != 0 {
+                        godot_runtime.no_result(userdata, ret)
                         let message = calls.message
                         let print_error = calls.print_error
                         if message != 0 {
                             if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                         }
+                        let drop = calls.drop
+                        if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                     }
                 }
             }
@@ -878,11 +983,12 @@ const ENTRY: str = """
     pub fn guarded_call_virtual(handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64 {
         provide { std.Unsafe } { provide { godot.raw.Calls } {
             let v = std.ffi.Ptr.from_raw<godot_runtime.Lane>(userdata)
+            // APART
             let e = godot_runtime.begin(v.read().runtime, v.read().class, handle, node)
             if e.open() {
                 provide { godot.Godot.At(e.context) } { run_callback(e, v.read().id, args, ret) }
                 e.leave()
-            }
+            } else { godot_runtime.no_result(userdata, ret) }
             1
         } }
     }
@@ -905,6 +1011,8 @@ const ENTRY: str = """
                         if message != 0 {
                             if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                         }
+                        let drop = calls.drop
+                        if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                     }
                 }
             }
@@ -956,10 +1064,18 @@ const ENTRY: str = """
                             let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                             if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                         }
+                        let drop = calls.drop
+                        if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                     }
                 }
             }
         } }
+    }
+
+    /// After a trap in a class with a lock.
+    @c_fn("tendon_guarded_drop")
+    pub fn guarded_drop(runtime: u64, handle: u64) {
+        provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_claim(runtime, handle) } }
     }
 
     @c_fn("tendon_guarded_clean")
@@ -1094,6 +1210,19 @@ const PLAIN_ENTRY: str = """
             let ordinary = m.ordinary_call
             if ordinary != 0 { Guarded.ordinary_call(ordinary, userdata, handle, args, count, ret, error) }
         } }
+    }
+    """
+
+// Only in the entry file of a game with callbacks for other threads.
+const APART_CALL: str = """
+    let at = std.ffi.Ptr.from_raw<godot_runtime.VirtualRecord>(userdata)
+    if node == 0 && godot_runtime.is_apart(at.read()) {
+        let apart = godot_runtime.begin_apart(at.read(), handle)
+        if apart.open() {
+            provide { godot.Godot.At(apart.context) } { run_callback(apart, at.read().id, args, ret) }
+            apart.leave_apart()
+        } else { godot_runtime.no_result(userdata, ret) }
+        return 1
     }
     """
 

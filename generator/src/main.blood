@@ -41,7 +41,7 @@ priv fn generate(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio }
         api_sha256: hex(std.crypto.sha256(api_text)),
         interface_sha256: hex(std.crypto.sha256(interface_text)),
     })?
-    let overrides = write_callbacks(callbacks(api, engine, CALLBACKS)?)
+    let overrides = write_callbacks(callbacks(api, engine)?)
     std.sys.Fs.make_dir_all(output)?
     std.sys.Fs.make_dir_all(layout)?
     std.sys.write_text(std.path.join(output, "raw.blood"), made.raw)?

@@ -13,24 +13,26 @@ pub extern service Symbols {
     @c_symbol("tendon_ptrcall_plain") fn ptrcall_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_call_plain") fn call_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
     @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
-    @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+    @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
     @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8, u64) -> u64>;
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_guarded_drop") fn guarded_drop_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
 }
 
 /// The guarded functions below, by address.
 pub extern service Guarded {
-    @indirect fn register(fp: u64, userdata: u64);
+    @indirect fn register(fp: u64, userdata: u64, level: i32);
     @indirect fn create(fp: u64, class: u64, notify: u8, old: u64) -> u64;
     @indirect fn free(fp: u64, class: u64, handle: u64);
     @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
     @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
     @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
     @indirect fn clean(fp: u64, userdata: u64, handle: u64, error: u64);
+    @indirect fn drop(fp: u64, runtime: u64, handle: u64);
     @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -54,8 +56,7 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
 @c_fn("tendon_initialize")
 pub fn initialize(userdata: u64, level: i32) {
     provide { std.Unsafe, Symbols } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
-        if level != godot.raw.INITIALIZATION_SCENE { return }
-        Guarded.register(Symbols.guarded_register_ptr().raw(), userdata)
+        Guarded.register(Symbols.guarded_register_ptr().raw(), userdata, level)
         if godot_runtime.Traps.trapped(godot_runtime.Traps.trapped_ptr().raw()) != 0 {
             let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
             rt.table().print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
@@ -73,23 +74,25 @@ pub fn deinitialize(userdata: u64, level: i32) {
 }
 
 @c_fn("tendon_guarded_register")
-pub fn guarded_register(userdata: u64) {
-    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt) } } }
+pub fn guarded_register(userdata: u64, level: i32) {
+    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt, level) } } }
 }
 
-priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(5, 26, 7) { return }
+priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
+    if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(5, 26, 7) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
         trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
         guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
-        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
+        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(), guarded_drop: Symbols.guarded_drop_ptr().raw(),
     }
+    if level != godot.raw.INITIALIZATION_SCENE { return }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
     rt.add_class(0, c"Walker", c"CharacterBody3D", c"CharacterBody3D", 0, std.mem.size_of<lanterns.Walker>(), false, functions)
-    rt.add_callback(0, 0, 0, c"_physics_process", c"Walker._physics_process", 373806689, functions)
+    rt.add_callback(0, 0, 0, c"_physics_process", c"Walker._physics_process", 373806689, 0, functions)
     rt.add_signal(0, c"fell")
     rt.add_argument(c"at", godot.raw.VARIANT_TYPE_VECTOR3, c"")
     rt.add_method(0, 0, c"start", c"Walker.start", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -103,7 +106,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(5, 0, c"set_jump", c"Walker.jump", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"jump", godot.raw.VARIANT_TYPE_FLOAT, c"", 1, c"1,15,0.5", c"set_jump", c"get_jump")
     rt.add_class(1, c"Lantern", c"Area3D", c"Area3D", 0, std.mem.size_of<lanterns.Lantern>(), false, functions)
-    rt.add_callback(1, 1, 1, c"_ready", c"Lantern._ready", 3218959716, functions)
+    rt.add_callback(1, 1, 1, c"_ready", c"Lantern._ready", 3218959716, 0, functions)
     rt.add_signal(1, c"was_lit")
     rt.add_argument(c"body", godot.raw.VARIANT_TYPE_OBJECT, c"Node3D")
     rt.add_method(6, 1, c"on_touch", c"Lantern.on_touch", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -114,8 +117,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(10, 1, c"set_glow", c"Lantern.glow", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(1, c"glow", godot.raw.VARIANT_TYPE_COLOR, c"", 0, c"", c"set_glow", c"get_glow")
     rt.add_class(2, c"Lift", c"AnimatableBody3D", c"AnimatableBody3D", 0, std.mem.size_of<lanterns.Lift>(), false, functions)
-    rt.add_callback(2, 2, 2, c"_ready", c"Lift._ready", 3218959716, functions)
-    rt.add_callback(3, 3, 2, c"_physics_process", c"Lift._physics_process", 373806689, functions)
+    rt.add_callback(2, 2, 2, c"_ready", c"Lift._ready", 3218959716, 0, functions)
+    rt.add_callback(3, 3, 2, c"_physics_process", c"Lift._physics_process", 373806689, 0, functions)
     rt.add_method(11, 2, c"get_travel", c"Lift.travel", godot.raw.VARIANT_TYPE_VECTOR3, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_VECTOR3, c"")
     rt.add_method(12, 2, c"set_travel", c"Lift.travel", godot.raw.VARIANT_TYPE_NIL, c"", plain)
@@ -125,7 +128,7 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(14, 2, c"set_seconds", c"Lift.seconds", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(2, c"seconds", godot.raw.VARIANT_TYPE_FLOAT, c"", 1, c"1,20,0.5", c"set_seconds", c"get_seconds")
     rt.add_class(3, c"FollowCamera", c"Camera3D", c"Camera3D", 0, std.mem.size_of<lanterns.Follow>(), false, functions)
-    rt.add_callback(4, 4, 3, c"_process", c"FollowCamera._process", 373806689, functions)
+    rt.add_callback(4, 4, 3, c"_process", c"FollowCamera._process", 373806689, 0, functions)
     rt.add_method(15, 3, c"get_target", c"FollowCamera.target", godot.raw.VARIANT_TYPE_OBJECT, c"Node3D", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Node3D")
     rt.add_method(16, 3, c"set_target", c"FollowCamera.target", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -140,8 +143,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(20, 3, c"set_stiffness", c"FollowCamera.stiffness", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(3, c"stiffness", godot.raw.VARIANT_TYPE_FLOAT, c"", 1, c"0.5,20,0.5", c"set_stiffness", c"get_stiffness")
     rt.add_class(4, c"LanternRound", c"Node3D", c"Node3D", 0, std.mem.size_of<lanterns.Round>(), false, functions)
-    rt.add_callback(5, 5, 4, c"_ready", c"LanternRound._ready", 3218959716, functions)
-    rt.add_callback(6, 6, 4, c"_process", c"LanternRound._process", 373806689, functions)
+    rt.add_callback(5, 5, 4, c"_ready", c"LanternRound._ready", 3218959716, 0, functions)
+    rt.add_callback(6, 6, 4, c"_process", c"LanternRound._process", 373806689, 0, functions)
     rt.add_argument(c"won", godot.raw.VARIANT_TYPE_BOOL, c"")
     rt.add_signal(4, c"finished")
     rt.add_method(21, 4, c"on_lantern", c"LanternRound.on_lantern", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -300,11 +303,14 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
             let trapped = calls.trapped
             if trapped != 0 {
                 if godot_runtime.Traps.trapped(trapped) != 0 {
+                    godot_runtime.no_result(userdata, ret)
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
                         if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
@@ -319,7 +325,7 @@ pub fn guarded_call_virtual(handle: u64, node: u64, userdata: u64, args: u64, re
         if e.open() {
             provide { godot.Godot.At(e.context) } { run_callback(e, v.read().id, args, ret) }
             e.leave()
-        }
+        } else { godot_runtime.no_result(userdata, ret) }
         1
     } }
 }
@@ -365,6 +371,8 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
                     if message != 0 {
                         if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
@@ -438,10 +446,18 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
     } }
+}
+
+/// After a trap in a class with a lock.
+@c_fn("tendon_guarded_drop")
+pub fn guarded_drop(runtime: u64, handle: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_claim(runtime, handle) } }
 }
 
 @c_fn("tendon_guarded_clean")

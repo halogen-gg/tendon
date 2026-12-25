@@ -66,6 +66,47 @@ pub const SUPPORT: str = """
     }
     priv fn is_text(v: Variant, want: str) -> bool { match v { .Text { value } => value == want, _ => false } }
 
+    /// `held_capacity` where objects are not kept.
+    const NOTHING_HELD: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+    // What Godot's structures in raw pointers become. Fields as Godot has them, but an object that was hit is only
+    // its id.
+
+    /// One moment of sound.
+    @repr(C)
+    @derive(Copy)
+    pub struct AudioFrame { left: f32, right: f32 }
+    @repr(C)
+    @derive(Copy)
+    pub struct Glyph { start: i32, end: i32, count: u8, repeat: u8, flags: u16, x_off: f32, y_off: f32, advance: f32, font_rid: RID, font_size: i32, index: i32, span_index: i32 }
+    /// The directions are numbers of `TextServerDirection`.
+    @repr(C)
+    @derive(Copy)
+    pub struct CaretInfo { leading_caret: Rect2, trailing_caret: Rect2, leading_direction: i32, trailing_direction: i32 }
+    pub struct ScriptLanguageExtensionProfilingInfo { signature: str, call_count: u64, total_time: u64, self_time: u64 }
+    @derive(Copy)
+    pub struct PhysicsServer2DExtensionRayResult { position: Vector2, normal: Vector2, rid: RID, collider_id: u64, shape: i32 }
+    @derive(Copy)
+    pub struct PhysicsServer2DExtensionShapeResult { rid: RID, collider_id: u64, shape: i32 }
+    @repr(C)
+    @derive(Copy)
+    pub struct PhysicsServer2DExtensionShapeRestInfo { point: Vector2, normal: Vector2, rid: RID, collider_id: u64, shape: i32, linear_velocity: Vector2 }
+    @repr(C)
+    @derive(Copy)
+    pub struct PhysicsServer2DExtensionMotionResult { travel: Vector2, remainder: Vector2, collision_point: Vector2, collision_normal: Vector2, collider_velocity: Vector2, collision_depth: f32, collision_safe_fraction: f32, collision_unsafe_fraction: f32, collision_local_shape: i32, collider_id: u64, collider: RID, collider_shape: i32 }
+    @derive(Copy)
+    pub struct PhysicsServer3DExtensionRayResult { position: Vector3, normal: Vector3, rid: RID, collider_id: u64, shape: i32, face_index: i32 }
+    @derive(Copy)
+    pub struct PhysicsServer3DExtensionShapeResult { rid: RID, collider_id: u64, shape: i32 }
+    @repr(C)
+    @derive(Copy)
+    pub struct PhysicsServer3DExtensionShapeRestInfo { point: Vector3, normal: Vector3, rid: RID, collider_id: u64, shape: i32, linear_velocity: Vector3 }
+    @repr(C)
+    @derive(Copy)
+    pub struct PhysicsServer3DExtensionMotionCollision { position: Vector3, normal: Vector3, collider_velocity: Vector3, collider_angular_velocity: Vector3, depth: f32, local_shape: i32, collider_id: u64, collider: RID, collider_shape: i32 }
+    /// At most 32 collisions.
+    pub struct PhysicsServer3DExtensionMotionResult { travel: Vector3, remainder: Vector3, collision_depth: f32, collision_safe_fraction: f32, collision_unsafe_fraction: f32, collisions: Vec<PhysicsServer3DExtensionMotionCollision> }
+
     /// A method to call later. Build one with `Object.callable`.
     pub struct Callable {
         /// The instance id, or 0 for no callable.
@@ -153,13 +194,22 @@ pub const SUPPORT: str = """
         })
     }
 
-    /// A context for another thread: `stack` is its own, and it can only work with values it owns.
+    /// A context for another thread: `stack` is its own, and it can only work with values it owns. An object in
+    /// a Variant is no more than its id there.
     pub fn Context.apart(base: u64, stack: u64, bytes: u64) -> Context needs { std.Unsafe } {
-        Context { top: stack, end: stack + bytes, calls: 0, held: 0, held_count: 0, held_capacity: 0, own_id: 0, own_object: 0, ..context(base) }
+        Context { top: stack, end: stack + bytes, calls: 0, held: 0, held_count: 0, held_capacity: NOTHING_HELD, own_id: 0, own_object: 0, ..context(base) }
     }
     /// Looks up what reading and writing a container needs.
     pub fn Context.warm(base: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
-        let at = Context.reserve(base, 16)
+        let at = Context.reserve(base, 24)
+        if kind == raw.VARIANT_TYPE_DICTIONARY {
+            // A list in a dictionary needs all there is for both.
+            write_variant(base, at, Variant.Dictionary { value: Dictionary { entries: [DictionaryEntry { key: Variant.Nil, value: Variant.Array { value: [Variant.Nil] } }] } })
+            let _ = read_variant(base, at)
+            context(base).table.variant_destroy(at)
+            Context.give_back(base, at)
+            return
+        }
         make(base, at, kind)
         resize(base, kind, at, length(base, kind, at))
         end(base, at, kind)
@@ -329,7 +379,7 @@ pub const SUPPORT: str = """
     priv fn adopt(base: u64, object: u64, owned: bool) -> u64 needs { std.Unsafe, raw.Calls } {
         if object == 0 { return 0 }
         let id = context(base).table.object_get_instance_id(object)
-        if !is_counted(id) { return id }
+        if !is_counted(id) || context(base).held_capacity == NOTHING_HELD { return id }
         if !owned { let _ = count(base, object, true) }
         let c = context(base)
         if c.held_count == c.held_capacity {
@@ -398,10 +448,12 @@ pub const SUPPORT: str = """
         text
     }
 
+    /// The text of the `NodePath` at `at`.
+    pub fn read_path(base: u64, at: u64) -> str needs { std.Unsafe, raw.Calls } { read_as_text(base, at, STRING_FROM_NODEPATH) }
     /// The text of the `StringName` at `at`.
     pub fn read_name(base: u64, at: u64) -> str needs { std.Unsafe, raw.Calls } { read_as_text(base, at, STRING_FROM_STRINGNAME) }
 
-    priv fn write_name(t: raw.Table, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
+    pub fn write_name(t: raw.Table, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
         raw.Calls.call_name_in(t.address(raw.AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN), at, text)
     }
 

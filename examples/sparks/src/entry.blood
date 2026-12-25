@@ -13,24 +13,26 @@ pub extern service Symbols {
     @c_symbol("tendon_ptrcall_plain") fn ptrcall_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
     @c_symbol("tendon_call_plain") fn call_plain_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64) -> ()>;
     @c_symbol("tendon_ptrcall") fn ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64) -> ()>;
-    @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+    @c_symbol("tendon_guarded_register") fn guarded_register_ptr() -> std.ffi.CFn<fn(u64, i32) -> ()>;
     @c_symbol("tendon_guarded_create") fn guarded_create_ptr() -> std.ffi.CFn<fn(u64, u8, u64) -> u64>;
     @c_symbol("tendon_guarded_free") fn guarded_free_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_call_virtual") fn guarded_call_virtual_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
     @c_symbol("tendon_guarded_call") fn guarded_call_ptr() -> std.ffi.CFn<fn(u64, u64, u64, i64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_guarded_drop") fn guarded_drop_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
 }
 
 /// The guarded functions below, by address.
 pub extern service Guarded {
-    @indirect fn register(fp: u64, userdata: u64);
+    @indirect fn register(fp: u64, userdata: u64, level: i32);
     @indirect fn create(fp: u64, class: u64, notify: u8, old: u64) -> u64;
     @indirect fn free(fp: u64, class: u64, handle: u64);
     @indirect fn call_virtual(fp: u64, handle: u64, node: u64, userdata: u64, args: u64, ret: u64) -> u64;
     @indirect fn call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64, node: u64) -> u64;
     @indirect fn ptrcall(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64, node: u64) -> u64;
     @indirect fn clean(fp: u64, userdata: u64, handle: u64, error: u64);
+    @indirect fn drop(fp: u64, runtime: u64, handle: u64);
     @indirect fn ordinary(fp: u64, userdata: u64, handle: u64, args: u64, ret: u64);
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
@@ -54,8 +56,7 @@ pub fn entry(get_proc: u64, library: u64, out: std.ffi.MutPtr<godot.raw.Initiali
 @c_fn("tendon_initialize")
 pub fn initialize(userdata: u64, level: i32) {
     provide { std.Unsafe, Symbols } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
-        if level != godot.raw.INITIALIZATION_SCENE { return }
-        Guarded.register(Symbols.guarded_register_ptr().raw(), userdata)
+        Guarded.register(Symbols.guarded_register_ptr().raw(), userdata, level)
         if godot_runtime.Traps.trapped(godot_runtime.Traps.trapped_ptr().raw()) != 0 {
             let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
             rt.table().print_error(godot_runtime.Traps.message(godot_runtime.Traps.message_ptr().raw()), c"tendon_initialize".as_ptr(), c"Blood".as_ptr(), 0, 0)
@@ -73,23 +74,25 @@ pub fn deinitialize(userdata: u64, level: i32) {
 }
 
 @c_fn("tendon_guarded_register")
-pub fn guarded_register(userdata: u64) {
-    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt) } } }
+pub fn guarded_register(userdata: u64, level: i32) {
+    provide { std.Unsafe, Symbols } { provide { godot_runtime.Traps, godot.raw.Calls } { if godot_runtime.Runtime.behind(userdata) is .Some(rt) { register(rt, level) } } }
 }
 
-priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
-    if !rt.begin_classes(4, 23, 7) { return }
+priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
+    if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(4, 23, 7) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
         trapped: godot_runtime.Traps.trapped_ptr().raw(), message: godot_runtime.Traps.message_ptr().raw(),
         guarded_create: Symbols.guarded_create_ptr().raw(), guarded_free: Symbols.guarded_free_ptr().raw(),
         guarded_call_virtual: Symbols.guarded_call_virtual_ptr().raw(), guarded_call: Symbols.guarded_call_ptr().raw(),
-        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(),
+        guarded_ptrcall: Symbols.guarded_ptrcall_ptr().raw(), guarded_clean: Symbols.guarded_clean_ptr().raw(), guarded_drop: Symbols.guarded_drop_ptr().raw(),
     }
+    if level != godot.raw.INITIALIZATION_SCENE { return }
     let plain = godot_runtime.Callbacks { ptrcall: Symbols.ptrcall_plain_ptr(), call: Symbols.call_plain_ptr(), ..functions }
     rt.add_class(0, c"Bead", c"CharacterBody2D", c"CharacterBody2D", 0, std.mem.size_of<sparks.Bead>(), false, functions)
-    rt.add_callback(0, 0, 0, c"_physics_process", c"Bead._physics_process", 373806689, functions)
+    rt.add_callback(0, 0, 0, c"_physics_process", c"Bead._physics_process", 373806689, 0, functions)
     rt.add_argument(c"left", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(0, c"was_hit")
     rt.add_argument(c"at", godot.raw.VARIANT_TYPE_VECTOR2, c"")
@@ -106,8 +109,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(6, 0, c"set_health", c"Bead.health", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(0, c"health", godot.raw.VARIANT_TYPE_INT, c"", 1, c"1,9,1", c"set_health", c"get_health")
     rt.add_class(1, c"Stone", c"Area2D", c"Area2D", 0, std.mem.size_of<sparks.Stone>(), false, functions)
-    rt.add_callback(1, 1, 1, c"_ready", c"Stone._ready", 3218959716, functions)
-    rt.add_callback(2, 2, 1, c"_physics_process", c"Stone._physics_process", 373806689, functions)
+    rt.add_callback(1, 1, 1, c"_ready", c"Stone._ready", 3218959716, 0, functions)
+    rt.add_callback(2, 2, 1, c"_physics_process", c"Stone._physics_process", 373806689, 0, functions)
     rt.add_argument(c"body", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
     rt.add_method(7, 1, c"on_touch", c"Stone.on_touch", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_method(8, 1, c"get_drift", c"Stone.drift", godot.raw.VARIANT_TYPE_VECTOR2, c"", plain)
@@ -119,8 +122,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(11, 1, c"set_spin", c"Stone.spin", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(1, c"spin", godot.raw.VARIANT_TYPE_FLOAT, c"", 1, c"-5,5,0.1", c"set_spin", c"get_spin")
     rt.add_class(2, c"Spark", c"Area2D", c"Area2D", 0, std.mem.size_of<sparks.Spark>(), false, functions)
-    rt.add_callback(3, 3, 2, c"_ready", c"Spark._ready", 3218959716, functions)
-    rt.add_callback(4, 4, 2, c"_process", c"Spark._process", 373806689, functions)
+    rt.add_callback(3, 3, 2, c"_ready", c"Spark._ready", 3218959716, 0, functions)
+    rt.add_callback(4, 4, 2, c"_process", c"Spark._process", 373806689, 0, functions)
     rt.add_signal(2, c"taken")
     rt.add_argument(c"body", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
     rt.add_method(12, 2, c"on_touch", c"Spark.on_touch", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -129,8 +132,8 @@ priv fn register(rt: godot_runtime.Runtime) needs { std.Unsafe, Symbols, godot_r
     rt.add_method(14, 2, c"set_seed", c"Spark.seed", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(2, c"seed", godot.raw.VARIANT_TYPE_INT, c"", 1, c"1,9999,1", c"set_seed", c"get_seed")
     rt.add_class(3, c"SparkRound", c"Node2D", c"Node2D", 0, std.mem.size_of<sparks.Round>(), false, functions)
-    rt.add_callback(5, 5, 3, c"_ready", c"SparkRound._ready", 3218959716, functions)
-    rt.add_callback(6, 6, 3, c"_process", c"SparkRound._process", 373806689, functions)
+    rt.add_callback(5, 5, 3, c"_ready", c"SparkRound._ready", 3218959716, 0, functions)
+    rt.add_callback(6, 6, 3, c"_process", c"SparkRound._process", 373806689, 0, functions)
     rt.add_argument(c"score", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_signal(3, c"finished")
     rt.add_method(15, 3, c"on_second", c"SparkRound.on_second", godot.raw.VARIANT_TYPE_NIL, c"", functions)
@@ -290,11 +293,14 @@ pub fn call_virtual(handle: u64, name: u64, userdata: u64, args: u64, ret: u64) 
             let trapped = calls.trapped
             if trapped != 0 {
                 if godot_runtime.Traps.trapped(trapped) != 0 {
+                    godot_runtime.no_result(userdata, ret)
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
                         if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
@@ -309,7 +315,7 @@ pub fn guarded_call_virtual(handle: u64, node: u64, userdata: u64, args: u64, re
         if e.open() {
             provide { godot.Godot.At(e.context) } { run_callback(e, v.read().id, args, ret) }
             e.leave()
-        }
+        } else { godot_runtime.no_result(userdata, ret) }
         1
     } }
 }
@@ -355,6 +361,8 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
                     if message != 0 {
                         if print_error != 0 { godot_runtime.Traps.print_error(print_error, godot_runtime.Traps.message(message), calls.label, calls.label, 0, 0) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
@@ -428,10 +436,18 @@ pub fn call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: 
                         let clean = std.ffi.load_unchecked<godot_runtime.MethodRecord>(userdata).clean
                         if clean != 0 { Guarded.clean(clean, userdata, handle, error) }
                     }
+                    let drop = calls.drop
+                    if drop != 0 { Guarded.drop(drop, lane.runtime, handle) }
                 }
             }
         }
     } }
+}
+
+/// After a trap in a class with a lock.
+@c_fn("tendon_guarded_drop")
+pub fn guarded_drop(runtime: u64, handle: u64) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } { godot_runtime.drop_claim(runtime, handle) } }
 }
 
 @c_fn("tendon_guarded_clean")

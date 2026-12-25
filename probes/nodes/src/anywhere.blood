@@ -1,0 +1,199 @@
+/// Classes for parts of Godot that work on threads of their own, or pass memory around: sound, logging, translations,
+/// file formats and connections. `anywhere.gd` lets Godot use them.
+namespace nodes
+
+priv fn build(class: str) -> godot.Object needs { godot.Godot } {
+    match godot.ClassDB.singleton().instantiate(class) { .Object { value } => value, _ => { assert false; godot.Object.new() } }
+}
+
+/// A square wave, as long as `seconds` says.
+@derive(Copy)
+pub struct Tone { seconds: f64 = 60.0, sampled: bool = false }
+pub fn Tone.new() -> Tone { Tone { } }
+pub fn Tone.instantiate_playback(mut t: Tone, me: godot.AudioStream) -> Option<godot.AudioStreamPlayback> needs { godot.Godot } {
+    let playback = build(if t.sampled { "TendonSampled" } else { "TendonPlayback" })
+    // The playback has no way to the engine, so it is prepared here.
+    if t.sampled { if godot.AudioStreamPlaybackResampled.cast(playback) is .Some(p) { p.begin_resample() } }
+    godot.AudioStreamPlayback.cast(playback)
+}
+pub fn Tone.get_length(mut t: Tone, me: godot.AudioStream) -> f64 { t.seconds }
+pub fn Tone.get_parameter_list(mut t: Tone, me: godot.AudioStream) -> Vec<godot.Dictionary> {
+    let pitch = godot.Dictionary.new()
+    pitch.set("name", godot.Variant.Text { value: "pitch" })
+    pitch.set("type", godot.Variant.Int { value: godot.VariantType.TYPE_INT.value })
+    pitch.set("default_value", godot.Variant.Int { value: 100 })
+    [pitch]
+}
+pub fn Tone.is_monophonic(mut t: Tone, me: godot.AudioStream) -> bool { false }
+
+@derive(Copy)
+pub struct Playback { playing: bool = false, mixed: i64 = 0, starts: i64 = 0, seeks: i64 = 0, broken: bool = false, pitch: i64 = 100 }
+pub fn Playback.new() -> Playback { Playback { } }
+pub fn Playback.start(mut p: Playback, from: f64) { p.playing = true; p.starts += 1 }
+pub fn Playback.stop(mut p: Playback) { p.playing = false }
+pub fn Playback.is_playing(mut p: Playback) -> bool { p.playing }
+pub fn Playback.get_loop_count(mut p: Playback) -> i64 { 0 }
+pub fn Playback.get_playback_position(mut p: Playback) -> f64 { p.mixed.to_f64() / 44100.0 }
+pub fn Playback.seek(mut p: Playback, to: f64) { p.seeks += 1; p.mixed = (to * 44100.0).to_i64() }
+pub fn Playback.set_parameter(mut p: Playback, name: str, value: godot.Variant) { if name == "pitch" && value is .Int { value } { p.pitch = value } }
+pub fn Playback.mix(mut p: Playback, scale: f64, frames: i64) -> Vec<godot.AudioFrame> {
+    // `broken` shows that a mistake on Godot's sound thread only ends this call.
+    assert !p.broken
+    let out: Vec<godot.AudioFrame> = []
+    for i in 0..frames {
+        let level: f32 = if (p.mixed + i) / 50 % 2 == 0 { 0.25 } else { -0.25 }
+        out.push(godot.AudioFrame { left: level, right: level })
+    }
+    p.mixed += frames
+    out
+}
+
+@derive(Copy)
+pub struct Sampled { playing: bool = false, mixed: i64 = 0 }
+pub fn Sampled.new() -> Sampled { Sampled { } }
+pub fn Sampled.start(mut p: Sampled, from: f64) { p.playing = true }
+pub fn Sampled.stop(mut p: Sampled) { p.playing = false }
+pub fn Sampled.is_playing(mut p: Sampled) -> bool { p.playing }
+pub fn Sampled.get_playback_position(mut p: Sampled) -> f64 { p.mixed.to_f64() / 8000.0 }
+pub fn Sampled.get_stream_sampling_rate(mut p: Sampled) -> f64 { 8000.0 }
+pub fn Sampled.mix_resampled(mut p: Sampled, frames: i64) -> Vec<godot.AudioFrame> {
+    p.mixed += frames
+    [godot.AudioFrame { left: 0.25, right: -0.25 } for i in 0..frames]
+}
+
+@derive(Copy)
+pub struct Gain { }
+pub fn Gain.new() -> Gain { Gain { } }
+pub fn Gain.instantiate(mut g: Gain, me: godot.AudioEffect) -> Option<godot.AudioEffectInstance> needs { godot.Godot } {
+    let made = build("TendonGainInstance")
+    // The only way for a script to find it.
+    me.as_object().set_meta("made", godot.Variant.Object { value: made })
+    godot.AudioEffectInstance.cast(made)
+}
+@derive(Copy)
+pub struct GainInstance { frames: i64 = 0, peak: f64 = 0.0, silent: i64 = 0 }
+pub fn GainInstance.new() -> GainInstance { GainInstance { } }
+pub fn GainInstance.process(mut g: GainInstance, from: Vec<godot.AudioFrame>, count: i64) -> Vec<godot.AudioFrame> {
+    g.frames += from.len().to_i64()
+    for f in from { if f.left.to_f64() > g.peak { g.peak = f.left.to_f64() } }
+    [godot.AudioFrame { left: f.left * 0.5, right: f.right * 0.5 } for f in from]
+}
+pub fn GainInstance.process_silence(mut g: GainInstance) -> bool { g.silent += 1; true }
+
+/// Counts what Godot writes, from any thread.
+@derive(Copy)
+pub struct Log { messages: i64 = 0, errors: i64 = 0, line: i64 = 0 }
+pub fn Log.new() -> Log { Log { } }
+pub fn Log.log_message(mut l: Log, message: str, error: bool) { if message.contains("to the log") { l.messages += 1 } }
+pub fn Log.log_error(mut l: Log, function: str, file: str, line: i64, code: str, why: str, notify: bool, kind: i64) {
+    if why.contains("to the log") || code.contains("to the log") { l.errors += 1; l.line = line }
+}
+
+@derive(Copy)
+pub struct Words { loud: bool = false }
+pub fn Words.new() -> Words { Words { } }
+pub fn Words.get_message(w: Words, text: str, context: str) -> str {
+    if text != "HELLO" { return "" }
+    if w.loud { "HALLÖ" } else { "Hallö" }
+}
+pub fn Words.get_plural_message(w: Words, text: str, plural: str, count: i64, context: str) -> str { if text != "WOLF" { "" } else if count == 1 { "ein Wolf" } else { "$count Wölfe" } }
+
+/// Files that end in `.lamp`: a text that becomes a resource.
+@derive(Copy)
+pub struct Loader { }
+pub fn Loader.new() -> Loader { Loader { } }
+pub fn Loader.get_recognized_extensions(l: Loader) -> Vec<str> { ["lamp"] }
+pub fn Loader.handles_type(l: Loader, kind: str) -> bool { kind == "Resource" }
+pub fn Loader.get_resource_type(l: Loader, path: str) -> str { if path.ends_with(".lamp") { "Resource" } else { "" } }
+pub fn Loader.load(mut l: Loader, me: godot.ResourceFormatLoader, path: str, original: str, threads: bool, cache: i64) -> godot.Variant needs { godot.Godot } {
+    let made = build("TendonItem")
+    made.set("label", godot.Variant.Text { value: godot.FileAccess.get_file_as_string(path) })
+    godot.Variant.Object { value: made }
+}
+@derive(Copy)
+pub struct Saver { }
+pub fn Saver.new() -> Saver { Saver { } }
+pub fn Saver.recognize(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> bool needs { godot.Godot } { resource is .Some(r) && r.as_object().is_class("TendonItem") }
+pub fn Saver.get_recognized_extensions(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>) -> Vec<str> needs { godot.Godot } { ["lamp"] }
+pub fn Saver.save(mut s: Saver, me: godot.ResourceFormatSaver, resource: Option<godot.Resource>, path: str, flags: i64) -> godot.Error needs { godot.Godot } {
+    let .Some(r) = resource else { return godot.Error.ERR_INVALID_PARAMETER }
+    let .Some(file) = godot.FileAccess.open(path, godot.FileAccessModeFlags.WRITE) else { return godot.Error.ERR_CANT_OPEN }
+    file.store_string(match r.as_object().get("label") { .Text { value } => value.clone(), _ => "" })
+    file.close()
+    godot.Error.OK
+}
+
+/// Pictures of one color: its three parts in a file that ends in `.dot`.
+@derive(Copy)
+pub struct Dots { }
+pub fn Dots.new() -> Dots { Dots { } }
+pub fn Dots.get_recognized_extensions(d: Dots) -> Vec<str> { ["dot"] }
+pub fn Dots.load_image(mut d: Dots, me: godot.ImageFormatLoaderExtension, image: Option<godot.Image>, file: Option<godot.FileAccess>, flags: godot.ImageFormatLoaderLoaderFlags, scale: f64) -> godot.Error needs { godot.Godot } {
+    let .Some(to) = image else { return godot.Error.FAILED }
+    let .Some(from) = file else { return godot.Error.FAILED }
+    let color = from.get_buffer(3)
+    let data: Vec<u8> = []
+    for i in 0..4 { for c in color { data.push(c) } }
+    to.set_data(2, 2, false, godot.ImageFormat.FORMAT_RGB8, data)
+    godot.Error.OK
+}
+
+// Connections that give back what they are sent. The bytes wait in the object, as the state has no room for them.
+
+priv fn waiting(o: godot.Object) -> Vec<u8> needs { godot.Godot } { match o.get_meta("bytes", godot.Variant.Bool { value: false }) { .PackedByteArray { value } => value.clone(), _ => [] } }
+priv fn keep(o: godot.Object, bytes: Vec<u8>) needs { godot.Godot } { o.set_meta("bytes", godot.Variant.PackedByteArray { value: bytes.clone() }) }
+
+@derive(Copy)
+pub struct Packets { waiting: i64 = 0 }
+pub fn Packets.new() -> Packets { Packets { } }
+pub fn Packets.put_packet(mut p: Packets, me: godot.PacketPeerExtension, bytes: Vec<u8>) -> godot.Error needs { godot.Godot } { keep(me.as_object(), bytes); p.waiting = 1; godot.Error.OK }
+pub fn Packets.get_packet(mut p: Packets, me: godot.PacketPeerExtension) -> (godot.Error, Vec<u8>) needs { godot.Godot } { p.waiting = 0; (godot.Error.OK, waiting(me.as_object())) }
+pub fn Packets.get_available_packet_count(mut p: Packets, me: godot.PacketPeerExtension) -> i64 { p.waiting }
+
+@derive(Copy)
+pub struct Stream { }
+pub fn Stream.new() -> Stream { Stream { } }
+priv fn take(o: godot.Object, most: i64) -> Vec<u8> needs { godot.Godot } {
+    let all = waiting(o)
+    let count = std.num.min(all.len(), std.num.max(most, 0).to_u64())
+    keep(o, [all[i] for i in count..all.len()])
+    [all[i] for i in 0..count]
+}
+priv fn give(o: godot.Object, bytes: Vec<u8>) -> i64 needs { godot.Godot } {
+    let all = waiting(o)
+    for b in bytes { all.push(b) }
+    keep(o, all)
+    bytes.len().to_i64()
+}
+pub fn Stream.get_data(mut s: Stream, me: godot.StreamPeerExtension, count: i64) -> (godot.Error, Vec<u8>) needs { godot.Godot } { (godot.Error.OK, take(me.as_object(), count)) }
+pub fn Stream.get_partial_data(mut s: Stream, me: godot.StreamPeerExtension, count: i64) -> (godot.Error, Vec<u8>) needs { godot.Godot } { (godot.Error.OK, take(me.as_object(), count)) }
+pub fn Stream.put_data(mut s: Stream, me: godot.StreamPeerExtension, bytes: Vec<u8>) -> (godot.Error, i64) needs { godot.Godot } { (godot.Error.OK, give(me.as_object(), bytes)) }
+pub fn Stream.put_partial_data(mut s: Stream, me: godot.StreamPeerExtension, bytes: Vec<u8>) -> (godot.Error, i64) needs { godot.Godot } { (godot.Error.OK, give(me.as_object(), bytes)) }
+pub fn Stream.get_available_bytes(mut s: Stream, me: godot.StreamPeerExtension) -> i64 needs { godot.Godot } { waiting(me.as_object()).len().to_i64() }
+
+/// Both ends of a connection between a server and player 2, who answers with the same bytes.
+@derive(Copy)
+pub struct Peer { target: i64 = 0, polls: i64 = 0, waiting: i64 = 0, channel: i64 = 0, mode: i64 = 2, open: bool = true, refuses: bool = false }
+pub fn Peer.new() -> Peer { Peer { } }
+pub fn Peer.put_packet(mut p: Peer, me: godot.MultiplayerPeerExtension, bytes: Vec<u8>) -> godot.Error needs { godot.Godot } { keep(me.as_object(), bytes); p.waiting = 1; godot.Error.OK }
+pub fn Peer.get_packet(mut p: Peer, me: godot.MultiplayerPeerExtension) -> (godot.Error, Vec<u8>) needs { godot.Godot } { p.waiting = 0; (godot.Error.OK, waiting(me.as_object())) }
+pub fn Peer.get_available_packet_count(mut p: Peer, me: godot.MultiplayerPeerExtension) -> i64 { p.waiting }
+pub fn Peer.get_packet_channel(mut p: Peer, me: godot.MultiplayerPeerExtension) -> i64 { p.channel }
+pub fn Peer.get_packet_mode(mut p: Peer, me: godot.MultiplayerPeerExtension) -> godot.MultiplayerPeerTransferMode { godot.MultiplayerPeerTransferMode { value: p.mode } }
+pub fn Peer.set_transfer_channel(mut p: Peer, me: godot.MultiplayerPeerExtension, channel: i64) { p.channel = channel }
+pub fn Peer.get_transfer_channel(mut p: Peer, me: godot.MultiplayerPeerExtension) -> i64 { p.channel }
+pub fn Peer.set_transfer_mode(mut p: Peer, me: godot.MultiplayerPeerExtension, mode: godot.MultiplayerPeerTransferMode) { p.mode = mode.value }
+pub fn Peer.get_transfer_mode(mut p: Peer, me: godot.MultiplayerPeerExtension) -> godot.MultiplayerPeerTransferMode { godot.MultiplayerPeerTransferMode { value: p.mode } }
+pub fn Peer.set_target_peer(mut p: Peer, me: godot.MultiplayerPeerExtension, peer: i64) { p.target = peer }
+pub fn Peer.get_packet_peer(mut p: Peer, me: godot.MultiplayerPeerExtension) -> i64 { 2 }
+pub fn Peer.is_server(mut p: Peer, me: godot.MultiplayerPeerExtension) -> bool { true }
+pub fn Peer.poll(mut p: Peer, me: godot.MultiplayerPeerExtension) { p.polls += 1 }
+pub fn Peer.close(mut p: Peer, me: godot.MultiplayerPeerExtension) { p.open = false }
+pub fn Peer.disconnect_peer(mut p: Peer, me: godot.MultiplayerPeerExtension, peer: i64, force: bool) { p.target = -peer }
+pub fn Peer.get_unique_id(mut p: Peer, me: godot.MultiplayerPeerExtension) -> i64 { 1 }
+pub fn Peer.set_refuse_new_connections(mut p: Peer, me: godot.MultiplayerPeerExtension, on: bool) { p.refuses = on }
+pub fn Peer.is_refusing_new_connections(mut p: Peer, me: godot.MultiplayerPeerExtension) -> bool { p.refuses }
+pub fn Peer.is_server_relay_supported(mut p: Peer, me: godot.MultiplayerPeerExtension) -> bool { false }
+pub fn Peer.get_connection_status(mut p: Peer, me: godot.MultiplayerPeerExtension) -> godot.MultiplayerPeerConnectionStatus {
+    if p.open { godot.MultiplayerPeerConnectionStatus.CONNECTION_CONNECTED } else { godot.MultiplayerPeerConnectionStatus.CONNECTION_DISCONNECTED }
+}

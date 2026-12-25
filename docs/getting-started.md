@@ -149,9 +149,22 @@ The function gets what Godot passes, after the state and the node, and returns w
 | `SyntaxHighlighter` | `get_line_syntax_highlighting`, `clear_highlighting_cache`, `update_cache` |
 | `GraphEdit`, `GraphNode` | `is_in_input_hotzone`, `is_in_output_hotzone`, `get_connection_line`, `is_node_hover_valid`; `draw_port` |
 | Nodes with `"tool": true` | `get_configuration_warnings` |
+| `AudioStream`, `AudioEffect` | `instantiate_playback`, `get_length`; `instantiate`. The sound itself is [below](#callbacks-on-other-threads) |
+| `MultiplayerPeerExtension`, `PacketPeerExtension`, `StreamPeerExtension` | `put_packet`, `get_packet`, `poll`; `put_data`, `get_data` |
+| `ResourceFormatLoader`, `ResourceFormatSaver`, `ImageFormatLoaderExtension` | `load`, `save`, `load_image` |
 
-[SUPPORTED.md](../sdk/generated/SUPPORTED.md) has the complete list. An enum arrives as its Blood type, such as
-`godot.ImageFormat`, a `StringName` as a `str`, and a packed or typed array as a `Vec`.
+These are only the ones games use most. All of Godot's overridable methods work, and
+[SUPPORTED.md](../sdk/generated/SUPPORTED.md) lists them. An enum arrives as its Blood type, such as
+`godot.ImageFormat`, a `StringName` or `NodePath` as a `str`, and a packed or typed array as a `Vec`.
+
+A few methods of Godot's have raw pointers. You never see one:
+
+| In Godot | In Blood |
+|---|---|
+| Bytes or sound with a length | `Vec<u8>`, `Vec<godot.AudioFrame>` |
+| Room for a result | Part of what you return. `get_packet` returns `(godot.Error, Vec<u8>)`, a ray that may miss an `Option`, a list a `Vec`. Items Godot has no room for are left out |
+| A `Callable` | `Option<godot.RefCounted>`, an object with a signal `called`. Emitting that calls it. Keep the object with `me.as_object().set_meta(...)` if you need it later |
+| A `void*` that is only passed on, as in OpenXR | `u64` |
 
 ```blood
 pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
@@ -159,6 +172,32 @@ pub fn Board.draw(mut s: Board, me: godot.Control) needs { godot.Godot } {
     me.as_canvas_item().draw_rect(godot.Rect2 { position: godot.Vector2.zero(), size: me.get_size() }, godot.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 })
 }
 ```
+
+### Callbacks on other threads
+
+Godot mixes sound, loads files and writes its log on threads of its own. The engine belongs to the main thread, so
+callbacks that run there get no node and no `godot.Godot`:
+
+```blood
+pub fn Playback.mix(mut p: Playback, scale: f64, frames: i64) -> Vec<godot.AudioFrame> {
+```
+
+| Extends | Callbacks | They get |
+|---|---|---|
+| `AudioStreamPlayback`, `AudioStreamPlaybackResampled`, `AudioEffectInstance`, `Logger` | All of them | `mut`, the state to read and change |
+| `Translation` | `get_message`, `get_plural_message` | The state to read |
+| `ResourceFormatLoader` | `get_recognized_extensions`, `recognize_path`, `handles_type`, `get_resource_type`, `get_resource_script_class`, `get_resource_uid` | The state to read |
+| `ImageFormatLoaderExtension` | `get_recognized_extensions` | The state to read |
+| `EditorImportPlugin`, `EditorSceneFormatImporter` | What they say about themselves, such as `get_importer_name` and `get_recognized_extensions`; `get_extensions` | The state to read |
+
+- A lock keeps two threads from using one object at the same time. Scripts can read and set its properties at any
+  time from the main thread. In a class of the first row, those can only be numbers, `bool` and value types.
+- Objects Godot passes to them are left out.
+- If one fails, the error is logged and Godot gets zero or nothing as the result. For `mix` that ends the sound.
+- Keep them short. The sound stops if `mix` takes longer than what it plays.
+- A stream with a rate of its own needs `begin_resample()`. Call it in `instantiate_playback`, where the engine is.
+
+`probes/nodes/src/anywhere.blood` has a synthesizer, an effect, a logger, a translation and file formats.
 
 ### Jobs
 
@@ -237,6 +276,25 @@ there too, like a GDScript with `@tool`:
 
 `godot.Engine.singleton().is_editor_hint()` says where the code is running. Take care with a tool: it can change
 the scene that is open, and what it changes is saved with it. After a build, start the editor again.
+
+### Editor plugins
+
+A class that extends `EditorPlugin` is a plugin. It needs no `plugin.cfg` and no entry in the project settings: it is
+there when the editor loads the extension. It makes the other parts itself:
+
+```blood
+pub fn Plugin.enter_tree(mut p: Plugin, me: godot.EditorPlugin) needs { godot.Godot } {
+    note("plugin enter_tree")
+    p.inspector = godot.EditorInspectorPlugin.cast(made("TendonInspector"))
+    p.importer = godot.EditorImportPlugin.cast(made("TendonImporter"))
+    p.exporter = godot.EditorExportPlugin.cast(made("TendonExporter"))
+```
+
+Classes that extend one that only the editor has always run there, and aren't part of an exported game. An importer
+has to return `false` from `can_import_threaded`, or Godot imports on another thread. Building again needs the editor
+to start again.
+
+`probes/plugin` is a complete one: it imports a file, adds to the inspector and changes an exported game.
 
 ### Vectors
 

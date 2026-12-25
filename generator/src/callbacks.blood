@@ -2,41 +2,63 @@
 /// `callbacks.json`, together with what every class inherits, and `tendon nodes` reads that.
 namespace tendon
 
-/// The ones games use. The others are listed as unsupported in the manifest.
-pub const CALLBACKS: [str; 99] = [
-    "Node._enter_tree", "Node._ready", "Node._process", "Node._physics_process", "Node._exit_tree",
-    "Node._input", "Node._shortcut_input", "Node._unhandled_input", "Node._unhandled_key_input",
-    "CanvasItem._draw",
-    "Control._gui_input", "Control._has_point", "Control._get_minimum_size", "Control._get_maximum_size", "Control._get_tooltip",
-    "Control._make_custom_tooltip", "Control._get_cursor_shape", "Control._get_drag_data", "Control._can_drop_data", "Control._drop_data",
-    "BaseButton._pressed", "BaseButton._toggled", "Range._value_changed", "Window._get_contents_minimum_size",
-    "CollisionObject2D._input_event", "CollisionObject2D._mouse_enter", "CollisionObject2D._mouse_exit",
-    "CollisionObject2D._mouse_shape_enter", "CollisionObject2D._mouse_shape_exit",
-    "CollisionObject3D._input_event", "CollisionObject3D._mouse_enter", "CollisionObject3D._mouse_exit",
-    "RigidBody2D._integrate_forces", "RigidBody3D._integrate_forces",
-    "TileMapLayer._use_tile_data_runtime_update", "TileMapLayer._tile_data_runtime_update",
-    "SkeletonModifier3D._process_modification_with_delta", "SkeletonModifier3D._skeleton_changed", "SkeletonModifier3D._validate_bone_names",
-    "AStar2D._filter_neighbor", "AStar2D._estimate_cost", "AStar2D._compute_cost",
-    "AStar3D._filter_neighbor", "AStar3D._estimate_cost", "AStar3D._compute_cost",
-    "AStarGrid2D._estimate_cost", "AStarGrid2D._compute_cost",
-    "Resource._setup_local_to_scene", "Resource._reset_state",
-    "StyleBox._draw", "StyleBox._get_draw_rect", "StyleBox._get_minimum_size", "StyleBox._test_mask",
-    "TextEdit._handle_unicode_input", "TextEdit._backspace", "TextEdit._cut", "TextEdit._copy", "TextEdit._paste", "TextEdit._paste_primary_clipboard",
-    "RichTextEffect._process_custom_fx", "SubViewportContainer._propagate_input_event",
-    "PhysicalBone3D._integrate_forces", "VisualInstance3D._get_aabb", "PrimitiveMesh._create_mesh_array",
-    "Node._get_configuration_warnings",
-    "Control._structured_text_parser", "Control._get_tooltip_auto_translate_mode_at", "TileMapLayer._update_cells",
-    "CodeEdit._confirm_code_completion", "CodeEdit._request_code_completion", "CodeEdit._filter_code_completion_candidates",
-    "SyntaxHighlighter._get_line_syntax_highlighting", "SyntaxHighlighter._clear_highlighting_cache", "SyntaxHighlighter._update_cache",
-    "GraphEdit._is_in_input_hotzone", "GraphEdit._is_in_output_hotzone", "GraphEdit._get_connection_line", "GraphEdit._is_node_hover_valid",
-    "GraphNode._draw_port",
-    "Texture2D._get_width", "Texture2D._get_height", "Texture2D._get_image", "Texture2D._get_format", "Texture2D._get_mipmap_count",
-    "Texture2D._has_alpha", "Texture2D._has_mipmaps", "Texture2D._is_pixel_opaque",
-    "Texture2D._draw", "Texture2D._draw_rect", "Texture2D._draw_rect_region",
-    "AnimationMixer._post_process_key_value", "AnimationNode._process", "AnimationNode._get_child_nodes", "AnimationNode._has_filter",
-    "AnimationNode._get_parameter_list", "AnimationNode._get_parameter_default_value", "AnimationNode._is_parameter_read_only",
-    "SkeletonModification2D._setup_modification", "SkeletonModification2D._execute",
+/// Every method of these can run on another thread, so an object of such a class only works with its own fields.
+const ALWAYS_APART: [str; 4] = ["AudioEffectInstance", "AudioStreamPlayback", "AudioStreamPlaybackResampled", "Logger"]
+/// Of these, only the methods below. They can read the object's fields.
+const SOMETIMES_APART: [str; 5] = ["EditorImportPlugin", "EditorSceneFormatImporter", "ImageFormatLoaderExtension", "ResourceFormatLoader", "Translation"]
+const APART: [str; 19] = [
+    "EditorImportPlugin._get_importer_name", "EditorImportPlugin._get_visible_name", "EditorImportPlugin._get_recognized_extensions",
+    "EditorImportPlugin._get_save_extension", "EditorImportPlugin._get_resource_type", "EditorImportPlugin._get_priority",
+    "EditorImportPlugin._get_import_order", "EditorImportPlugin._get_format_version", "EditorImportPlugin._can_import_threaded",
+    "EditorSceneFormatImporter._get_extensions", "ImageFormatLoaderExtension._get_recognized_extensions",
+    "ResourceFormatLoader._get_recognized_extensions", "ResourceFormatLoader._recognize_path", "ResourceFormatLoader._handles_type",
+    "ResourceFormatLoader._get_resource_type", "ResourceFormatLoader._get_resource_script_class", "ResourceFormatLoader._get_resource_uid",
+    "Translation._get_message", "Translation._get_plural_message",
 ]
+
+/// Methods with raw pointers: what their result becomes, or the argument that a pointer and a length become. The words
+/// are functions in `pointers.blood`, and the numbers the arguments they get.
+const RESULTS: [(str, str); 30] = [
+    ("AudioEffectInstance._process", "out::frames::1,2"), ("AudioStreamPlayback._mix", "out::mix::0,2"), ("AudioStreamPlaybackResampled._mix_resampled", "out::mix::0,1"),
+    ("MultiplayerPeerExtension._get_packet", "out::packet::0,1"), ("PacketPeerExtension._get_packet", "out::packet::0,1"), ("WebRTCDataChannelExtension._get_packet", "out::packet::0,1"),
+    ("StreamPeerExtension._get_data", "out::received::0,1,2"), ("StreamPeerExtension._get_partial_data", "out::received::0,1,2"),
+    ("StreamPeerExtension._put_data", "out::sent::2"), ("StreamPeerExtension._put_partial_data", "out::sent::2"),
+    ("PhysicsDirectSpaceState2DExtension._intersect_ray", "out::ray2::6"), ("PhysicsDirectSpaceState2DExtension._intersect_point", "out::shapes2::5,6"),
+    ("PhysicsDirectSpaceState2DExtension._intersect_shape", "out::shapes2::7,8"), ("PhysicsDirectSpaceState2DExtension._cast_motion", "out::cast2::7,8"),
+    ("PhysicsDirectSpaceState2DExtension._collide_shape", "out::contacts2::7,8,9"), ("PhysicsDirectSpaceState2DExtension._rest_info", "out::rest2::7"),
+    ("PhysicsDirectSpaceState3DExtension._intersect_ray", "out::ray3::8"), ("PhysicsDirectSpaceState3DExtension._intersect_point", "out::shapes3::4,5"),
+    ("PhysicsDirectSpaceState3DExtension._intersect_shape", "out::shapes3::7,8"), ("PhysicsDirectSpaceState3DExtension._cast_motion", "out::cast3::7,8,9"),
+    ("PhysicsDirectSpaceState3DExtension._collide_shape", "out::contacts3::7,8,9"), ("PhysicsDirectSpaceState3DExtension._rest_info", "out::rest3::7"),
+    ("PhysicsServer2DExtension._shape_collide", "out::contacts2::6,7,8"), ("PhysicsServer2DExtension._body_collide_shape", "out::contacts2::5,6,7"),
+    ("PhysicsServer2DExtension._body_test_motion", "out::motion2::6"), ("PhysicsServer3DExtension._body_test_motion", "out::motion3::7"),
+    ("TextServerExtension._shaped_text_get_glyphs", "out::glyphs::0,0"), ("TextServerExtension._shaped_text_sort_logical", "out::glyphs::0,1"),
+    ("TextServerExtension._shaped_text_get_ellipsis_glyphs", "out::glyphs::0,2"), ("TextServerExtension._shaped_text_get_carets", "out::carets::2"),
+]
+const PROFILES: [str; 2] = ["ScriptLanguageExtension._profiling_get_accumulated_data", "ScriptLanguageExtension._profiling_get_frame_data"]
+/// `in::` functions and `out::` functions, for a file that could be damaged.
+const POINTER_WORDS: [str; 22] = [
+    "in::address", "in::bytes", "in::frames", "in::callable", "out::address", "out::mix", "out::frames", "out::received", "out::sent", "out::packet", "out::glyphs",
+    "out::carets", "out::profile", "out::ray2", "out::ray3", "out::shapes2", "out::shapes3", "out::rest2", "out::rest3", "out::cast2", "out::cast3", "out::contacts2",
+]
+const MORE_POINTER_WORDS: [str; 3] = ["out::contacts3", "out::motion2", "out::motion3"]
+
+/// The function and the numbers in a type such as `in::bytes::0,1`, as `bytes` and `, 0, 1`. Empty for any other type.
+pub fn pointer_word(ty: str) -> (str, str) {
+    let parts = std.text.split(ty, "::")
+    if parts.len() < 2 || parts.len() > 3 { return ("", "") }
+    let word = "${parts[0]}::${parts[1]}"
+    if !any(POINTER_WORDS, word) && !any(MORE_POINTER_WORDS, word) { return ("", "") }
+    let numbers = ""
+    if parts.len() == 3 {
+        for n in std.text.split(parts[2], ",") {
+            if n.len() == 0 || n.len() > 2 { return ("", "") }
+            for i in 0..n.len() { if n.byte(i) < 48 || n.byte(i) > 57 { return ("", "") } }
+            numbers.push(", $n")
+        }
+    }
+    (parts[1].clone(), numbers)
+}
+
 
 @derive(std.Json)
 pub struct CallbackFile {
@@ -49,6 +71,8 @@ pub struct CallbackFile {
 pub struct Inherits {
     name: str
     parent: str
+    /// Whether only the editor has it.
+    editor: bool
 }
 
 @derive(std.Json)
@@ -59,6 +83,8 @@ pub struct Callback {
     hash: u64
     arguments: Vec<CallbackArgument>
     returns: str
+    /// Whether Godot calls it on any thread. Then it only gets the object's own fields.
+    apart: bool
 }
 
 @derive(std.Json)
@@ -67,63 +93,117 @@ pub struct CallbackArgument {
     @std.Json(rename: "type") ty: str
     /// An object that is never null.
     required: bool
+    /// Which argument of Godot's it is.
+    at: u64
 }
 
 /// Types `tendon nodes` knows how to pass to and from a callback.
 priv fn is_passed(ty: str, classes: Set<str>) -> bool {
-    any(DIRECT, ty) || any(PLAIN, ty) || classes.contains(ty) || ty.starts_with(ENUM) || packed_item(ty) != "" || typed_item(ty) != ""
+    any(DIRECT, ty) || any(PLAIN, ty) || ty == "StringName" || ty == "NodePath" || classes.contains(ty) || packed_item(ty) != "" ||
+        (ty.starts_with(TYPED) && (listed(ty) != "" || classes.contains(ty[TYPED.len()..ty.len()])))
 }
 
-priv fn with_blood_enum(ty: str, enums: Map<str, str>, name: str) -> str fails { GenError } {
-    if !ty.starts_with(ENUM) { return ty.clone() }
-    let .Some(found) = enums.lookup(ty[ENUM.len()..ty.len()]) else { fail GenError.Unsupported { why: "$name has unknown $ty" } }
-    "$ENUM$found"
-}
-
-pub fn callbacks(api: Api, engine: str, wanted: [str]) -> CallbackFile fails { GenError } {
-    let classes: Vec<Inherits> = []
-    let names: Set<str> = Set.new()
-    for c in api.classes {
-        names.insert(c.name.clone())
-        classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" } })
+/// A type as `callbacks.json` has it.
+priv fn callback_type(ty: str, classes: Set<str>, enums: Map<str, str>) -> str fails { Unbound } {
+    if ty.starts_with(ENUM) || ty.starts_with("bitfield::") {
+        let from = if ty.starts_with(ENUM) { ENUM.len() } else { 10 }
+        let .Some(found) = enums.lookup(ty[from..ty.len()]) else { fail Unbound { why: "unknown $ty" } }
+        return "$ENUM$found"
     }
-    let enums: Map<str, str> = Map.new()
-    for e in normalize(api)?.enums { enums.insert(e.source.clone(), e.name.clone()) }
+    // Blood reads any dictionary the same way.
+    if ty.starts_with("typeddictionary::") { return "Dictionary" }
+    if !is_passed(ty, classes) { fail Unbound { why: if ty.ends_with("*") { "overridable, with a pointer" } else { "overridable, with a $ty" } } }
+    ty.clone()
+}
+
+/// What a Blood class needs to know to replace this method.
+pub fn callback(class: str, m: Method, classes: Set<str>, enums: Map<str, str>) -> Callback fails { Unbound } {
+    let .Some(hash) = m.hash else { fail Unbound { why: "no hash" } }
+    let whole = "$class.${m.name}"
+    let apart = any(ALWAYS_APART, class) || any(APART, whole)
+    let out = if any(PROFILES, whole) { "out::profile::0,1" } else { "" }
+    for (name, word) in RESULTS { if name == whole { out = word.clone() } }
+    let arguments: Vec<CallbackArgument> = []
+    let list: Vec<Argument> = match m.arguments { .Some(l) => l.clone(), .None => [] }
+    for i in 0..list.len() {
+        let ty = list[i].ty.clone()
+        let required = match list[i].meta { .Some(m) => m == "required", .None => false }
+        if ty.starts_with("const uint8_t*") && !ty.ends_with("**") { ty = "in::bytes::$i,${i + 1}" } else if ty == "const AudioFrame*" || (ty == "const void*" && whole == "AudioEffectInstance._process") {
+            // Godot 4.7 doesn't say what is there.
+            ty = "in::frames::$i,${i + 2}" }
+        else if ty == "Callable" { ty = "in::callable::$i" }
+        else if ty.ends_with("*") {
+            // Where a result goes. Anything Godot passes that way has to be known above.
+            if out != "" && (!ty.starts_with("const ") || ty.ends_with("**")) { continue }
+            if out != "" { fail Unbound { why: "overridable, with a pointer" } }
+            if ty != "void*" && ty != "const void*" && ty != "const int32_t*" { fail Unbound { why: "overridable, with a pointer" } }
+            ty = "in::address::$i"
+        } else {
+            // The length of the bytes before it.
+            if i > 0 && list[i - 1].ty == "const uint8_t*" { continue }
+            if apart && (classes.contains(ty) || (ty.starts_with(TYPED) && classes.contains(ty[TYPED.len()..ty.len()]))) { continue }
+            ty = callback_type(ty, classes, enums)?
+        }
+        arguments.push(CallbackArgument { ty, required, at: i })
+    }
+    let returns = match m.return_value { .Some(r) => if out == "" && r.ty == "void*" { "out::address" } else if out == "" { callback_type(r.ty, classes, enums)? } else { "" }, .None => "" }
+    Callback { class: class.clone(), name: m.name.clone(), hash, arguments, returns: if out == "" { returns } else { out }, apart }
+}
+
+/// How other threads use objects of a class that extends `above`: 0 not at all, 1 for a few methods, 2 for all.
+pub fn thread_use(above: Vec<str>) -> u64 {
+    for class in above { if any(ALWAYS_APART, class) { return 2 } }
+    for class in above { if any(SOMETIMES_APART, class) { return 1 } }
+    0
+}
+
+/// Nothing for a method Blood can't replace. `ir.blood` lists those, with the reason.
+priv fn bindable(class: str, m: Method, classes: Set<str>, enums: Map<str, str>) -> Option<Callback> {
+    try { .Some(callback(class, m, classes, enums)?) } catch { Unbound { .. } => .None }
+}
+
+pub fn callbacks(api: Api, engine: str) -> CallbackFile fails { GenError } {
+    let classes: Vec<Inherits> = []
+    let names = class_names(api)
+    for c in api.classes {
+        classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" }, editor: c.api_type == "editor" })
+    }
+    let enums = blood_enums(normalize(api)?.enums)
     let found: Vec<Callback> = []
     for c in api.classes {
         let .Some(methods) = c.methods else { continue }
         for m in methods {
-            let name = "${c.name}.${m.name}"
-            if !m.is_virtual || !any(wanted, name) { continue }
-            let .Some(hash) = m.hash else { fail GenError.Unsupported { why: "$name has no hash" } }
-            let arguments: Vec<CallbackArgument> = []
-            if m.arguments is .Some(list) {
-                for a in list {
-                    if a.ty != "StringName" && !is_passed(a.ty, names) { fail GenError.Unsupported { why: "$name takes a ${a.ty}" } }
-                    arguments.push(CallbackArgument { ty: with_blood_enum(a.ty, enums, name)?, required: match a.meta { .Some(m) => m == "required", .None => false } })
-                }
-            }
-            let returns = match m.return_value { .Some(r) => with_blood_enum(r.ty, enums, name)?, .None => "" }
-            if returns != "" && !is_passed(returns, names) { fail GenError.Unsupported { why: "$name returns a $returns" } }
-            found.push(Callback { class: c.name.clone(), name: m.name.clone(), hash, arguments, returns })
+            if m.is_virtual && bindable(c.name, m, names, enums) is .Some(one) { found.push(one) }
         }
     }
-    if found.len() != wanted.len() { fail GenError.Unsupported { why: "extension_api.json lacks a callback" } }
     CallbackFile { engine: engine.clone(), classes, callbacks: found }
+}
+
+pub fn class_names(api: Api) -> Set<str> {
+    let names: Set<str> = Set.new()
+    for c in api.classes { let _ = names.insert(c.name.clone()) }
+    names
+}
+
+/// The names enums have in Blood, by what the dump calls them.
+pub fn blood_enums(list: Vec<Enumeration>) -> Map<str, str> {
+    let enums: Map<str, str> = Map.new()
+    for e in list { let _ = enums.insert(e.source.clone(), e.name.clone()) }
+    enums
 }
 
 pub fn write_callbacks(file: CallbackFile) -> str {
     let out = "{\n  \"engine\": \"${file.engine}\",\n  \"classes\": [\n"
     for i in 0..file.classes.len() {
         let c = file.classes[i]
-        out.push("    { \"name\": \"${c.name}\", \"parent\": \"${c.parent}\" }${if i + 1 < file.classes.len() { "," } else { "" }}\n")
+        out.push("    { \"name\": \"${c.name}\", \"parent\": \"${c.parent}\", \"editor\": ${c.editor} }${if i + 1 < file.classes.len() { "," } else { "" }}\n")
     }
     out.push("  ],\n  \"callbacks\": [\n")
     for i in 0..file.callbacks.len() {
         let c = file.callbacks[i]
         let args = ""
-        for a in c.arguments { args.push("${if args == "" { "" } else { ", " }}{ \"type\": \"${a.ty}\", \"required\": ${a.required} }") }
-        out.push("    { \"class\": \"${c.class}\", \"name\": \"${c.name}\", \"hash\": ${c.hash}, \"arguments\": [$args], \"returns\": \"${c.returns}\" }")
+        for a in c.arguments { args.push("${if args == "" { "" } else { ", " }}{ \"type\": \"${a.ty}\", \"required\": ${a.required}, \"at\": ${a.at} }") }
+        out.push("    { \"class\": \"${c.class}\", \"name\": \"${c.name}\", \"hash\": ${c.hash}, \"arguments\": [$args], \"returns\": \"${c.returns}\", \"apart\": ${c.apart} }")
         out.push(if i + 1 < file.callbacks.len() { ",\n" } else { "\n" })
     }
     out.push("  ]\n}\n")
@@ -153,4 +233,10 @@ pub fn CallbackFile.find(file: CallbackFile, name: str, above: Vec<str>, whose: 
     for c in file.callbacks { if c.name == "_$name" { owner.push("${if owner == "" { "" } else { " or " }}${c.class}") } }
     if owner == "" { fail GenError.Unsupported { why: "$whose has unknown callback \"$name\"" } }
     fail GenError.Unsupported { why: "$whose can't have the callback \"$name\", which needs a $owner" }
+}
+
+/// Whether only the editor has this class.
+pub fn CallbackFile.in_editor(file: CallbackFile, name: str) -> bool {
+    for c in file.classes { if c.name == name { return c.editor } }
+    false
 }

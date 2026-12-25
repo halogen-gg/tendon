@@ -308,7 +308,9 @@ priv fn emit_manifest(inputs: Inputs, supported: Vec<str>, skipped: Vec<Skipped>
 
 priv fn plain_reason(why: str) -> str {
     match why {
-        "virtual" => "Methods to override that Blood can't write yet",
+        "overridable, on other threads" => "Methods to override that Godot calls on other threads",
+        "overridable, with a pointer" => "Methods to override with a raw pointer",
+        "overridable, with a Callable" => "Methods to override with a `Callable`",
         "done by keep and release" => "Not needed: `keep` and `release` do this",
         "raw pointer" => "Takes or returns a raw pointer",
         _ => "Uses a type without support: ${why.replace("type ", "")}",

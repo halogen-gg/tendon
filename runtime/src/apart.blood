@@ -1,0 +1,141 @@
+/// Methods Godot calls on threads of its own, such as the one that mixes sound.
+///
+/// Game code there gets the object's own fields and what Godot passed, and never the engine. An object
+/// of such a class has a lock, made of Godot's `Mutex`, which any thread can use:
+///
+/// - Where every method may run on another thread, each one holds the lock while it runs. None of them can use
+///   the engine, so none can wait for a thread that waits for the lock.
+/// - Other classes only have a few such methods. Those get a copy of the fields and can't change them.
+///   The lock is held only while fields are copied, never while game code runs.
+namespace godot_runtime
+
+/// Room for the frames of what such a method reads and returns.
+const APART_STACK: u64 = 4096
+/// `Mutex.lock` and `Mutex.unlock` have the same signature, and so the same hash.
+const HASH_LOCK: i64 = 3218959716
+
+/// What `Header.apart` points at.
+@repr(C)
+@derive(Copy)
+priv struct Apart {
+    /// A counted reference to the `Mutex`.
+    mutex: u64
+    lock: u64
+    unlock: u64
+    /// The thread that runs game code under the lock, so that only it lets go after a trap. 0 for none.
+    owner: u64
+    /// Its context, if that has to be freed.
+    context: u64
+}
+
+priv fn apart_at(state: u64) -> std.ffi.MutPtr<Apart> needs { std.Unsafe } {
+    std.ffi.MutPtr.from_raw<Apart>(std.ffi.Ptr.from_raw<Header>(state - std.mem.size_of<Header>()).read().apart)
+}
+
+/// Says that objects of a class are used on other threads. Right after `add_class`.
+pub fn Runtime.set_apart(rt: Runtime, class: u64) needs { std.Unsafe } {
+    let at = class_at(extension(rt), class)
+    at.write(ClassRecord { apart: 1, ..at.read() })
+}
+
+/// Lets Godot call a callback from any thread. `kinds` are the containers it takes or returns.
+pub fn Runtime.open_apart(rt: Runtime, place: u64, kinds: Vec<i32>) needs { std.Unsafe } {
+    let at = std.ffi.MutPtr.from_raw<VirtualRecord>(extension(rt).callbacks).add(place)
+    at.write(VirtualRecord { apart: 1, ..at.read() })
+    let class = class_at(extension(rt), at.read().class)
+    for kind in kinds { class.write(ClassRecord { apart: class.read().apart | (1u64 << kind.to_u64()), ..class.read() }) }
+}
+
+/// With the first object of a class: looks up what those containers need, while no other thread knows the object.
+priv fn warm_up(rt: Runtime, class: ClassRecord) needs { std.Unsafe, godot.raw.Calls } {
+    if class.apart <= 1 { return }
+    godot.Context.enter(rt.user(), extension(rt).stack)
+    for kind in 1i32..64i32 { if (class.apart >> kind.to_u64()) & 1 != 0 { godot.Context.warm(rt.user(), kind) } }
+    let at = class_at(extension(rt), class.id)
+    at.write(ClassRecord { apart: 1, ..at.read() })
+}
+
+priv fn make_apart(rt: Runtime, class: ClassRecord) -> u64 needs { std.Unsafe, godot.raw.Calls } {
+    warm_up(rt, class)
+    let at = cleared(rt, std.mem.size_of<Apart>())
+    let names = rt.alloc(24)
+    assert at != 0 && names != 0
+    let t = rt.table()
+    t.string_name_new_with_latin1_chars(names, c"Mutex".as_ptr(), 0)
+    t.string_name_new_with_latin1_chars(names + 8, c"lock".as_ptr(), 0)
+    t.string_name_new_with_latin1_chars(names + 16, c"unlock".as_ptr(), 0)
+    let a = std.ffi.MutPtr.from_raw<Apart>(at)
+    // It comes with one reference, which is ours.
+    a.write(Apart { mutex: t.classdb_construct_object3(names), lock: t.classdb_get_method_bind(names, names + 8, HASH_LOCK), unlock: t.classdb_get_method_bind(names, names + 16, HASH_LOCK), ..a.read() })
+    for i in 0..3 { free_name(rt, names + i * 8) }
+    rt.release(names)
+    assert a.read().mutex != 0 && a.read().lock != 0 && a.read().unlock != 0
+    at
+}
+
+priv fn free_apart(rt: Runtime, at: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if at == 0 { return }
+    rt.table().ref_set_object(at, 0)
+    rt.release(at)
+}
+
+pub fn Entered.hold(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
+    let a = apart_at(e.state).read()
+    Runtime.from_userdata(e.runtime).table().object_method_bind_ptrcall(a.lock, a.mutex, 0, 0)
+}
+pub fn Entered.let_go(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
+    let a = apart_at(e.state).read()
+    Runtime.from_userdata(e.runtime).table().object_method_bind_ptrcall(a.unlock, a.mutex, 0, 0)
+}
+
+/// Holds the lock while game code runs. `drop_claim` gives it back if that traps.
+pub fn Entered.claim(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
+    e.hold()
+    let at = apart_at(e.state)
+    at.write(Apart { owner: std.perf.thread_id(), context: if Runtime.from_userdata(e.runtime).on_main_thread() { 0 } else { e.context }, ..at.read() })
+}
+pub fn Entered.unclaim(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
+    let at = apart_at(e.state)
+    at.write(Apart { owner: 0, context: 0, ..at.read() })
+    e.let_go()
+}
+
+/// After a trap. Another thread may be waiting for the lock.
+pub fn drop_claim(runtime: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let rt = Runtime.from_userdata(runtime)
+    let .Some(me) = rt.instance(handle) else { return }
+    let state = me.value.to_u64() + std.mem.size_of<Header>()
+    if std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().apart == 0 { return }
+    let at = apart_at(state)
+    if at.read().owner != std.perf.thread_id() { return }
+    rt.release(at.read().context)
+    Entered { context: 0, state, object_id: 0, runtime, handle }.unclaim()
+}
+
+/// Whether a call has to go through `begin_apart`.
+pub fn is_apart(v: VirtualRecord) -> bool needs { std.Unsafe } { v.apart != 0 && !Runtime.from_userdata(v.runtime).on_main_thread() }
+
+/// Lets a callback in on another thread. Godot keeps the object alive while it calls it. The caller gives the
+/// result to `leave_apart`.
+pub fn begin_apart(v: VirtualRecord, handle: u64) -> Entered needs { std.Unsafe, godot.raw.Calls } {
+    let rt = Runtime.from_userdata(v.runtime)
+    let closed = Entered { context: 0, state: 0, object_id: 0, runtime: v.runtime, handle }
+    let .Some(me) = rt.instance(handle) else {
+        rt.reject(c"A Blood node was used after it was freed", c"enter")
+        return closed
+    }
+    let head = std.ffi.Ptr.from_raw<Header>(me.value.to_u64())
+    if head.read().apart == 0 || !descends(rt, head.read().class, v.class) {
+        rt.reject(c"A Blood node was used as another class", c"enter")
+        return closed
+    }
+    let size = std.mem.size_of<godot.Context>()
+    let context = rt.alloc(size + APART_STACK)
+    if context == 0 { return closed }
+    std.ffi.MutPtr.from_raw<godot.Context>(context).write(godot.Context.apart(rt.user(), context + size, APART_STACK))
+    Entered { context, state: head.add(1).raw(), ..closed }
+}
+pub fn Entered.leave_apart(e: Entered) needs { std.Unsafe, godot.raw.Calls } { Runtime.from_userdata(e.runtime).release(e.context) }
+
+/// Like `finish`, for a method that doesn't store anything afterwards. Only the main thread marks a node as running.
+pub fn Entered.done(e: Entered) needs { std.Unsafe } { if Runtime.from_userdata(e.runtime).on_main_thread() { let _ = e.finish() } }

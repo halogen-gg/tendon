@@ -1,0 +1,10 @@
+[configuration]
+
+entry_symbol = "shim_entry"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://bin/shim.dll"
+linux.debug.x86_64 = "res://bin/libshim.so"
