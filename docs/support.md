@@ -4,7 +4,7 @@
 
 | Tendon | Godot | Blood | Windows | Linux |
 |---|---|---|---|---|
-| 1.3 | 4.8-stable or 4.7.2-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
+| 1.4 | 4.8-stable or 4.7.2-stable, single precision | 0.0.22 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 | 1.0 | 4.8-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 
 The CPU needs AVX2. Every release passes the same checks on both systems, and `docs/evidence` has the
@@ -28,9 +28,10 @@ compiler.
 - A Blood class that [extends another one](getting-started.md#extending-your-own-class) can't extend a class from
   another extension.
 - [Jobs](getting-started.md#jobs) are started from the main thread only.
-- Godot 4.8 can lose a resource, or give back nothing, when a loader loads other files inside
-  `load_threaded_request`. That happens with a loader in GDScript too. `ResourceLoader.load` on the main thread is
-  fine.
+- A loader that loads other files should use the default cache mode. With `CACHE_MODE_IGNORE` inside
+  `load_threaded_request`, Godot can lose a resource or return nothing on computers with few threads (6 in our tests,
+  not 8). That happens with a loader in GDScript too, and is close to a
+  [known bug](https://github.com/godotengine/godot/issues/120661).
 - Remove a loader, saver, importer or translation from Godot before the game ends. Godot crashes at exit if it still
   has a Blood object after the extension is gone.
 - Blood code runs in the editor only for [editor plugins](getting-started.md#editor-plugins) and classes that

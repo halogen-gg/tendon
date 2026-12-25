@@ -2,9 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.4.0
 
-Needs Blood 0.0.22. Run the setup script again.
+Needs Blood 0.0.22: follow [the steps to upgrade](docs/support.md#upgrading), then build your game again. Nothing in it
+has to change.
 
 - On Windows, `export --for linux` makes a game for Linux
 - All 1,449 of Godot's overridable methods can be written in Blood, up from 64. New are sound, effects, translations,
@@ -14,6 +15,7 @@ Needs Blood 0.0.22. Run the setup script again.
 - `load_threaded_request` loads Blood resources and scenes with Blood nodes. Other threads can make Blood objects and
   use them until the main thread does
 - A callback that fails gives Godot zero, `false` or nothing. For numbers and vectors it was whatever was in memory
+- Making and freeing a node takes about 10% longer, because it now works on every thread. Calls take 0 to 4% longer
 - Callbacks can take and return enums, `StringName`, `NodePath`, packed arrays and typed arrays
 
 ## 1.3.0

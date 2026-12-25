@@ -3,6 +3,44 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.4: Blood on other threads
+
+`1.4` repeats both suites, because Blood objects can now be made and used on other threads. It is also the first release
+with Blood 0.0.22. Median (95th percentile), and the change since 1.3:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.3 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 289 (323) ns | 272 (283) ns | 1.06× | -1% |
+|  | Linux | 184 (195) ns | 175 (183) ns | 1.05× | +2% |
+| Read a property | Windows | 21.9 (23.9) ns | 21.3 (22.3) ns | 1.03× | +1% |
+|  | Linux | 22.6 (24.1) ns | 22.2 (23.3) ns | 1.01× | 0% |
+| Set a property | Windows | 17.3 (19.7) ns | 13.9 (14.1) ns | 1.24× | -45% |
+|  | Linux | 16.9 (17.7) ns | 14.2 (14.8) ns | 1.19× | 0% |
+| Make and free a node | Windows | 317 (338) ns | 203 (211) ns | 1.56× | +10% |
+|  | Linux | 203 (216) ns | 125 (137) ns | 1.62× | +10% |
+| Script calls a method | Windows | 27.6 (32.6) ns | 12.3 (17.1) ns | **2.25×** | +3% |
+|  | Linux | 27.8 (29.0) ns | 12.7 (13.5) ns | **2.20×** | +1% |
+| The same, with an argument | Windows | 26.3 (29.7) ns | 11.3 (11.7) ns | **2.32×** | 0% |
+|  | Linux | 27.1 (28.7) ns | 12.1 (12.8) ns | **2.24×** | +1% |
+| The same, on an untyped variable | Windows | 37.6 (39.1) ns | 22.4 (27.7) ns | 1.68× | +4% |
+|  | Linux | 37.9 (40.2) ns | 23.5 (24.6) ns | 1.61× | +1% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.3 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 132 ns | 100 ns | 283 ns | 1.32× | +1% |
+|  | Linux | 49 ns | 29 ns | 150 ns | 1.70× | +7% |
+| One call per frame moves every node | Windows | 137 ns | 86 ns | 191 ns | 1.59× | +6% |
+|  | Linux | 47 ns | 23 ns | 114 ns | 2.03× | +3% |
+| Only the arithmetic, one call per frame | Windows | 6.7 ns | 2.8 ns | 70 ns | 2.36× | -2% |
+|  | Linux | 3.7 ns | 3.0 ns | 73 ns | 1.23× | +1% |
+
+Making and freeing a node takes 10% longer than in 1.3. The list of objects now has a lock, and each object remembers its
+thread. To see how much of it is ours, we built 1.3 and 1.4 with the same compiler and ran them in turns on Windows: 7%, or
+22 ns. Calls and properties were within 3% there. Setting a property isn't faster on Windows: the 31 ns in 1.3 was the odd
+run described below.
+
+The goal of beating C is still not met.
+
 ## Blood 0.0.22
 
 `blood-0.0.22` repeats both suites with the newer compiler. To compare, we ran Tendon 1.3 with each version twice, in
