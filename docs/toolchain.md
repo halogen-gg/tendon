@@ -100,7 +100,7 @@ Changing anything the gate builds makes the old evidence stale. Record it again 
 
 ## Release
 
-`python tools/release.py --version 1.4.0 --to build/release` packs the example games for the system it runs on,
+`python tools/release.py --version 1.4.1 --to build/release` packs the example games for the system it runs on,
 with checksums, license texts and a note of the exact tools. The same commit gives the same files again.
 
 ## Uninstall

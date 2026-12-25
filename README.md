@@ -89,8 +89,8 @@ resources written in Blood:
 - **Safe handles on top.** The raw interface stays separate from the wrappers you use, which keep
   track of who owns each object and which thread may touch it.
 - **Speed.** The goal is to beat the same extension written in C on real work, without giving up crash
-  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.3 to 2.0 times as
-  long as in handwritten C. That is 1.4 to 3.1 times as fast as GDScript.
+  protection. We aren't there yet: with the SDK, a scene full of moving nodes takes 1.4 to 2.1 times as
+  long as in handwritten C. That is 1.5 to 2.9 times as fast as GDScript.
   [The numbers](docs/benchmarks/README.md) are public either way.
 
 The generator, the SDK and the example games are all written in Blood. Python and shell only run

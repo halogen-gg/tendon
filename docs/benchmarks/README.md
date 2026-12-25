@@ -3,6 +3,43 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.4.1: faster nodes
+
+`1.4.1` repeats both suites after the memory of freed nodes is used again. Median (95th percentile), and the change since
+1.4:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.4 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 291 (315) ns | 277 (292) ns | 1.05× | +1% |
+|  | Linux | 179 (184) ns | 165 (175) ns | 1.08× | -2% |
+| Read a property | Windows | 22.0 (23.6) ns | 21.6 (23.1) ns | 1.02× | +1% |
+|  | Linux | 22.1 (22.6) ns | 21.7 (22.7) ns | 1.02× | -2% |
+| Set a property | Windows | 17.4 (19.5) ns | 14.2 (15.5) ns | 1.22× | +1% |
+|  | Linux | 16.4 (16.9) ns | 13.7 (14.1) ns | 1.20× | -3% |
+| Make and free a node | Windows | 268 (290) ns | 204 (212) ns | 1.31× | -15% |
+|  | Linux | 168 (173) ns | 121 (124) ns | 1.39× | -17% |
+| Script calls a method | Windows | 27.0 (29.9) ns | 12.3 (12.7) ns | **2.20×** | -2% |
+|  | Linux | 27.4 (27.8) ns | 12.5 (12.8) ns | **2.19×** | -2% |
+| The same, with an argument | Windows | 26.9 (28.6) ns | 11.3 (12.7) ns | **2.37×** | +2% |
+|  | Linux | 26.5 (27.2) ns | 11.7 (11.8) ns | **2.27×** | -2% |
+| The same, on an untyped variable | Windows | 37.0 (39.0) ns | 22.5 (23.9) ns | 1.65× | -2% |
+|  | Linux | 36.9 (37.5) ns | 22.9 (23.5) ns | 1.61× | -3% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.4 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 133 ns | 98 ns | 287 ns | 1.36× | +1% |
+|  | Linux | 52 ns | 27 ns | 151 ns | 1.94× | +6% |
+| One call per frame moves every node | Windows | 133 ns | 88 ns | 194 ns | 1.51× | -3% |
+|  | Linux | 47 ns | 22 ns | 118 ns | **2.14×** | +1% |
+| Only the arithmetic, one call per frame | Windows | 6.6 ns | 2.8 ns | 72 ns | **2.32×** | -2% |
+|  | Linux | 3.7 ns | 3.0 ns | 75 ns | 1.24× | +1% |
+
+Only making and freeing nodes was meant to change. To check the 6% for `_process` on Linux, we ran 1.4.0 and 1.4.1 there in
+turns, 31 times each: 49.0 and 50.0 ns, or 2%. [Decision 3](../decisions/0003-performance.md) has the numbers for many nodes
+at once.
+
+The goal of beating C is still not met.
+
 ## 1.4: Blood on other threads
 
 `1.4` repeats both suites, because Blood objects can now be made and used on other threads. It is also the first release

@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.4.1
+
+Works with the same Godot and Blood as 1.4.0. [Get the new version](docs/support.md#upgrading) and build your game again.
+Nothing in it has to change.
 
 - Making and freeing a node is 13 to 17% faster, and on Windows faster than in 1.3 too. With 5,000 nodes made first and
   freed later, it's 37% on Windows and 12% on Linux. For this, each class keeps up to 4 MiB of freed objects until the
