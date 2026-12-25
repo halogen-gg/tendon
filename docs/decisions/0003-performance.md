@@ -105,6 +105,38 @@ Most of the guard is Blood saving the state of its memory. It saves less for fun
 Godot. With a guarded function for simple methods only, a call took 24.2 ns instead of 27.3 in the same run. That needs
 one more exported function per method, and helps only methods that do nothing but arithmetic. Not done.
 
+## Method calls, once more
+
+Date: 2026-12-25
+
+We built versions that return early at one point after another, or without parts of the guard, for measuring only, and
+ran them in turns on Linux. Of 27.2 ns for a typed call that does nothing, where C needs 12.5:
+
+| Step | ns |
+|---|---|
+| Godot, calling a function that returns at once | 11.6 |
+| Finding the node and checking its handle, class and thread | 2.9 |
+| Marking it as running | 1.3 |
+| The guard | 5.7 |
+| The second function that the guard needs | 2.0 |
+| Entering, choosing the method, running it, checking that the node still exists | 3.7 |
+
+No step stands out, and each one protects something. Within the guard, `setjmp` and saving the state of Blood's memory
+are 1 to 3 ns each. Leaving out any of the other parts alone changed nothing we could measure.
+
+We tried two things that keep all checks, and dropped both:
+
+| Idea | Linux | Windows |
+|---|---|---|
+| Load what only a failed call needs after the failure | 27.5 to 27.0 | |
+| That, and the last check inline | 27.5 to 27.0 | 27.3 to 27.6 |
+
+A method works on a copy of the node's state, so that a trap changes nothing. That costs little: 1.5 ns more with 128
+bytes more state, 5.5 with 512, and 20 with 2,048.
+
+So a call costs about 15 ns more than in C, or 0.15 ms for 10,000 calls. We leave it there. Going lower means changing
+how Blood saves its state for a guard, or a guarded function for each method.
+
 ## Where the time to make and free a node goes
 
 Date: 2026-12-25
