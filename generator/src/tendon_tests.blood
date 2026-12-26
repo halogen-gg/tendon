@@ -205,6 +205,19 @@ pub fn Node.from_id(id: u64) -> Node needs { std.Unsafe } { Node { id } }
 pub fn Node.cast(from: Object) -> Option<Node> needs { Godot } {
     if Godot.is_kind(from.id, 0, c"Node") { .Some(Node { id: from.id }) } else { .None }
 }
+/// For the functions that `build` writes for a list in nodes.json.
+pub fn Node.kept_list(owner: Object, list: u64) -> Vec<Node> needs { Godot } {
+    let at = Godot.find_list(owner.id, list, 1)
+    let count = Godot.list_len(at)
+    let out: Vec<Node> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node { id: Godot.list_item(at, i) }) }
+    out
+}
+pub fn Node.keep_list(owner: Object, list: u64, nodes: Vec<Node>) needs { Godot } {
+    let at = Godot.find_list(owner.id, list, 1)
+    Godot.size_list(at, 1, nodes.len())
+    for i in 0..nodes.len() { Godot.put_list_item(at, i, nodes[i].id) }
+}
 pub fn Node.new() -> Node needs { Godot } { Node { id: Godot.construct(c"Node") } }
 pub fn Node.as_object(this: Node) -> Object { Object { id: this.id } }
 pub fn Node.r#match(this: Node, this_: i32, r#for: Side, node: Node) -> NodeProcessFlags needs { Godot } {
@@ -297,6 +310,19 @@ pub fn Node2D.is_alive(this: Node2D) -> bool needs { Godot } { Godot.alive(this.
 pub fn Node2D.from_id(id: u64) -> Node2D needs { std.Unsafe } { Node2D { id } }
 pub fn Node2D.cast(from: Object) -> Option<Node2D> needs { Godot } {
     if Godot.is_kind(from.id, 1, c"Node2D") { .Some(Node2D { id: from.id }) } else { .None }
+}
+/// For the functions that `build` writes for a list in nodes.json.
+pub fn Node2D.kept_list(owner: Object, list: u64) -> Vec<Node2D> needs { Godot } {
+    let at = Godot.find_list(owner.id, list, 2)
+    let count = Godot.list_len(at)
+    let out: Vec<Node2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node2D { id: Godot.list_item(at, i) }) }
+    out
+}
+pub fn Node2D.keep_list(owner: Object, list: u64, nodes: Vec<Node2D>) needs { Godot } {
+    let at = Godot.find_list(owner.id, list, 2)
+    Godot.size_list(at, 2, nodes.len())
+    for i in 0..nodes.len() { Godot.put_list_item(at, i, nodes[i].id) }
 }
 pub fn Node2D.new() -> Node2D needs { Godot } { Node2D { id: Godot.construct(c"Node2D") } }
 pub fn Node2D.as_node(this: Node2D) -> Node { Node { id: this.id } }
@@ -580,6 +606,22 @@ test "mistakes in properties are explained" {
     assert kept_of("{\"name\":\"x\",\"type\":\"String\",\"files\":\"*\",\"choices\":\"a\"}") == "refused: property Level.x can have one of range, choices and files"
     assert kept_of("{\"name\":\"x\",\"type\":\"String\",\"default\":\"a\\nb\"}") == "refused: property Level.x has text with a control character"
     assert kept_of("{\"name\":\"x\",\"type\":\"Variant\"}") == "refused: property Level.x has type Variant, which a property can't have yet"
+}
+
+/// The same for a class with these lists.
+priv fn listed_of(lists: str) -> str {
+    kept_of("{\"name\":\"par\",\"type\":\"int\"}],\"lists\":[$lists")
+}
+
+test "a class can keep lists of nodes" {
+    let out = listed_of("{\"name\":\"movers\",\"type\":\"Node2D\"},{\"name\":\"all\",\"type\":\"Node\"}")
+    assert out.contains("pub fn Level.movers(me: godot.Resource) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 0) }")
+    assert out.contains("pub fn Level.set_all(me: godot.Resource, nodes: Vec<godot.Node>) needs { godot.Godot } { godot.Node.keep_list(me.as_object(), 1, nodes) }")
+    assert out.contains("    rt.keep_list(0, 0)\n    rt.keep_list(0, 1)\n") && !out.contains("c\"movers\"")
+    assert listed_of("{\"name\":\"x\",\"type\":\"Resource\"}") == "refused: list Level.x has type Resource, but a list can only keep nodes of a class of Godot's"
+    assert listed_of("{\"name\":\"x\",\"type\":\"Node3D\"}").starts_with("refused: list Level.x has type Node3D")
+    assert listed_of("{\"name\":\"par\",\"type\":\"Node\"}") == "refused: Level has two members called par"
+    assert listed_of("{\"name\":\"x y\",\"type\":\"Node\"}").starts_with("refused: list of Level \"x y\"")
 }
 
 test "mistakes in the list of nodes are explained" {

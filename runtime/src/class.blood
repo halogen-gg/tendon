@@ -28,8 +28,8 @@ pub const CALLS_AT: u64 = 32
 /// Where `ClassRecord.name` is. `parent` follows.
 const NAME_AT: u64 = 72
 /// Where `ClassRecord.apart` and `spare` are. `room` follows.
-const APART_AT: u64 = 144
-const SPARE_AT: u64 = 160
+const APART_AT: u64 = 160
+const SPARE_AT: u64 = 176
 /// How many bytes of freed objects a class keeps.
 const MOST_SPARE: u64 = 4194304
 const USAGE_DEFAULT: u32 = 6
@@ -133,6 +133,9 @@ pub struct ClassRecord {
     /// How many properties Godot keeps, with those of the classes above, and the getter of the first of its own.
     kept: u64
     first_kept: u64
+    /// The same for the lists of nodes it keeps, and the number of the first of its own.
+    lists: u64
+    first_list: u64
     /// 1 if other threads use its objects, so that each has a lock. Until the first one is made, also a bit for
     /// each `VARIANT_TYPE_*` to look up then.
     apart: u64
@@ -294,7 +297,7 @@ priv fn cleared(rt: Runtime, bytes: u64) -> u64 needs { std.Unsafe, godot.raw.Ca
 pub fn Runtime.begin_classes(rt: Runtime, classes: u64, methods: u64, callbacks: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() != 0 { return false }
     rt.set_name(EMPTY, c"")
-    assert SPARE_AT + 16 == std.mem.size_of<ClassRecord>() && APART_AT + 16 == SPARE_AT
+    assert MAKER_AT + 16 == std.mem.size_of<Header>() && SPARE_AT + 16 == std.mem.size_of<ClassRecord>() && APART_AT + 16 == SPARE_AT
     // One block, in this order: Extension, running callbacks, classes, methods, callbacks, arguments, binds, stack.
     let head = std.mem.size_of<Extension>() + RUNNING_WORDS * 8
     let class_bytes = classes * std.mem.size_of<ClassRecord>()
@@ -321,10 +324,10 @@ pub fn Runtime.add_class(rt: Runtime, id: u64, name: std.ffi.CStr, parent: std.f
     let t = rt.table()
     let at = class_at(extension(rt), id)
     let print_error = t.address(godot.raw.AT_PRINT_ERROR)
-    let kept = if above == 0 { 0 } else { class_at(extension(rt), above - 1).read().kept }
+    let (kept, lists) = if above == 0 { (0u64, 0u64) } else { (class_at(extension(rt), above - 1).read().kept, class_at(extension(rt), above - 1).read().lists) }
     at.write(ClassRecord {
         calls: Guarded { first: functions.guarded_create, second: functions.guarded_free, print_error, label: name.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
-        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0, apart: 0, kinds: 0, spare: 0, room: 0 })
+        runtime: rt.userdata(), id, name: 0, parent: 0, engine: 0, above, size, callbacks: 0, callback_count: 0, kept, first_kept: 0, lists, first_list: 0, apart: 0, kinds: 0, spare: 0, room: 0 })
     at.write(ClassRecord { kinds: kinds_above(rt, at.read()), room: room_for(at.read()), ..at.read() })
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT, name.as_ptr(), 0)
     t.string_name_new_with_latin1_chars(at.raw() + NAME_AT + 8, parent.as_ptr(), 0)
@@ -562,6 +565,7 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     }
     forget_job_records(rt)
     godot.Context.stop(rt.user())
+    rt.release(extension(rt).context.lists)
     // Also frees the block, in case Godot asks twice.
     rt.release(rt.user())
     rt.set_user(0)
@@ -591,6 +595,7 @@ pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, god
     }
     std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: maker, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: class.kinds, apart: if class.apart != 0 { make_apart(rt, base, class) } else { 0 }, maker, buffers: 0 })
     if class.kept != 0 { start_slots(rt, base, class, block + head + slots_at(class.size)) }
+    if class.lists != 0 { start_lists(rt, class, block, block + lists_at(class)) }
     // Godot ties an old object to what it gets back itself.
     if old == 0 { t.object_set_instance(object, record + NAME_AT, handle) }
     rt.part(base)
@@ -624,6 +629,7 @@ pub fn free_node(record: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls }
     // Whoever writes last here, a worker or the main thread, `own_id` and `own_object` never name a freed object.
     godot.Context.disown(rt.user(), std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
     godot.Context.disown(base, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().object_id)
+    end_lists(rt, class, me.value.to_u64() + lists_at(class))
     end_slots(rt, class, me.value.to_u64() + std.mem.size_of<Header>())
     drop_buffers(rt, me.value.to_u64() + std.mem.size_of<Header>(), 0)
     free_apart(rt, std.ffi.Ptr.from_raw<Header>(me.value.to_u64()).read().apart)

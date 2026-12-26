@@ -6,12 +6,52 @@ namespace godot_runtime
 
 const SLOT: u64 = 24
 const NOTHING: u64 = 0
+/// Where `Header.maker` is.
+const MAKER_AT: u64 = 56
 
 /// Where a class's slots start, counted from its state.
 priv fn slots_at(size: u64) -> u64 { (size + 7) / 8 * 8 }
 
 /// What a node of this class needs behind its header.
-priv fn body_size(class: ClassRecord) -> u64 { slots_at(class.size) + class.kept * SLOT }
+priv fn body_size(class: ClassRecord) -> u64 { slots_at(class.size) + class.kept * SLOT + class.lists * std.mem.size_of<godot.KeptList>() }
+
+// Lists of nodes a class keeps. They are behind the slots, those of the classes above first. `godot` finds them.
+
+/// Where they start, counted from the header.
+priv fn lists_at(class: ClassRecord) -> u64 { std.mem.size_of<Header>() + slots_at(class.size) + class.kept * SLOT }
+
+/// Lists have their own numbers, from 0, and those of a class follow each other.
+pub fn Runtime.keep_list(rt: Runtime, class: u64, number: u64) needs { std.Unsafe, godot.raw.Calls } {
+    if extension(rt).context.lists == 0 {
+        let at = cleared(rt, godot.LISTS_BYTES)
+        assert at != 0
+        let (lock, take, give) = rt.lock_parts()
+        godot.Context.start_lists(rt.user(), at, lock, take, give)
+    }
+    let e = extension(rt)
+    let owner = class_at(e, class)
+    let c = owner.read()
+    let inherited = if c.above == 0 { 0 } else { class_at(e, c.above - 1).read().lists }
+    owner.write(ClassRecord { lists: c.lists + 1, first_list: if c.lists == inherited { number } else { c.first_list }, ..c })
+    owner.write(ClassRecord { room: room_for(owner.read()), ..owner.read() })
+}
+
+/// Gives the node whose header is at `node` its lists. `at` is where they start.
+priv fn start_lists(rt: Runtime, class: ClassRecord, node: u64, at: u64) needs { std.Unsafe, godot.raw.Calls } {
+    let done: u64 = 0
+    if class.above != 0 {
+        let above = class_at(extension(rt), class.above - 1).read()
+        start_lists(rt, above, node, at)
+        done = above.lists
+    }
+    let id = std.ffi.Ptr.from_raw<Header>(node).read().object_id
+    for i in done..class.lists {
+        godot.Context.add_list(rt.user(), at + i * std.mem.size_of<godot.KeptList>(), id, class.first_list + (i - done), node + MAKER_AT)
+    }
+}
+priv fn end_lists(rt: Runtime, class: ClassRecord, at: u64) needs { std.Unsafe, godot.raw.Calls } {
+    for i in 0..class.lists { godot.Context.end_list(rt.user(), at + i * std.mem.size_of<godot.KeptList>()) }
+}
 
 /// Makes the getter `id` and the setter after it use a slot of the class. `text` is what a `String`
 /// starts with; everything else starts empty.

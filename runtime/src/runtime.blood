@@ -235,6 +235,8 @@ pub fn Runtime.unlink(rt: Runtime) needs { std.Unsafe } { rt.save(State { worker
 pub fn Runtime.take(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().lock.take, rt.load().lock.at) }
 pub fn Runtime.give(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } { godot.raw.Calls.call_ptr_destructor(rt.load().lock.give, rt.load().lock.at) }
 
+pub fn Runtime.lock_parts(rt: Runtime) -> (u64, u64, u64) needs { std.Unsafe } { (rt.load().lock.at, rt.load().lock.take, rt.load().lock.give) }
+
 pub fn Runtime.table(rt: Runtime) -> godot.raw.Table needs { std.Unsafe } { rt.load().table }
 pub fn Runtime.library(rt: Runtime) -> u64 needs { std.Unsafe } { rt.load().library }
 pub fn Runtime.live(rt: Runtime) -> u32 needs { std.Unsafe } { rt.load().used.live }
@@ -337,12 +339,12 @@ priv fn Runtime.used(rt: Runtime) -> std.ffi.MutPtr<Used> needs { std.Unsafe } {
 // Freeing a simple object without a guard, in steps for `tendon_free`. It calls the lock itself, because Blood follows a
 // check for null only inside one function. Nothing here can trap.
 
-/// Where the object is, if it is a simple one: the main thread's, without kept properties, buffers or a lock, and with
-/// room to keep its memory. Otherwise 0, and `free_node` does it.
+/// Where the object is, if it is a simple one: the main thread's, without kept properties, lists, buffers or a lock, and
+/// with room to keep its memory. Otherwise 0, and `free_node` does it.
 @inline(always)
 pub fn find_simple(record: u64, handle: u64) -> u64 needs { std.Unsafe } {
     let class = std.ffi.load_unchecked<ClassRecord>(record)
-    if class.runtime == 0 || class.kept != 0 || class.room == 0 { return 0 }
+    if class.runtime == 0 || (class.kept | class.lists) != 0 || class.room == 0 { return 0 }
     let live = std.ffi.load_unchecked<Live>(class.runtime)
     let index = (handle & 0xFFFF_FFFF).wrapping_sub(1)
     if live.main_thread != std.perf.thread_id() || index >= live.capacity.to_u64() { return 0 }

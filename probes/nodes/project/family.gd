@@ -123,6 +123,66 @@ func _ready() -> void:
 	for d in many:
 		d.free()
 
+	var flock := TendonFlock.new()
+	var pack := TendonPack.new()
+	check([flock.size(), pack.size(), pack.names()] == [0, 0, "0:"], "a list of nodes starts empty")
+	var birds: Array[Node2D] = []
+	for i in 100:
+		var bird: Node2D = Sprite2D.new() if i % 2 else Node2D.new()
+		birds.append(bird)
+		(flock if i < 70 else pack).add_child(bird)
+	flock.add_child(Node.new())
+	check([flock.gather(), pack.gather(), flock.size(), pack.size()] == [70, 30, 70, 30], "each node keeps its own list", [flock.size(), pack.size()])
+	check(flock.fly(Vector2(2, 1)) == 70 and birds[69].position == Vector2(2, 1) and birds[70].position == Vector2.ZERO, "and uses it later")
+	check(flock.forget_in_copy() == 70, "what it reads is a copy")
+	check(pack.follow(flock) == 1 and pack.follow(pack) == 2 and pack.names().begins_with("30: "), "a child has the lists of its parent and its own", pack.names())
+	for i in 10:
+		birds[i].free()
+	check(flock.size() == 70 and flock.fly(Vector2.ONE) == 130, "freed nodes stay in the list, not alive", flock.size())
+	flock.fill(5000)
+	flock.fill(3)
+	check(flock.size() == 3 and pack.size() == 30, "a list can grow and shrink", flock.size())
+	flock.fill(0)
+	check(flock.size() == 0 and flock.gather() == 60, "and be empty in between")
+	var listed := flock.get_property_list().map(func(p: Dictionary) -> String: return p.name)
+	check(not "birds" in flock and not "birds" in listed and not flock.has_method("birds") and not flock.has_method("set_birds"), "scripts and the inspector don't see it")
+	var copy := flock.duplicate() as TendonFlock
+	check(copy.size() == 0 and flock.size() == 60, "a duplicate starts with none", copy.size())
+	copy.free()
+	var flocks: Array[TendonFlock] = []
+	for i in 3000:
+		flocks.append(TendonPack.new() if i % 3 else TendonFlock.new())
+		flocks[i].fill(i % 7)
+	for i in range(0, 3000, 2):
+		flocks[i].free()
+		flocks[i] = TendonFlock.new()
+		flocks[i].fill(9)
+	check(range(3000).all(func(i: int) -> bool: return flocks[i].size() == (i % 7 if i % 2 else 9)), "thousands keep apart, also in memory that was used before")
+	for f in flocks:
+		f.free()
+	var wrong: Array[int] = [0]
+	var lock := Mutex.new()
+	var work := func(n: int) -> void:
+		for i in 200:
+			var f := TendonPack.new()
+			f.fill(n + 1)
+			if f.size() != n + 1 or f.follow(f) != 1:
+				lock.lock()
+				wrong[0] += 1
+				lock.unlock()
+			f.free()
+	var group := WorkerThreadPool.add_group_task(work, 16)
+	for i in 2000:
+		var f := TendonFlock.new()
+		f.fill(5)
+		if f.size() != 5:
+			lock.lock()
+			wrong[0] += 1
+			lock.unlock()
+		f.free()
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	check(wrong[0] == 0 and flock.size() == 60, "other threads can make nodes with lists at the same time", wrong[0])
+
 	print("mistakes start")
 	dragon.health = 50
 	dragon.hurt_then_trap(5)
@@ -135,6 +195,23 @@ func _ready() -> void:
 	var creature := TendonCreature.new()
 	check(not creature.has_method("roar") and creature.hurt(1) == 9, "the parent works on its own")
 	creature.free()
+	flock.empty_then_trap()
+	check(flock.size() == 0 and flock.fly(Vector2.ZERO) == 130, "after a trap the list stays changed and the struct doesn't", flock.size())
+	flock.gather()
+	birds[11].free()
+	flock.fly_blindly()
+	check(birds[10].position == Vector2(103, 2) and birds[12].position == Vector2(3, 2) and flock.fly(Vector2.ZERO) == 189, "using a freed node from a list ends the callback", [birds[10].position, birds[12].position])
+	flock.mix_up()
+	check(flock.fly(Vector2.ZERO) == 248, "a list can't be read as another class")
+	var plain := Node2D.new()
+	flock.look_into(plain)
+	flock.look_into(dragon)
+	check(flock.fly(Vector2.ZERO) == 307, "a node of another class has no such list")
+	flock.look_into(pack)
+	check(flock.fly(Vector2.ZERO) == 30 + 59, "one of a child class has", flock.fly(Vector2.ZERO))
+	plain.free()
+	pack.free()
+	flock.free()
 	boss.free()
 	dragon.free()
 	print("done: %d checks, %d failures" % [checks, failures])

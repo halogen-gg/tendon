@@ -27,10 +27,14 @@ pub const SUPPORT: str = """
         /// The node whose callback is running and its id, so that calls on it need no lookup. 0 for none.
         own_id: u64
         own_object: u64
+        /// Address of the `Lists`, or 0 if no class keeps any.
+        lists: u64
     }
 
     /// Where `Context.own_id` is, in words.
     const OWN_AT: u64 = 12
+    /// And `Context.lists`.
+    const LISTS_AT: u64 = 14
 
     /// A value whose type is only known at run time.
     pub enum Variant {
@@ -135,6 +139,12 @@ pub const SUPPORT: str = """
         /// The ids in an array of objects. One that is missing is 0.
         priv fn count_objects(at: u64) -> u64;
         priv fn object_at(at: u64, index: u64) -> u64;
+        /// A list of nodes that a class keeps. `kind` says what is in it.
+        priv fn find_list(id: u64, number: u64, kind: u64) -> u64;
+        priv fn list_len(at: u64) -> u64;
+        priv fn list_item(at: u64, index: u64) -> u64;
+        priv fn size_list(at: u64, kind: u64, count: u64);
+        priv fn put_list_item(at: u64, index: u64, id: u64);
         priv fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary);
         priv fn get_dictionary(at: u64) -> Dictionary;
         // Of the Variant at `at`, without reading the rest of it.
@@ -191,7 +201,7 @@ pub const SUPPORT: str = """
             free_string_name: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_STRING_NAME),
             free_node_path: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_NODE_PATH),
             free_callable: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_CALLABLE),
-            own_id: 0, own_object: 0,
+            own_id: 0, own_object: 0, lists: 0,
         })
     }
 
@@ -527,6 +537,102 @@ pub const SUPPORT: str = """
         if length(base, kind, at) != count { refuse(context(base).table, c"Out of memory", c"resize") }
     }
 
+    // Lists of nodes that a class keeps, which Godot doesn't know about. Each has a `KeptList` behind the state of its
+    // node, found by the node's id. The lock is the runtime's, held only while the chains are read or changed. Nothing
+    // under it can trap.
+
+    @repr(C)
+    @derive(Copy)
+    pub struct KeptList {
+        /// The next one in the same chain, or 0.
+        next: u64
+        id: u64
+        number: u64
+        /// Address of the number of the thread that made the node, 0 once the main thread uses it.
+        maker: u64
+        /// The class of the nodes in it, as the `CLASS_NAMES` count, from 1. The first list that is kept decides it.
+        kind: u64
+        count: u64
+        capacity: u64
+        /// Their ids.
+        items: u64
+    }
+    /// The chains follow.
+    @repr(C)
+    @derive(Copy)
+    priv struct Lists { lock: u64, take: u64, give: u64, main_thread: u64 }
+    const CHAINS: u64 = 1024
+    pub const LISTS_BYTES: u64 = 32 + CHAINS * 8
+
+    /// `at` is memory for `LISTS_BYTES`, zeroed. On the main thread, before other threads have a context.
+    pub fn Context.start_lists(base: u64, at: u64, lock: u64, take: u64, give: u64) needs { std.Unsafe } {
+        std.ffi.MutPtr.from_raw<Lists>(at).write(Lists { lock, take, give, main_thread: std.perf.thread_id() })
+        word(base).write_at(LISTS_AT, at)
+    }
+    /// Where the chain for an id starts. Ids of objects that exist differ in their low bits.
+    priv fn chain(lists: u64, id: u64) -> u64 { lists.wrapping_add(32).wrapping_add((id & (CHAINS - 1)).wrapping_mul(8)) }
+
+    /// An empty list for a new node, at `at`.
+    pub fn Context.add_list(base: u64, at: u64, id: u64, number: u64, maker: u64) needs { std.Unsafe, raw.Calls } {
+        let lists = context(base).lists
+        let l = std.ffi.Ptr.from_raw<Lists>(lists).read()
+        let first = chain(lists, id)
+        raw.Calls.call_ptr_destructor(l.take, l.lock)
+        std.ffi.store_unchecked<KeptList>(at, KeptList { next: std.ffi.load_unchecked<u64>(first), id, number, maker, kind: 0, count: 0, capacity: 0, items: 0 })
+        std.ffi.store_unchecked<u64>(first, at)
+        raw.Calls.call_ptr_destructor(l.give, l.lock)
+    }
+    pub fn Context.end_list(base: u64, at: u64) needs { std.Unsafe, raw.Calls } {
+        let lists = context(base).lists
+        let l = std.ffi.Ptr.from_raw<Lists>(lists).read()
+        let gone = std.ffi.Ptr.from_raw<KeptList>(at).read()
+        raw.Calls.call_ptr_destructor(l.take, l.lock)
+        // `next` comes first in each, so the start of the chain can be treated like one.
+        let before = chain(lists, gone.id)
+        let here = std.ffi.load_unchecked<u64>(before)
+        while here != 0 && here != at { before = here; here = std.ffi.load_unchecked<u64>(before) }
+        if here == at { std.ffi.store_unchecked<u64>(before, std.ffi.load_unchecked<u64>(at)) }
+        raw.Calls.call_ptr_destructor(l.give, l.lock)
+        if gone.items != 0 { context(base).table.mem_free2(gone.items, 0) }
+    }
+
+    /// The `KeptList` with this number of a node. Ends the callback if there is none, or if it has another class in it.
+    priv fn find_list(base: u64, id: u64, number: u64, kind: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let at: u64 = 0
+        let main = false
+        if c.lists != 0 {
+            let l = std.ffi.Ptr.from_raw<Lists>(c.lists).read()
+            main = l.main_thread == std.perf.thread_id()
+            raw.Calls.call_ptr_destructor(l.take, l.lock)
+            at = std.ffi.load_unchecked<u64>(chain(c.lists, id))
+            while at != 0 {
+                let k = std.ffi.load_unchecked<KeptList>(at)
+                if k.id == id && k.number == number { break }
+                at = k.next
+            }
+            raw.Calls.call_ptr_destructor(l.give, l.lock)
+        }
+        if at == 0 {
+            refuse(c.table, if c.table.object_get_instance_from_id(id) == 0 { c"A list of a freed node was used" } else { c"This node isn't of the class that keeps the list" }, c"lists")
+        }
+        let list = std.ffi.Ptr.from_raw<KeptList>(at).read()
+        if !main && word(list.maker).read() != std.perf.thread_id() | (1u64 << 63) { refuse(c.table, c"This Blood node belongs to another thread", c"lists") }
+        if list.kind != 0 && list.kind != kind { refuse(c.table, c"This list keeps nodes of another class", c"lists") }
+        at
+    }
+    /// Gives a list room for `count` ids, which the caller then writes.
+    priv fn size_list(base: u64, at: u64, kind: u64, count: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let to = std.ffi.MutPtr.from_raw<KeptList>(at)
+        let old = to.read()
+        if count <= old.capacity { to.write(KeptList { kind, count, ..old }); return }
+        let items = t.mem_alloc2(std.ffi.CSize.from_u64(count * 8), 0)
+        if items == 0 { refuse(t, c"Out of memory", c"lists") }
+        to.write(KeptList { kind, count, capacity: count, items, ..old })
+        if old.items != 0 { t.mem_free2(old.items, 0) }
+    }
+
     /// Where a packed array that isn't empty keeps its items. Writing needs an array of its own.
     priv fn first_item(t: raw.Table, kind: i32, at: u64, write: bool) -> u64 needs { std.Unsafe, raw.Calls } {
         // FIRST
@@ -809,6 +915,11 @@ pub const SUPPORT: str = """
         fn get_array(at: u64) -> Vec<Variant> { read_array(base, at, 0) }
         fn count_objects(at: u64) -> u64 { length(base, raw.VARIANT_TYPE_ARRAY, at) }
         fn object_at(at: u64, index: u64) -> u64 { read_object(base, at, index) }
+        fn find_list(id: u64, number: u64, kind: u64) -> u64 { find_list(base, id, number, kind) }
+        fn list_len(at: u64) -> u64 { std.ffi.Ptr.from_raw<KeptList>(at).read().count }
+        fn list_item(at: u64, index: u64) -> u64 { std.ffi.Ptr.from_raw<u64>(std.ffi.Ptr.from_raw<KeptList>(at).read().items).read_at(index) }
+        fn size_list(at: u64, kind: u64, count: u64) { size_list(base, at, kind, count) }
+        fn put_list_item(at: u64, index: u64, id: u64) { word(std.ffi.Ptr.from_raw<KeptList>(at).read().items).write_at(index, id) }
         fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary) { point(frame, slot, at); write_dictionary(base, frame + at, value) }
         fn get_dictionary(at: u64) -> Dictionary { read_dictionary(base, at, 0) }
         fn len_of(at: u64) -> u64 { read_length(base, at) }

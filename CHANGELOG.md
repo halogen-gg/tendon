@@ -6,6 +6,8 @@
 
 - Methods that return a list of objects, such as `get_children`, are faster: 37% on Windows and 13% on Linux for 10,000
   nodes
+- A class can remember [a list of nodes](docs/getting-started.md#lists-of-nodes), with the new key `lists` in nodes.json.
+  Moving 10,000 nodes that way is about 20% faster on Windows and 30% on Linux than getting the children in every frame
 
 ## 1.4.2
 

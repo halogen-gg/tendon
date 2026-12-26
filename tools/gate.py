@@ -56,7 +56,7 @@ CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 36
 JOB_CHECKS = 22
 ANYWHERE_CHECKS = 61
-FAMILY_CHECKS = 40
+FAMILY_CHECKS = 57
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -565,6 +565,8 @@ class Gate:
         text = self.play("nodes", "res://family.tscn", project=project)
         self.checks(text, FAMILY_CHECKS)
         require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error about classes that extend each other")
+        for message in ("Method called on a freed object", "This list keeps nodes of another class", "This node isn't of the class that keeps the list"):
+            require(message in text, f"not reported: {message}")
         text = self.play("nodes", "--verbose", "res://anywhere.tscn", project=project)
         self.checks(text, ANYWHERE_CHECKS)
         # Except for the mistakes it makes on purpose.
@@ -721,9 +723,9 @@ class Gate:
         require(len({first, second, third}) == 3, "two builds got the same name")
         def state(version, glow):
             return {"version": [version] * 3, "marker": [20, "kept", [1, "two"]], "beacon": [40, "plain", []], "asleep": 30,
-                    "sword": [5, "blade", 2.5, ["a", "b"], 25], "glow": glow, "running": True, "same": True,
+                    "sword": [5, "blade", 2.5, ["a", "b"], 25], "glow": glow, "running": True, "near": [2, 2], "same": True,
                     "classes": ["TendonMarker", "TendonBeacon", "TendonAsleep", "TendonSword"], "new": [40, version, True]}
-        want = [state(1, None), {"seen_at_once": 0}, state(2, 7), {"seen_at_once": 0}, state(1, None)]
+        want = [state(1, None), {"seen_at_once": 0, "near_at_once": 0}, state(2, 7), {"seen_at_once": 0, "near_at_once": 0}, state(1, None)]
         for number, (a, b) in enumerate(zip(found, want, strict=True)):
             require(a == b, f"line {number} is {a}, not {b}")
         # main.gd uses the class that was gone for a while.

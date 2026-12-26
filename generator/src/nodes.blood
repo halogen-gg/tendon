@@ -26,6 +26,15 @@ pub struct NodeClass {
     signals: Option<Vec<NodeSignal>>
     /// Functions that run on another thread. `returns` is required.
     jobs: Option<Vec<NodeMethod>>
+    /// Lists of nodes that it remembers. Godot and scripts don't see them.
+    lists: Option<Vec<NodeList>>
+}
+
+@derive(std.Json)
+pub struct NodeList {
+    name: str
+    /// `Node` or a class of Godot's that extends it.
+    @std.Json(rename: "type") ty: str
 }
 
 @derive(std.Json)
@@ -432,10 +441,18 @@ priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str) -> str f
     "\npub fn $owner.${function(p.name)}(me: godot.$engine) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.$engine, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
 }
 
+/// The two functions a game uses for a list of nodes.
+priv fn list_functions(c: NodeClass, engine: str, l: NodeList, number: u64) -> str {
+    let parts = std.text.split(c.state, ".")
+    let owner = parts[parts.len() - 1].clone()
+    let me = if engine == "Object" { "me" } else { "me.as_object()" }
+    "\npub fn $owner.${function(l.name)}(me: godot.$engine) -> Vec<godot.${l.ty}> needs { godot.Godot } { godot.${l.ty}.kept_list($me, $number) }\npub fn $owner.set_${l.name}(me: godot.$engine, nodes: Vec<godot.${l.ty}>) needs { godot.Godot } { godot.${l.ty}.keep_list($me, $number, nodes) }\n"
+}
+
 /// Functions that go in the game's own namespace can only have one.
 priv fn share_home(c: NodeClass, needed: bool, mut home: str) fails { GenError } {
     if !needed { return }
-    if home != "" && home != home_of(c.state) { fail GenError.Unsupported { why: "${c.name} has jobs, or text, lists or objects as properties, and so has a class in another namespace. Put their states in one namespace" } }
+    if home != "" && home != home_of(c.state) { fail GenError.Unsupported { why: "${c.name} has jobs, or text, lists or objects that it keeps, and so has a class in another namespace. Put their states in one namespace" } }
     home = home_of(c.state)
 }
 
@@ -487,7 +504,7 @@ priv fn fill(code: str, name: str, text: str) -> str {
 
 pub struct NodeCode {
     entry: str
-    /// Functions for the properties Godot keeps, in the game's own namespace. Empty without any.
+    /// Functions for the properties Godot keeps and for lists of nodes, in the game's own namespace. Empty without any.
     properties: str
 }
 
@@ -514,6 +531,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let versions: Vec<Version> = []
     let next: u64 = 0
     let next_callback: u64 = 0
+    let next_list: u64 = 0
     for id in 0..file.classes.len() {
         let c = file.classes[id]
         if !is_class(c.name) || !is_class(c.parent) { fail GenError.Unsupported { why: "class \"${c.name}\" or its parent \"${c.parent}\" is not a valid class name" } }
@@ -676,6 +694,19 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 next += 2
             }
             share_home(c, accessors.len() > before, mut home)?
+        }
+        if c.lists is .Some(list) {
+            for l in list {
+                let what = "list ${c.name}.${l.name}"
+                check_name(l.name, "list of ${c.name}")?
+                for name in [l.name.clone(), "set_${l.name}"] { add_member(mut family, families, extended, name)? }
+                if !any_text(known.above(l.ty), "Node") { fail GenError.Unsupported { why: "$what has type ${l.ty}, but a list can only keep nodes of a class of Godot's" } }
+                if family.threads == 2 { fail GenError.Unsupported { why: "$what belongs to a class whose methods run on other threads without the engine, where nodes can't be used" } }
+                register.push("    rt.keep_list($id, $next_list)\n")
+                accessors.push(list_functions(c, family.engine, l, next_list))
+                next_list += 1
+            }
+            share_home(c, list.len() > 0, mut home)?
         }
         if c.jobs is .Some(list) {
             for job in list {

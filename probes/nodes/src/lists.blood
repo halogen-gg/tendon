@@ -1,0 +1,70 @@
+/// Classes that keep lists of nodes, one of which extends the other. `family.gd` checks them.
+namespace nodes
+
+@derive(Copy)
+pub struct Flock { moved: i64 = 0 }
+pub fn Flock.new() -> Flock { Flock { } }
+
+/// Remembers the children it has now.
+pub fn Flock.gather(mut f: Flock, me: godot.Node2D) -> i64 needs { godot.Godot } {
+    let found: Vec<godot.Node2D> = []
+    for child in me.as_node().get_children(false) {
+        if godot.Node2D.cast(child.as_object()) is .Some(bird) { found.push(bird) }
+    }
+    Flock.set_birds(me, found)
+    found.len().to_i64()
+}
+/// Moves those that are still there.
+pub fn Flock.fly(mut f: Flock, me: godot.Node2D, by: godot.Vector2) -> i64 needs { godot.Godot } {
+    for bird in Flock.birds(me) {
+        if bird.is_alive() { bird.translate(by); f.moved += 1 }
+    }
+    f.moved
+}
+/// Ends at the first one that is gone.
+pub fn Flock.fly_blindly(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    f.moved = -1
+    for bird in Flock.birds(me) { bird.translate(godot.Vector2 { x: 100.0, y: 0.0 }) }
+}
+pub fn Flock.size(mut f: Flock, me: godot.Node2D) -> i64 needs { godot.Godot } { Flock.birds(me).len().to_i64() }
+/// How many another node keeps, also if that isn't a flock.
+pub fn Flock.look_into(mut f: Flock, me: godot.Node2D, other: Option<godot.Node2D>) needs { godot.Godot } {
+    f.moved = -1
+    if other is .Some(o) { f.moved = Flock.birds(o).len().to_i64() }
+}
+pub fn Flock.fill(mut f: Flock, me: godot.Node2D, count: i64) needs { godot.Godot } {
+    // `fuzz.gd` passes any number.
+    Flock.set_birds(me, [me for i in 0..std.num.max(std.num.min(count, 10000), 0).to_u64()])
+}
+/// Changing the copy changes nothing.
+pub fn Flock.forget_in_copy(mut f: Flock, me: godot.Node2D) -> i64 needs { godot.Godot } {
+    let copy = Flock.birds(me)
+    copy.clear()
+    Flock.birds(me).len().to_i64()
+}
+pub fn Flock.empty_then_trap(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    f.moved = -1
+    Flock.set_birds(me, [])
+    assert f.moved == 0
+}
+/// What only code written by hand can try: to read its list, of `Node2D`, as another class.
+pub fn Flock.mix_up(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    f.moved = -1
+    f.moved = godot.Sprite2D.kept_list(me.as_object(), 1).len().to_i64()
+}
+
+@derive(Copy)
+pub struct Pack { base: Flock, led: i64 = 0 }
+pub fn Pack.new() -> Pack { Pack { base: Flock.new() } }
+pub fn Pack.follow(mut p: Pack, me: godot.Node2D, leader: Option<godot.Node>) -> i64 needs { godot.Godot } {
+    let leaders = Pack.leaders(me)
+    if leader is .Some(l) { leaders.push(l) }
+    Pack.set_leaders(me, leaders)
+    p.led = Pack.leaders(me).len().to_i64()
+    p.led
+}
+pub fn Pack.names(mut p: Pack, me: godot.Node2D) -> str needs { godot.Godot } {
+    let out = "${Flock.birds(me).len()}:"
+    for l in Pack.leaders(me) { out.push(" ${if l.is_alive() { l.get_name() } else { "gone" }}") }
+    out
+}

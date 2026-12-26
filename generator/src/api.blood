@@ -196,6 +196,11 @@ pub fn emit_enums(enums: Vec<Enumeration>, mut out: str) {
     }
 }
 
+priv fn any_node(ancestors: Vec<str>) -> bool {
+    for a in ancestors { if a == "Node" { return true } }
+    false
+}
+
 priv fn emit_class(c: ClassIr, number: u64, mut out: str) {
     out.push("\n@derive(Copy)\npub struct ${c.name} { priv id: u64 }\n")
     out.push("pub fn ${c.name}.instance_id(this: ${c.name}) -> u64 { this.id }\n")
@@ -209,6 +214,11 @@ priv fn emit_class(c: ClassIr, number: u64, mut out: str) {
     } else {
         out.push("pub fn ${c.name}.cast(from: Object) -> Option<${c.name}> needs { Godot } {\n")
         out.push("    if Godot.is_kind(from.id, $number, c\"${c.name}\") { .Some(${c.name} { id: from.id }) } else { .None }\n}\n")
+    }
+    if c.name == "Node" || any_node(c.ancestors) {
+        out.push("/// For the functions that `build` writes for a list in nodes.json.\n")
+        out.push("pub fn ${c.name}.kept_list(owner: Object, list: u64) -> Vec<${c.name}> needs { Godot } {\n    let at = Godot.find_list(owner.id, list, ${number + 1})\n    let count = Godot.list_len(at)\n    let out: Vec<${c.name}> = Vec.with_capacity(count)\n    for i in 0..count { out.push(${c.name} { id: Godot.list_item(at, i) }) }\n    out\n}\n")
+        out.push("pub fn ${c.name}.keep_list(owner: Object, list: u64, nodes: Vec<${c.name}>) needs { Godot } {\n    let at = Godot.find_list(owner.id, list, ${number + 1})\n    Godot.size_list(at, ${number + 1}, nodes.len())\n    for i in 0..nodes.len() { Godot.put_list_item(at, i, nodes[i].id) }\n}\n")
     }
     if c.counted {
         out.push("/// Keeps the object after this callback, until `release`.\n")

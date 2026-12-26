@@ -52,7 +52,7 @@ func _process(_delta: float) -> void:
 
 func reloaded() -> void:
 	waited = 0
-	write_line({"seen_at_once": marker.seen()})
+	write_line({"seen_at_once": marker.seen(), "near_at_once": marker.count_near()})
 
 func write() -> void:
 	# A property the build may not have is read by name.
@@ -61,7 +61,7 @@ func write() -> void:
 		"version": [marker.version(), beacon.version(), marker.call("version")],
 		"marker": [marker.radius, marker.note, marker.links], "beacon": [beacon.radius, beacon.note, beacon.links],
 		"asleep": $Asleep.radius, "sword": [sword.price, sword.label, sword.edge, sword.runes, item.worth()],
-		"glow": marker.get("glow") if "glow" in names else null, "running": marker.seen() > 0,
+		"glow": marker.get("glow") if "glow" in names else null, "running": marker.seen() > 0, "near": [marker.count_near(), beacon.count_near()],
 		"same": ids == things().map(func(o: Object) -> int: return o.get_instance_id()),
 		"classes": things().map(func(o: Object) -> String: return o.get_class()),
 		"new": made(),

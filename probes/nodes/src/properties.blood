@@ -116,6 +116,9 @@ pub fn Marker.set_links(me: godot.Node2D, value: Vec<godot.Variant>) needs { god
     me.as_object().set("links", godot.Variant.Array { value: value.clone() })
 }
 
+pub fn Marker.near(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 0) }
+pub fn Marker.set_near(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 0, nodes) }
+
 /// Runs `area` on another thread. `area_done` gets its result.
 pub fn Marker.start_area(me: godot.Node2D, radius: f64) needs { godot.Godot } {
     let _ = me.as_object().call("start_area", [godot.Variant.Float { value: radius }])
@@ -158,6 +161,12 @@ pub fn Dragon.prey(me: godot.Node2D) -> str needs { godot.Godot } {
 pub fn Dragon.set_prey(me: godot.Node2D, value: str) needs { godot.Godot } {
     me.as_object().set("prey", godot.Variant.Text { value: value.clone() })
 }
+
+pub fn Flock.birds(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 1) }
+pub fn Flock.set_birds(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 1, nodes) }
+
+pub fn Pack.leaders(me: godot.Node2D) -> Vec<godot.Node> needs { godot.Godot } { godot.Node.kept_list(me.as_object(), 2) }
+pub fn Pack.set_leaders(me: godot.Node2D, nodes: Vec<godot.Node>) needs { godot.Godot } { godot.Node.keep_list(me.as_object(), 2, nodes) }
 
 pub fn Item.label(me: godot.Resource) -> str needs { godot.Godot } {
     match move me.as_object().get("label") { .Text { value } => value, _ => "" }
