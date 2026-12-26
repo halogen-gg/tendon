@@ -37,8 +37,20 @@ Median (95th percentile), and the change since 1.5.0:
 |  | Linux | 3.4 ns | 3.0 ns | 74 ns | 1.15× | -7% |
 
 The single calls on Linux took 3 to 5% longer. C, which didn't change, took 1 to 7% longer too, except for reading a
-property, so at least part of that is the machine. For the three script calls C lost only 1 to 3%, and we don't know
-whether the rest is ours. Moving nodes on Linux was faster for every version, GDScript included.
+property. We checked this later, and it is the machine and not Tendon: the two versions had been measured on different days.
+Moving nodes on Linux was faster for every version, GDScript included.
+
+For the check, we built both versions again and ran them in turns, 20 rounds in random order, with a second copy of 1.6.0 to see how
+much two identical games differ. Median change, with its 95% interval:
+
+| On Linux | 1.6.0 against 1.5.0 | 1.6.0 against its copy |
+|---|---|---|
+| Script calls a method | +0.3% (-0.1 to +0.9) | -0.8% (-1.0 to 0.0) |
+| The same, with an argument | -0.1% (-0.7 to +0.2) | +0.3% (-0.2 to +1.4) |
+| The same, on an untyped variable | +0.1% (-0.8 to +1.3) | -0.1% (-0.7 to +0.4) |
+
+The other single calls changed by at most 1.2%, all within the noise. Godot makes a typed call through `tendon_ptrcall` and
+`tendon_guarded_ptrcall`, and their machine code is the same in both versions. So "since" in these tables can be off by 5% or more either way.
 
 The goal of beating C is still not met.
 
