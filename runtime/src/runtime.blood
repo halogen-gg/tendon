@@ -267,6 +267,12 @@ priv fn Runtime.version(rt: Runtime) -> (u32, u32) needs { std.Unsafe, godot.raw
     (v.major, v.minor)
 }
 
+/// Godot's next calls to start or stop the extension do nothing.
+pub fn Runtime.close_door(rt: Runtime) needs { std.Unsafe } {
+    let door = rt.load().door
+    if door != 0 { std.ffi.MutPtr.from_raw<u64>(door).write(0) }
+}
+
 /// Frees everything. The runtime and every handle are dead afterwards.
 pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     let s = rt.load()
@@ -275,7 +281,7 @@ pub fn Runtime.stop(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     for i in 0..NAME_CAPACITY {
         if names.read_at(i) != 0 { godot.raw.Calls.call_ptr_destructor(destroy, names.add(i).raw()) }
     }
-    if s.door != 0 { std.ffi.MutPtr.from_raw<u64>(s.door).write(0) }
+    rt.close_door()
     let slots = s.live_check.slots
     let capacity = s.live_check.capacity.to_u64()
     while slots != 0 {
@@ -451,6 +457,17 @@ pub fn Runtime.set_value(rt: Runtime, handle: u64, value: i64) -> bool needs { s
     }
     rt.give()
     found.is_some()
+}
+
+/// What is kept for every object there is. Only while no other thread makes or frees any.
+pub fn Runtime.values(rt: Runtime) -> Vec<i64> needs { std.Unsafe } {
+    let out: Vec<i64> = []
+    if rt.live() == 0 { return out }
+    for i in 0..rt.load().live_check.capacity {
+        let slot = rt.slot(i).read()
+        if slot.next == IN_USE { out.push(slot.instance.value) }
+    }
+    out
 }
 
 pub fn Runtime.remove_instance(rt: Runtime, handle: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {

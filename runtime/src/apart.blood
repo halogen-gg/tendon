@@ -101,6 +101,15 @@ pub fn Entered.unclaim(e: Entered) needs { std.Unsafe, godot.raw.Calls } {
     e.let_go()
 }
 
+/// How many objects are left that only the main thread uses, and how many that others use too, such as sounds.
+pub fn Runtime.left(rt: Runtime) -> (u32, u32) needs { std.Unsafe } {
+    let (nodes, others): (u32, u32) = (0, 0)
+    for value in rt.values() {
+        if std.ffi.Ptr.from_raw<Header>(value.to_u64()).read().apart == 0 { nodes += 1 } else { others += 1 }
+    }
+    (nodes, others)
+}
+
 /// After a trap. Another thread may be waiting for the lock.
 pub fn drop_claim(runtime: u64, handle: u64) needs { std.Unsafe, godot.raw.Calls } {
     let rt = Runtime.from_userdata(runtime)

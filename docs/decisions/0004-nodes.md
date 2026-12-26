@@ -88,6 +88,9 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - After a trap the lock is given back by a second guarded call, as the trap skips everything else.
 - Another thread may look up a handle while the table of handles grows, so the old table is kept until the extension stops. Together the old ones are smaller than the one in use.
 - For sound and logging, an object in a `Variant` is only its id, and nothing keeps it alive.
+- A sound that plays when the game quits is usually never freed by Godot, or only after the extension has stopped. Its own
+  `AudioStreamGenerator` leaks the same way. So if any object is left when the extension stops, everything it can reach stays in
+  memory until the program ends. Only objects that the main thread alone uses are reported as never freed.
 
 ## Raw pointers
 

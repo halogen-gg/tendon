@@ -566,11 +566,25 @@ pub fn Runtime.end_class(rt: Runtime, id: u64) needs { std.Unsafe, godot.raw.Cal
 /// Unregisters the classes, last one first. The runtime itself lives until `stop`.
 pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     if rt.user() == 0 { return }
-    rt.end_workers()
+    // Godot may still be playing a sound. Then its thread is in here now, or comes again.
+    let (_, sounds) = rt.left()
+    if sounds == 0 { rt.end_workers() }
     let e = extension(rt)
     for i in 0..e.class_count { rt.end_class(e.class_count - 1 - i) }
     // Before it loads a new build, the editor takes the state of living nodes away while their class goes.
-    if rt.live() != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
+    if rt.live() != 0 {
+        // Godot itself never frees a sound that plays when the game quits, so only the others are a mistake in the game.
+        let (nodes, _) = rt.left()
+        if nodes != 0 { rt.reject(c"Some Blood nodes were never freed", c"shutdown") }
+        // Whatever is left can still be used or freed, so everything it needs stays until the program ends.
+        for i in 0..e.class_count {
+            let at = class_at(e, i)
+            at.write(ClassRecord { runtime: rt.userdata(), ..at.read() })
+        }
+        rt.close_door()
+        return
+    }
+    if sounds != 0 { rt.end_workers() }
     for i in 0..e.callback_count {
         let at = std.ffi.MutPtr.from_raw<VirtualRecord>(e.callbacks).add(i).raw()
         if std.ffi.Ptr.from_raw<VirtualRecord>(at).read().name != 0 { free_name(rt, at + std.mem.size_of<VirtualRecord>() - 16) }

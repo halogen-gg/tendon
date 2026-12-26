@@ -112,7 +112,7 @@ pub fn Runtime.drop_worker(rt: Runtime, state: u64) needs { std.Unsafe, godot.ra
     if base != 0 { rt.gone(base, state) }
 }
 
-/// When the extension stops. No other thread runs Blood any more.
+/// When the extension stops, and no other thread runs Blood any more.
 pub fn Runtime.end_workers(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     let at = rt.workers()
     while at != 0 {
