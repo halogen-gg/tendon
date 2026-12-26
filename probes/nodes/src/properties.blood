@@ -16,10 +16,10 @@ pub fn Level.set_music(me: godot.Resource, value: str) needs { godot.Godot } {
 }
 
 pub fn Level.sizes(me: godot.Resource) -> Vec<i32> needs { godot.Godot } {
-    match move me.as_object().get("sizes") { .PackedInt32Array { value } => value, _ => [] }
+    me.as_object().kept_packed_int32_array(0, "sizes")
 }
 pub fn Level.set_sizes(me: godot.Resource, value: Vec<i32>) needs { godot.Godot } {
-    me.as_object().set_packed_int32_array("sizes", value)
+    me.as_object().keep_packed_int32_array(0, "sizes", value)
 }
 
 pub fn Level.waves(me: godot.Resource) -> Vec<godot.Variant> needs { godot.Godot } {
@@ -116,8 +116,8 @@ pub fn Marker.set_links(me: godot.Node2D, value: Vec<godot.Variant>) needs { god
     me.as_object().set("links", godot.Variant.Array { value: value.clone() })
 }
 
-pub fn Marker.near(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 0) }
-pub fn Marker.set_near(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 0, nodes) }
+pub fn Marker.near(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 1) }
+pub fn Marker.set_near(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 1, nodes) }
 
 /// Runs `area` on another thread. `area_done` gets its result.
 pub fn Marker.start_area(me: godot.Node2D, radius: f64) needs { godot.Godot } {
@@ -162,11 +162,74 @@ pub fn Dragon.set_prey(me: godot.Node2D, value: str) needs { godot.Godot } {
     me.as_object().set("prey", godot.Variant.Text { value: value.clone() })
 }
 
-pub fn Flock.birds(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 1) }
-pub fn Flock.set_birds(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 1, nodes) }
+pub fn Flock.trail(me: godot.Node2D) -> Vec<godot.Vector2> needs { godot.Godot } {
+    me.as_object().kept_packed_vector2_array(2, "trail")
+}
+pub fn Flock.set_trail(me: godot.Node2D, value: Vec<godot.Vector2>) needs { godot.Godot } {
+    me.as_object().keep_packed_vector2_array(2, "trail", value)
+}
 
-pub fn Pack.leaders(me: godot.Node2D) -> Vec<godot.Node> needs { godot.Godot } { godot.Node.kept_list(me.as_object(), 2) }
-pub fn Pack.set_leaders(me: godot.Node2D, nodes: Vec<godot.Node>) needs { godot.Godot } { godot.Node.keep_list(me.as_object(), 2, nodes) }
+pub fn Flock.birds(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 3) }
+pub fn Flock.set_birds(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 3, nodes) }
+
+pub fn Pack.octets(me: godot.Node2D) -> Vec<u8> needs { godot.Godot } {
+    me.as_object().kept_packed_byte_array(4, "octets")
+}
+pub fn Pack.set_octets(me: godot.Node2D, value: Vec<u8>) needs { godot.Godot } {
+    me.as_object().keep_packed_byte_array(4, "octets", value)
+}
+
+pub fn Pack.counts(me: godot.Node2D) -> Vec<i32> needs { godot.Godot } {
+    me.as_object().kept_packed_int32_array(5, "counts")
+}
+pub fn Pack.set_counts(me: godot.Node2D, value: Vec<i32>) needs { godot.Godot } {
+    me.as_object().keep_packed_int32_array(5, "counts", value)
+}
+
+pub fn Pack.ids(me: godot.Node2D) -> Vec<i64> needs { godot.Godot } {
+    me.as_object().kept_packed_int64_array(6, "ids")
+}
+pub fn Pack.set_ids(me: godot.Node2D, value: Vec<i64>) needs { godot.Godot } {
+    me.as_object().keep_packed_int64_array(6, "ids", value)
+}
+
+pub fn Pack.halves(me: godot.Node2D) -> Vec<f32> needs { godot.Godot } {
+    me.as_object().kept_packed_float32_array(7, "halves")
+}
+pub fn Pack.set_halves(me: godot.Node2D, value: Vec<f32>) needs { godot.Godot } {
+    me.as_object().keep_packed_float32_array(7, "halves", value)
+}
+
+pub fn Pack.weights(me: godot.Node2D) -> Vec<f64> needs { godot.Godot } {
+    me.as_object().kept_packed_float64_array(8, "weights")
+}
+pub fn Pack.set_weights(me: godot.Node2D, value: Vec<f64>) needs { godot.Godot } {
+    me.as_object().keep_packed_float64_array(8, "weights", value)
+}
+
+pub fn Pack.corners(me: godot.Node2D) -> Vec<godot.Vector3> needs { godot.Godot } {
+    me.as_object().kept_packed_vector3_array(9, "corners")
+}
+pub fn Pack.set_corners(me: godot.Node2D, value: Vec<godot.Vector3>) needs { godot.Godot } {
+    me.as_object().keep_packed_vector3_array(9, "corners", value)
+}
+
+pub fn Pack.planes(me: godot.Node2D) -> Vec<godot.Vector4> needs { godot.Godot } {
+    me.as_object().kept_packed_vector4_array(10, "planes")
+}
+pub fn Pack.set_planes(me: godot.Node2D, value: Vec<godot.Vector4>) needs { godot.Godot } {
+    me.as_object().keep_packed_vector4_array(10, "planes", value)
+}
+
+pub fn Pack.tints(me: godot.Node2D) -> Vec<godot.Color> needs { godot.Godot } {
+    me.as_object().kept_packed_color_array(11, "tints")
+}
+pub fn Pack.set_tints(me: godot.Node2D, value: Vec<godot.Color>) needs { godot.Godot } {
+    me.as_object().keep_packed_color_array(11, "tints", value)
+}
+
+pub fn Pack.leaders(me: godot.Node2D) -> Vec<godot.Node> needs { godot.Godot } { godot.Node.kept_list(me.as_object(), 12) }
+pub fn Pack.set_leaders(me: godot.Node2D, nodes: Vec<godot.Node>) needs { godot.Godot } { godot.Node.keep_list(me.as_object(), 12, nodes) }
 
 pub fn Item.label(me: godot.Resource) -> str needs { godot.Godot } {
     match move me.as_object().get("label") { .Text { value } => value, _ => "" }

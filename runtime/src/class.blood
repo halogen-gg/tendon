@@ -577,7 +577,7 @@ pub fn Runtime.end_classes(rt: Runtime) needs { std.Unsafe, godot.raw.Calls } {
     }
     forget_job_records(rt)
     godot.Context.stop(rt.user())
-    rt.release(extension(rt).context.lists)
+    godot.Context.stop_lists(rt.user())
     // Also frees the block, in case Godot asks twice.
     rt.release(rt.user())
     rt.set_user(0)
@@ -606,8 +606,8 @@ pub fn begin_node(record: u64, old: u64) -> Option<Made> needs { std.Unsafe, god
         return .None
     }
     std.ffi.MutPtr.from_raw<Header>(block).write(Header { serial: maker, depth: 0, object_id: t.object_get_instance_id(object), class: class.id, object, kinds: class.kinds, apart: if class.apart != 0 { make_apart(rt, base, class) } else { 0 }, maker, buffers: 0 })
-    if class.kept != 0 { start_slots(rt, base, class, block + head + slots_at(class.size)) }
     if class.lists != 0 { start_lists(rt, class, block, block + lists_at(class)) }
+    if class.kept != 0 { start_slots(rt, base, class, block + head + slots_at(class.size), block + lists_at(class)) }
     // Godot ties an old object to what it gets back itself.
     if old == 0 { t.object_set_instance(object, record + NAME_AT, handle) }
     rt.part(base)

@@ -414,7 +414,7 @@ priv fn home_of(state: str) -> str {
 }
 
 /// The two functions a game uses for a property Godot keeps.
-priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str) -> str fails { GenError } {
+priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str, number: u64) -> str fails { GenError } {
     let parts = std.text.split(c.state, ".")
     let owner = parts[parts.len() - 1].clone()
     let me = if engine == "Object" { "me" } else { "me.as_object()" }
@@ -433,6 +433,10 @@ priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str) -> str f
     let get = "match move $me.get(\"${p.name}\") { .$case { value } => value, _ => $empty }"
     let set = "$me.set(\"${p.name}\", godot.Variant.$case { value: value.clone() })"
     if item != "" { set = "$me.set_${packed_name(p.ty)}(\"${p.name}\", value)" }
+    if item != "" && item != "str" {
+        get = "$me.kept_${packed_name(p.ty)}($number, \"${p.name}\")"
+        set = "$me.keep_${packed_name(p.ty)}($number, \"${p.name}\", value)"
+    }
     if kind == "OBJECT" {
         ty = "Option<godot.${p.ty}>"
         get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"
@@ -686,10 +690,11 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if kept && family.threads == 2 { fail GenError.Unsupported { why: "${c.name} has the property ${p.name}. Its methods run on other threads, where only numbers and plain values can be used" } }
                 let functions = if kept || family.threads != 0 { "functions" } else { "plain" }
                 register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $functions)\n")
-                if kept { accessors.push(accessor(c, family.engine, p, kind)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
+                if kept { accessors.push(accessor(c, family.engine, p, kind, next_list)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
                 register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", $functions)\n")
                 if kept { register.push("    rt.keep_value($next, $id, c\"$start\")\n") }
+                if packed_item(p.ty) != "" && packed_item(p.ty) != "str" { register.push("    rt.keep_array($id, $next_list, $next)\n"); next_list += 1 }
                 register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $shown, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
                 next += 2
             }

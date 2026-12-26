@@ -123,7 +123,26 @@ func _ready() -> void:
 		ring.set("info", ring.info)
 	check(ring.waves == [1], "setting a value to itself")
 
+	# A level that another thread made, and then reads again after the main thread did
+	var made: Array[TendonLevel] = []
+	var ready_made := Semaphore.new()
+	var go_on := Semaphore.new()
+	var before: Array[int] = []
+	var maker := Thread.new()
+	maker.start(func() -> int:
+		var own := TendonLevel.new()
+		own.sizes = PackedInt32Array([1, 2, 3, 4])
+		before.append(own.sizes_of(own))
+		made.append(own)
+		ready_made.post()
+		go_on.wait()
+		return own.add_wave(5))
+	ready_made.wait()
+	check(before == [4] and level.sizes_of(made[0]) == 4, "a list is read on the thread that made it, then on the main thread")
+
 	print("mistakes start")
+	go_on.post()
+	check(not maker.wait_to_finish() and made[0].sizes.size() == 4, "which has taken it over")
 	by_name.callv("set_icon", [self])
 	by_name.callv("set_waves", [5])
 	by_name.callv("set_waves", [])

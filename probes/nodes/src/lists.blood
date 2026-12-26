@@ -50,7 +50,29 @@ pub fn Flock.empty_then_trap(mut f: Flock, me: godot.Node2D) needs { godot.Godot
 /// What only code written by hand can try: to read its list, of `Node2D`, as another class.
 pub fn Flock.mix_up(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
     f.moved = -1
-    f.moved = godot.Sprite2D.kept_list(me.as_object(), 1).len().to_i64()
+    f.moved = godot.Sprite2D.kept_list(me.as_object(), 3).len().to_i64()
+}
+
+/// Packed arrays as properties are read and stored where Godot keeps them.
+pub fn Flock.lay_trail(mut f: Flock, me: godot.Node2D, count: i64) -> i64 needs { godot.Godot } {
+    let n = std.num.max(std.num.min(count, 10000), 0).to_u64()
+    Flock.set_trail(me, [godot.Vector2 { x: i.to_f64().to_f32(), y: 1.0 } for i in 0..n])
+    Flock.trail(me).len().to_i64()
+}
+pub fn Flock.shift_trail(mut f: Flock, me: godot.Node2D, by: godot.Vector2) -> i64 needs { godot.Godot } {
+    let points = Flock.trail(me)
+    for i in 0..points.len() { points[i] = points[i].plus(by) }
+    Flock.set_trail(me, points)
+    points.len().to_i64()
+}
+/// Another node's, also if that has none.
+pub fn Flock.trail_of(mut f: Flock, me: godot.Node2D, other: Option<godot.Node2D>) -> i64 needs { godot.Godot } {
+    if other is .Some(o) { Flock.trail(o).len().to_i64() } else { -1 }
+}
+pub fn Flock.lay_trail_then_trap(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    f.moved = -1
+    Flock.set_trail(me, [godot.Vector2 { x: 7.0, y: 7.0 }])
+    assert f.moved == 0
 }
 
 @derive(Copy)
@@ -67,4 +89,33 @@ pub fn Pack.names(mut p: Pack, me: godot.Node2D) -> str needs { godot.Godot } {
     let out = "${Flock.birds(me).len()}:"
     for l in Pack.leaders(me) { out.push(" ${if l.is_alive() { l.get_name() } else { "gone" }}") }
     out
+}
+/// Turns every list around. The result is how many items there are.
+pub fn Pack.turn_around(mut p: Pack, me: godot.Node2D) -> i64 needs { godot.Godot } {
+    let n: u64 = 0
+    let octets = Pack.octets(me)
+    n += octets.len()
+    Pack.set_octets(me, [octets[octets.len() - 1 - i] for i in 0..octets.len()])
+    let counts = Pack.counts(me)
+    n += counts.len()
+    Pack.set_counts(me, [counts[counts.len() - 1 - i] for i in 0..counts.len()])
+    let ids = Pack.ids(me)
+    n += ids.len()
+    Pack.set_ids(me, [ids[ids.len() - 1 - i] for i in 0..ids.len()])
+    let halves = Pack.halves(me)
+    n += halves.len()
+    Pack.set_halves(me, [halves[halves.len() - 1 - i] for i in 0..halves.len()])
+    let weights = Pack.weights(me)
+    n += weights.len()
+    Pack.set_weights(me, [weights[weights.len() - 1 - i] for i in 0..weights.len()])
+    let corners = Pack.corners(me)
+    n += corners.len()
+    Pack.set_corners(me, [corners[corners.len() - 1 - i] for i in 0..corners.len()])
+    let planes = Pack.planes(me)
+    n += planes.len()
+    Pack.set_planes(me, [planes[planes.len() - 1 - i] for i in 0..planes.len()])
+    let tints = Pack.tints(me)
+    n += tints.len()
+    Pack.set_tints(me, [tints[tints.len() - 1 - i] for i in 0..tints.len()])
+    n.to_i64()
 }

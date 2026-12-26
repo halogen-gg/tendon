@@ -26,6 +26,10 @@ pub fn Level.add_wave(mut l: Level, me: godot.Resource, size: i64) -> i64 needs 
     Level.sizes(me).len().to_i64()
 }
 
+pub fn Level.sizes_of(mut l: Level, me: godot.Resource, other: Option<godot.Resource>) -> i64 needs { godot.Godot } {
+    if other is .Some(o) { Level.sizes(o).len().to_i64() } else { -1 }
+}
+
 pub fn Level.finish(mut l: Level, me: godot.Resource) needs { godot.Godot } {
     Level.set_title(me, "${Level.title(me)} (done)")
 }

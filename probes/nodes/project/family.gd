@@ -5,6 +5,15 @@ var checks := 0
 var failures := 0
 
 
+class Watched extends TendonPack:
+	var asked: Array[StringName] = []
+	func _get(property: StringName) -> Variant:
+		asked.append(property)
+		return null
+	func _set(property: StringName, _value: Variant) -> bool:
+		asked.append(property)
+		return false
+
 func check(ok: bool, what: String, got: Variant = null) -> void:
 	checks += 1
 	if not ok:
@@ -160,13 +169,62 @@ func _ready() -> void:
 	check(range(3000).all(func(i: int) -> bool: return flocks[i].size() == (i % 7 if i % 2 else 9)), "thousands keep apart, also in memory that was used before")
 	for f in flocks:
 		f.free()
+	# Packed arrays as properties, next to the lists of nodes
+	check(flock.trail.is_empty() and flock.lay_trail(3) == 3 and flock.trail == PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(2, 1)]), "Blood stores an array where Godot keeps it", flock.trail)
+	var held := flock.trail
+	check(flock.shift_trail(Vector2(10, 0)) == 3 and held[0] == Vector2(0, 1) and flock.trail[0] == Vector2(10, 1), "a script that holds the old one keeps it", [held, flock.trail])
+	held = flock.trail
+	held[1] = Vector2.ZERO
+	held.append(Vector2.ZERO)
+	check(flock.trail_of(flock) == 4 and flock.trail[1] == Vector2.ZERO and flock.shift_trail(Vector2.ZERO) == 4, "until then it is the same array, as with a variable of a script", flock.trail)
+	flock.trail = held
+	check(flock.trail_of(flock) == 4 and flock.shift_trail(Vector2.ONE) == 4 and held[1] == Vector2.ZERO and flock.trail[1] == Vector2.ONE, "Blood sees what a script stores, and doesn't change the script's")
+	check([5, 5000, 0, 1].all(func(n: int) -> bool: return flock.lay_trail(n) == n and flock.trail.size() == n), "it can grow, shrink and be empty")
+	var twin: TendonFlock = flock.duplicate()
+	twin.shift_trail(Vector2(5, 5))
+	check(twin.trail == PackedVector2Array([Vector2(5, 6)]) and flock.trail == PackedVector2Array([Vector2(0, 1)]), "a copy of the node has its own", [twin.trail, flock.trail])
+	twin.free()
+	var bags := {
+		"octets": PackedByteArray([1, 2, 255]), "counts": PackedInt32Array([-1, 2]), "ids": PackedInt64Array([1 << 40, -3]),
+		"halves": PackedFloat32Array([0.5, 1.5]), "weights": PackedFloat64Array([0.1, 1e300, -2.0]), "corners": PackedVector3Array([Vector3(1, 2, 3), Vector3(4, 5, 6)]),
+		"planes": PackedVector4Array([Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8)]), "tints": PackedColorArray([Color.RED, Color(0, 0.25, 0.5, 0.75), Color.BLUE])}
+	var full := TendonPack.new()
+	for key: String in bags:
+		full.set(key, bags[key])
+	full.lay_trail(4)
+	full.fill(6)
+	full.follow(full)
+	check(full.turn_around() == 19, "every kind of packed array of numbers", full.turn_around())
+	full.turn_around()
+	for key: String in bags:
+		var turned: Variant = bags[key].duplicate()
+		turned.reverse()
+		check(full.get(key) == turned and typeof(full.get(key)) == typeof(turned), "%s are turned around" % key, full.get(key))
+	check(full.size() == 6 and full.trail.size() == 4 and full.follow(null) == 1 and flock.trail_of(full) == 4, "next to the lists of the parent and those of nodes")
+	full.free()
+	# Godot asks a script first, so this one sees every access that goes through Godot.
+	var watched := Watched.new()
+	for key: String in bags:
+		watched.set(key, bags[key])
+	watched.lay_trail(3)
+	watched.asked.clear()
+	check(watched.turn_around() == 19 and watched.shift_trail(Vector2.ONE) == 3 and watched.asked.is_empty(), "Blood doesn't ask Godot for them", watched.asked)
+	watched.free()
+	var bytes := OS.get_static_memory_usage()
+	for i in 1000:
+		var f := TendonPack.new()
+		f.lay_trail(1000)
+		f.octets = bags.octets
+		f.turn_around()
+		f.free()
+	check(OS.get_static_memory_usage() - bytes < 100000, "all are freed with their node", OS.get_static_memory_usage() - bytes)
 	var wrong: Array[int] = [0]
 	var lock := Mutex.new()
 	var work := func(n: int) -> void:
 		for i in 200:
 			var f := TendonPack.new()
 			f.fill(n + 1)
-			if f.size() != n + 1 or f.follow(f) != 1:
+			if f.size() != n + 1 or f.follow(f) != 1 or f.lay_trail(n) != n or f.shift_trail(Vector2.ONE) != n or f.trail.size() != n:
 				lock.lock()
 				wrong[0] += 1
 				lock.unlock()
@@ -201,9 +259,12 @@ func _ready() -> void:
 	birds[11].free()
 	flock.fly_blindly()
 	check(birds[10].position == Vector2(103, 2) and birds[12].position == Vector2(3, 2) and flock.fly(Vector2.ZERO) == 189, "using a freed node from a list ends the callback", [birds[10].position, birds[12].position])
+	flock.lay_trail_then_trap()
+	check(flock.trail == PackedVector2Array([Vector2(7, 7)]) and flock.lay_trail(2) == 2, "an array that was stored before a trap stays, as with other properties")
 	flock.mix_up()
 	check(flock.fly(Vector2.ZERO) == 248, "a list can't be read as another class")
 	var plain := Node2D.new()
+	check(flock.trail_of(plain) == 0 and flock.trail_of(dragon) == 0, "a node without the property has an empty array")
 	flock.look_into(plain)
 	flock.look_into(dragon)
 	check(flock.fly(Vector2.ZERO) == 307, "a node of another class has no such list")

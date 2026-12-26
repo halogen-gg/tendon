@@ -119,11 +119,13 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"")
     rt.add_method(11, 2, c"set_places", c"TendonCrowd.places", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(10, 2, c"")
+    rt.keep_array(2, 0, 10)
     rt.add_property(2, c"places", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"", 0, c"", c"set_places", c"get_places")
     rt.add_method(12, 2, c"get_speeds", c"TendonCrowd.speeds", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"")
     rt.add_method(13, 2, c"set_speeds", c"TendonCrowd.speeds", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(12, 2, c"")
+    rt.keep_array(2, 1, 12)
     rt.add_property(2, c"speeds", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"", 0, c"", c"set_speeds", c"get_speeds")
 }
 

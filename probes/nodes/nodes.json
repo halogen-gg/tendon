@@ -118,6 +118,7 @@
         { "name": "next", "type": "Resource" }
       ],
       "methods": [
+        { "name": "sizes_of", "arguments": [{ "name": "other", "type": "Resource" }], "returns": "int" },
         { "name": "add_wave", "arguments": [{ "name": "size", "type": "int" }], "returns": "int" },
         { "name": "describe", "returns": "String" },
         { "name": "clear" },
@@ -189,7 +190,12 @@
       "methods": [{ "name": "summary", "returns": "String" }, { "name": "power", "returns": "int" }] },
     { "name": "TendonFlock", "parent": "Node2D", "state": "nodes.Flock",
       "lists": [{ "name": "birds", "type": "Node2D" }],
+      "properties": [{ "name": "trail", "type": "PackedVector2Array" }],
       "methods": [
+        { "name": "lay_trail", "arguments": [{ "name": "count", "type": "int" }], "returns": "int" },
+        { "name": "shift_trail", "arguments": [{ "name": "by", "type": "Vector2" }], "returns": "int" },
+        { "name": "trail_of", "arguments": [{ "name": "other", "type": "Node2D" }], "returns": "int" },
+        { "name": "lay_trail_then_trap" },
         { "name": "gather", "returns": "int" },
         { "name": "fly", "arguments": [{ "name": "by", "type": "Vector2" }], "returns": "int" },
         { "name": "fly_blindly" },
@@ -202,7 +208,9 @@
       ] },
     { "name": "TendonPack", "parent": "TendonFlock", "state": "nodes.Pack",
       "lists": [{ "name": "leaders", "type": "Node" }],
-      "methods": [{ "name": "follow", "arguments": [{ "name": "leader", "type": "Node" }], "returns": "int" }, { "name": "names", "returns": "String" }] },
+      "properties": [{ "name": "octets", "type": "PackedByteArray" }, { "name": "counts", "type": "PackedInt32Array" }, { "name": "ids", "type": "PackedInt64Array" }, { "name": "halves", "type": "PackedFloat32Array" }, { "name": "weights", "type": "PackedFloat64Array" }, { "name": "corners", "type": "PackedVector3Array" }, { "name": "planes", "type": "PackedVector4Array" }, { "name": "tints", "type": "PackedColorArray" }],
+      "methods": [
+        { "name": "turn_around", "returns": "int" },{ "name": "follow", "arguments": [{ "name": "leader", "type": "Node" }], "returns": "int" }, { "name": "names", "returns": "String" }] },
     { "name": "TendonItem", "parent": "Resource", "state": "nodes.Item", "tool": true,
       "properties": [{ "name": "price", "type": "int" }, { "name": "label", "type": "String", "default": "item" }],
       "methods": [{ "name": "worth", "returns": "int" }] },

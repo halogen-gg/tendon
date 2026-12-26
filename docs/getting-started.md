@@ -120,6 +120,9 @@ could read, also of other nodes:
 
 If a callback fails, changes to these values stay, unlike changes to the struct.
 
+A packed array of numbers, vectors or colors is quick to read and store, also a small one, because Blood doesn't ask Godot
+for it. So a script's `_get` and `_set` aren't called for that.
+
 ### Lists of nodes
 
 The struct can hold one node, such as a `godot.Node2D`, but not a list of them. For that, name the list in nodes.json:

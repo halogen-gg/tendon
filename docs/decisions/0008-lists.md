@@ -52,7 +52,7 @@ pub fn Flock.fly(mut f: Flock, me: godot.Node2D, by: godot.Vector2) -> i64 needs
 
 - Each list has a record behind the state, after the text and lists in properties, and its ids in memory of their own.
   Godot has no way from a handle to that record without a method that scripts would see too. So the runtime has a table with
-  1,024 chains, by the node's id. It has the lock that the table of nodes has, since threads can make nodes.
+  chains, by the node's id. It grows with the number of lists. It has the lock that the table of nodes has, since threads can make nodes.
 - Generated code in a game has no `std.Unsafe` and can't make a `Node2D` from a number. So each class of nodes in `godot` has
   the two functions `kept_list` and `keep_list`. The first list that is stored decides the class, and a call with another one
   is refused with an error.

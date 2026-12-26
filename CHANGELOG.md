@@ -2,6 +2,15 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Blood code reads and stores a property that is a packed array of numbers, vectors or colors without going through Godot. Up
+  to 100 items, that is about 3 times as fast or more on Windows, and 2 to 3 times on Linux. If a script on the node has
+  `_get` or `_set`, it no longer sees these reads and changes. It still sees those from scripts and the inspector
+- Finding a [list of nodes](docs/getting-started.md#lists-of-nodes) no longer gets slow in a game with tens of thousands of them
+- Fixed: when several threads made nodes with such lists at the same time, a list could in theory get lost or stop the game.
+  A development version stopped because of it. We couldn't make it happen in 1.5.0
+
 ## 1.5.0
 
 Works with the same Godot and Blood versions as 1.4.2, but Blood has a second patch. Follow

@@ -256,6 +256,10 @@ priv fn packed_operations(containers: Vec<Container>, mut service: str, mut laye
         // A Variant made from a list that somebody else keeps.
         service.push("    priv fn put_variant_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>);\n")
         layer.push("    fn put_variant_$name(frame: u64, slot: u64, at: u64, value: Vec<${c.item}>) { point(frame, slot, at); let b = Context.reserve(base, 16); write_$how(base, $kind, b, value); wrap(base, frame + at, b, $kind) }\n")
+        if c.item != "str" {
+            service.push("    priv fn slot_$name(id: u64, number: u64) -> u64;\n    priv fn read_slot_$name(slot: u64) -> Vec<${c.item}>;\n    priv fn write_slot_$name(slot: u64, value: Vec<${c.item}>);\n")
+            layer.push("    fn slot_$name(id: u64, number: u64) -> u64 { find_slot(base, id, number, $kind) }\n    fn read_slot_$name(slot: u64) -> Vec<${c.item}> { read_slot<${c.item}>(base, slot, $kind) }\n    fn write_slot_$name(slot: u64, value: Vec<${c.item}>) { write_slot<${c.item}>(base, slot, $kind, value) }\n")
+        }
         first.push("    if kind == $kind { return if write { t.${name}_operator_index(at, 0) } else { t.${name}_operator_index_const(at, 0) } }\n")
     }
 }
@@ -307,6 +311,9 @@ priv fn emit_list_setters(containers: Vec<Container>, class: str, mut out: str) 
         let name = packed_name(c.name)
         out.push("/// `set` with a list as it is.\n")
         out.push(body.replace(head, "pub fn Object.set_$name(this: Object, property: str, value: Vec<${c.item}>)").replace("Godot.put_variant(", "Godot.put_variant_$name("))
+        if c.item == "str" { continue }
+        out.push("/// For the functions that `build` writes for a property.\npub fn Object.kept_$name(this: Object, number: u64, property: str) -> Vec<${c.item}> needs { Godot } {\n    let slot = Godot.slot_$name(this.id, number)\n    if slot != 0 { return Godot.read_slot_$name(slot) }\n    match move this.get(property) { .${c.name} { value } => value, _ => [] }\n}\n")
+        out.push("pub fn Object.keep_$name(this: Object, number: u64, property: str, value: Vec<${c.item}>) needs { Godot } {\n    let slot = Godot.slot_$name(this.id, number)\n    if slot != 0 { Godot.write_slot_$name(slot, value) } else { this.set_$name(property, value) }\n}\n")
     }
 }
 

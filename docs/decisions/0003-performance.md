@@ -259,7 +259,32 @@ again for a block of at least half their size. Ns per node for 10,000 nodes on W
 - Blood can't test traps on Windows: `expect_trap` returns without doing anything there. We tested the check behind it
   directly, and saw it trap in a run by hand.
 
-We also tried to store lists in place, without asking Godot. That helped small lists, but not this. It is planned separately.
+We also tried to store lists in place, without asking Godot. That helped small lists, but not this. See the next section.
+
+## Packed arrays are read and stored in place
+
+Date: 2026-12-25
+
+`Crowd.places(me)` used to be `Object.get`, and `set_places` was `Object.set`. Godot then looked for the property by name and
+called our getter. Now Blood finds the array itself, through the table that [lists of nodes](0008-lists.md) use, and writes
+into the memory that is there. If a script holds the same array, Godot copies it first. Ns for a `Vector2` array, 1.5.0 and
+now, in turns:
+
+| Items | Read, Windows | Store, Windows | Read, Linux | Store, Linux |
+|---|---|---|---|---|
+| 4 | 134 to 32 | 202 to 62 | 107 to 35 | 117 to 45 |
+| 100 | 157 to 53 | 217 to 72 | 127 to 51 | 128 to 54 |
+| 1,000 | 285 to 175 | 363 to 160 | 238 to 141 | 271 to 140 |
+| 10,000 | 1,421 to 1,316 | 2,579 to 1,526 | 1,447 to 1,421 | 2,474 to 1,526 |
+
+- **The table grows.** With 1,024 chains for any number of lists, reading from 50,000 nodes in turn took 838 ns instead of the
+  396 in 1.5.0. With at least as many chains as lists it takes 202, and 354 in 1.5.0 in the same run.
+- **It costs something:** a node with two such properties takes up to 18% longer to make and up to 13% longer to free. Other
+  classes don't change.
+- **What Godot refuses is still refused.** If this thread may not use the object, or not yet, the old way through Godot is taken.
+- Text, `Array`, `Dictionary` and `PackedStringArray` still go through Godot.
+- In a trial, `_process` on every node was 3.5% slower on Linux, though its machine code was the same. An unused function
+  added to the old version moved it by up to 2.8%. In the final build the two are equal.
 
 ## Linux libraries built on Windows
 

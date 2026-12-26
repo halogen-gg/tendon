@@ -36,6 +36,15 @@ pub fn Runtime.keep_list(rt: Runtime, class: u64, number: u64) needs { std.Unsaf
     owner.write(ClassRecord { room: room_for(owner.read()), ..owner.read() })
 }
 
+/// The same for a packed array that is a property, right after `keep_value`. `getter` is its getter.
+pub fn Runtime.keep_array(rt: Runtime, class: u64, number: u64, getter: u64) needs { std.Unsafe, godot.raw.Calls } {
+    rt.keep_list(class, number)
+    let at = std.ffi.MutPtr.from_raw<MethodRecord>(extension(rt).methods).add(getter)
+    let wanted = at.read().wanted
+    wanted[0] = class_at(extension(rt), class).read().lists
+    at.write(MethodRecord { wanted, ..at.read() })
+}
+
 /// Gives the node whose header is at `node` its lists. `at` is where they start.
 priv fn start_lists(rt: Runtime, class: ClassRecord, node: u64, at: u64) needs { std.Unsafe, godot.raw.Calls } {
     let done: u64 = 0
@@ -44,13 +53,12 @@ priv fn start_lists(rt: Runtime, class: ClassRecord, node: u64, at: u64) needs {
         start_lists(rt, above, node, at)
         done = above.lists
     }
+    if class.lists == done { return }
     let id = std.ffi.Ptr.from_raw<Header>(node).read().object_id
-    for i in done..class.lists {
-        godot.Context.add_list(rt.user(), at + i * std.mem.size_of<godot.KeptList>(), id, class.first_list + (i - done), node + MAKER_AT)
-    }
+    godot.Context.add_lists(rt.user(), at + done * std.mem.size_of<godot.KeptList>(), class.lists - done, id, class.first_list, node + MAKER_AT)
 }
 priv fn end_lists(rt: Runtime, class: ClassRecord, at: u64) needs { std.Unsafe, godot.raw.Calls } {
-    for i in 0..class.lists { godot.Context.end_list(rt.user(), at + i * std.mem.size_of<godot.KeptList>()) }
+    godot.Context.end_lists(rt.user(), at, class.lists)
 }
 
 /// Makes the getter `id` and the setter after it use a slot of the class. `text` is what a `String`
@@ -80,11 +88,11 @@ priv fn from_variant(rt: Runtime, kind: i32, value: u64, variant: u64) needs { s
 }
 
 /// Gives every slot of a new node its first value. `slots` is where they start, those of the classes above first.
-priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64) needs { std.Unsafe, godot.raw.Calls } {
+priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64, lists: u64) needs { std.Unsafe, godot.raw.Calls } {
     let done: u64 = 0
     if class.above != 0 {
         let above = class_at(extension(rt), class.above - 1).read()
-        start_slots(rt, base, above, slots)
+        start_slots(rt, base, above, slots, lists)
         done = above.kept
     }
     if class.kept == done { return }
@@ -99,6 +107,7 @@ priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64) need
         for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
         if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) { godot.make(base, cell, m.returns) }
         to_variant(rt, m.returns, slots + done * SLOT, cell)
+        if m.wanted[0] != 0 { godot.Context.point_list(lists + (m.wanted[0] - 1) * std.mem.size_of<godot.KeptList>(), m.returns, slots + done * SLOT) }
         drop_cell(base, cell, m.returns)
         done += 1
     }

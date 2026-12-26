@@ -538,62 +538,130 @@ pub const SUPPORT: str = """
     }
 
     // Lists of nodes that a class keeps, which Godot doesn't know about. Each has a `KeptList` behind the state of its
-    // node, found by the node's id. The lock is the runtime's, held only while the chains are read or changed. Nothing
-    // under it can trap.
+    // node, found by the node's id and its number. The lock is the runtime's, held only while the chains are read or
+    // changed. Nothing under it can trap.
 
     @repr(C)
     @derive(Copy)
     pub struct KeptList {
-        /// The next one in the same chain, or 0.
+        /// The next one in the same chain, or 0. Other threads change it under the lock, so nobody may write a whole record back
+        /// without it. The rest belongs to the thread that uses the node.
         next: u64
         id: u64
         number: u64
         /// Address of the number of the thread that made the node, 0 once the main thread uses it.
         maker: u64
         /// The class of the nodes in it, as the `CLASS_NAMES` count, from 1. The first list that is kept decides it.
+        /// Or `IN_SLOT` and a `VARIANT_TYPE_*`, for a packed array that is a property. Then `items` is the address of its Variant.
         kind: u64
         count: u64
         capacity: u64
         /// Their ids.
         items: u64
     }
-    /// The chains follow.
+    /// Where `kind` is in a `KeptList`, in words. `count`, `capacity` and `items` follow.
+    const KIND_AT: u64 = 4
+
+    /// The first chains follow. There are always at least as many as lists, so that finding one takes the same time in a
+    /// large game. `chains` is where they are and `mask` how many, less one. Both change, so they are read under the lock.
     @repr(C)
     @derive(Copy)
-    priv struct Lists { lock: u64, take: u64, give: u64, main_thread: u64 }
+    priv struct Lists { lock: u64, take: u64, give: u64, main_thread: u64, chains: u64, mask: u64, count: u64 }
     const CHAINS: u64 = 1024
-    pub const LISTS_BYTES: u64 = 32 + CHAINS * 8
+    pub const LISTS_BYTES: u64 = std.mem.size_of<Lists>() + CHAINS * 8
 
     /// `at` is memory for `LISTS_BYTES`, zeroed. On the main thread, before other threads have a context.
     pub fn Context.start_lists(base: u64, at: u64, lock: u64, take: u64, give: u64) needs { std.Unsafe } {
-        std.ffi.MutPtr.from_raw<Lists>(at).write(Lists { lock, take, give, main_thread: std.perf.thread_id() })
+        std.ffi.MutPtr.from_raw<Lists>(at).write(Lists { lock, take, give, main_thread: std.perf.thread_id(), chains: at + std.mem.size_of<Lists>(), mask: CHAINS - 1, count: 0 })
         word(base).write_at(LISTS_AT, at)
     }
-    /// Where the chain for an id starts. Ids of objects that exist differ in their low bits.
-    priv fn chain(lists: u64, id: u64) -> u64 { lists.wrapping_add(32).wrapping_add((id & (CHAINS - 1)).wrapping_mul(8)) }
+    /// Frees all of it.
+    pub fn Context.stop_lists(base: u64) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        if c.lists == 0 { return }
+        let l = std.ffi.Ptr.from_raw<Lists>(c.lists).read()
+        if l.mask != CHAINS - 1 { c.table.mem_free2(l.chains, 0) }
+        c.table.mem_free2(c.lists, 0)
+    }
+    /// Where the chain for a list starts, under the lock. Ids of objects that exist differ in their low bits.
+    priv fn chain(lists: u64, id: u64, number: u64) -> u64 needs { std.Unsafe } {
+        let l = std.ffi.load_unchecked<Lists>(lists)
+        l.chains.wrapping_add((id.wrapping_add(number) & l.mask).wrapping_mul(8))
+    }
+    /// Twice as many chains, under the lock. Without the memory for them, the old ones just get longer.
+    priv fn more_chains(base: u64, lists: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let old = std.ffi.load_unchecked<Lists>(lists)
+        let before = old.mask.wrapping_add(1)
+        let chains = t.mem_alloc2(std.ffi.CSize.from_u64(before.wrapping_mul(16)), 0)
+        if chains == 0 { return }
+        let i: u64 = 0
+        while i < before.wrapping_mul(2) { std.ffi.store_unchecked<u64>(chains.wrapping_add(i.wrapping_mul(8)), 0); i = i.wrapping_add(1) }
+        std.ffi.store_unchecked<Lists>(lists, Lists { chains, mask: before.wrapping_mul(2).wrapping_sub(1), ..old })
+        i = 0
+        while i < before {
+            let at = std.ffi.load_unchecked<u64>(old.chains.wrapping_add(i.wrapping_mul(8)))
+            while at != 0 {
+                let k = std.ffi.load_unchecked<KeptList>(at)
+                let first = chain(lists, k.id, k.number)
+                std.ffi.store_unchecked<u64>(at, std.ffi.load_unchecked<u64>(first))
+                std.ffi.store_unchecked<u64>(first, at)
+                at = k.next
+            }
+            i = i.wrapping_add(1)
+        }
+        if before != CHAINS { t.mem_free2(old.chains, 0) }
+    }
+    priv fn count_lists(lists: u64, by: u64) -> Lists needs { std.Unsafe } {
+        let l = std.ffi.load_unchecked<Lists>(lists)
+        let now = Lists { count: l.count.wrapping_add(by), ..l }
+        std.ffi.store_unchecked<Lists>(lists, now)
+        now
+    }
 
-    /// An empty list for a new node, at `at`.
-    pub fn Context.add_list(base: u64, at: u64, id: u64, number: u64, maker: u64) needs { std.Unsafe, raw.Calls } {
+    /// `count` empty lists for a new node, one after the other from `at`. `number` is that of the first.
+    pub fn Context.add_lists(base: u64, at: u64, count: u64, id: u64, number: u64, maker: u64) needs { std.Unsafe, raw.Calls } {
         let lists = context(base).lists
         let l = std.ffi.Ptr.from_raw<Lists>(lists).read()
-        let first = chain(lists, id)
         raw.Calls.call_ptr_destructor(l.take, l.lock)
-        std.ffi.store_unchecked<KeptList>(at, KeptList { next: std.ffi.load_unchecked<u64>(first), id, number, maker, kind: 0, count: 0, capacity: 0, items: 0 })
-        std.ffi.store_unchecked<u64>(first, at)
+        let now = count_lists(lists, count)
+        if now.count > now.mask.wrapping_add(1) { more_chains(base, lists) }
+        let i: u64 = 0
+        while i < count {
+            let here = at.wrapping_add(i.wrapping_mul(std.mem.size_of<KeptList>()))
+            let own = number.wrapping_add(i)
+            let first = chain(lists, id, own)
+            std.ffi.store_unchecked<KeptList>(here, KeptList { next: std.ffi.load_unchecked<u64>(first), id, number: own, maker, kind: 0, count: 0, capacity: 0, items: 0 })
+            std.ffi.store_unchecked<u64>(first, here)
+            i = i.wrapping_add(1)
+        }
         raw.Calls.call_ptr_destructor(l.give, l.lock)
     }
-    pub fn Context.end_list(base: u64, at: u64) needs { std.Unsafe, raw.Calls } {
+    /// Takes all `count` lists of a node away.
+    pub fn Context.end_lists(base: u64, at: u64, count: u64) needs { std.Unsafe, raw.Calls } {
+        if count == 0 { return }
         let lists = context(base).lists
         let l = std.ffi.Ptr.from_raw<Lists>(lists).read()
-        let gone = std.ffi.Ptr.from_raw<KeptList>(at).read()
         raw.Calls.call_ptr_destructor(l.take, l.lock)
-        // `next` comes first in each, so the start of the chain can be treated like one.
-        let before = chain(lists, gone.id)
-        let here = std.ffi.load_unchecked<u64>(before)
-        while here != 0 && here != at { before = here; here = std.ffi.load_unchecked<u64>(before) }
-        if here == at { std.ffi.store_unchecked<u64>(before, std.ffi.load_unchecked<u64>(at)) }
+        let i: u64 = 0
+        while i < count {
+            let gone = at.wrapping_add(i.wrapping_mul(std.mem.size_of<KeptList>()))
+            let k = std.ffi.load_unchecked<KeptList>(gone)
+            // `next` comes first in each, so the start of the chain can be treated like one.
+            let before = chain(lists, k.id, k.number)
+            let here = std.ffi.load_unchecked<u64>(before)
+            while here != 0 && here != gone { before = here; here = std.ffi.load_unchecked<u64>(before) }
+            if here == gone {
+                std.ffi.store_unchecked<u64>(before, k.next)
+                let _ = count_lists(lists, 0xFFFF_FFFF_FFFF_FFFF)
+            }
+            i = i.wrapping_add(1)
+        }
         raw.Calls.call_ptr_destructor(l.give, l.lock)
-        if gone.items != 0 { context(base).table.mem_free2(gone.items, 0) }
+        for n in 0..count {
+            let k = std.ffi.Ptr.from_raw<KeptList>(at).read_at(n)
+            if k.items != 0 && k.kind < IN_SLOT { context(base).table.mem_free2(k.items, 0) }
+        }
     }
 
     /// The `KeptList` with this number of a node. Ends the callback if there is none, or if it has another class in it.
@@ -605,7 +673,7 @@ pub const SUPPORT: str = """
             let l = std.ffi.Ptr.from_raw<Lists>(c.lists).read()
             main = l.main_thread == std.perf.thread_id()
             raw.Calls.call_ptr_destructor(l.take, l.lock)
-            at = std.ffi.load_unchecked<u64>(chain(c.lists, id))
+            at = std.ffi.load_unchecked<u64>(chain(c.lists, id, number))
             while at != 0 {
                 let k = std.ffi.load_unchecked<KeptList>(at)
                 if k.id == id && k.number == number { break }
@@ -621,15 +689,75 @@ pub const SUPPORT: str = """
         if list.kind != 0 && list.kind != kind { refuse(c.table, c"This list keeps nodes of another class", c"lists") }
         at
     }
+    pub const IN_SLOT: u64 = 1048576
+    /// Notes where a property with a packed array is.
+    pub fn Context.point_list(at: u64, kind: i32, slot: u64) needs { std.Unsafe } {
+        word(at).write_at(KIND_AT, IN_SLOT + kind.to_u64())
+        word(at).write_at(KIND_AT + 3, slot)
+    }
+    /// The address of such a Variant. Or 0 if Godot has to be asked: the node isn't one of ours, such as the editor's stand-in
+    /// for it, or this thread may not use it, or not yet. Then the property's getter or setter does or says what is needed.
+    priv fn find_slot(base: u64, id: u64, number: u64, kind: i32) -> u64 needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        if c.lists == 0 { return 0 }
+        let l = std.ffi.Ptr.from_raw<Lists>(c.lists).read()
+        raw.Calls.call_ptr_destructor(l.take, l.lock)
+        let at = std.ffi.load_unchecked<u64>(chain(c.lists, id, number))
+        while at != 0 {
+            let k = std.ffi.load_unchecked<KeptList>(at)
+            if k.id == id && k.number == number { break }
+            at = k.next
+        }
+        raw.Calls.call_ptr_destructor(l.give, l.lock)
+        if at == 0 { return 0 }
+        let list = std.ffi.Ptr.from_raw<KeptList>(at).read()
+        if list.kind != IN_SLOT + kind.to_u64() { return 0 }
+        let maker = if l.main_thread == std.perf.thread_id() { 0 } else { std.perf.thread_id() | (1u64 << 63) }
+        if word(list.maker).read() != maker { return 0 }
+        // It holds nothing if Godot ran out of memory in `write_slot`.
+        if c.table.variant_get_type(list.items) != kind { return 0 }
+        list.items
+    }
+    priv fn read_slot<T: std.Copy>(base: u64, slot: u64, kind: i32) -> Vec<T> needs { std.Unsafe, raw.Calls } {
+        let b = unwrap(base, slot, kind)
+        let value = read_items<T>(base, kind, b)
+        end(base, b, kind)
+        Context.give_back(base, b)
+        value
+    }
+    /// Writes into the array that is there. If anybody else has it, Godot makes a copy at the first write.
+    priv fn write_slot<T: std.Copy>(base: u64, slot: u64, kind: i32, list: Vec<T>) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let b = unwrap(base, slot, kind)
+        t.variant_destroy(slot)
+        t.variant_new_nil(slot)
+        if length(base, kind, b) != list.len() { resize(base, kind, b, list.len()) }
+        if list.len() != 0 {
+            let to = first_item(t, kind, b, true)
+            for i in 0..list.len() {
+                let item = list[i]
+                std.ffi.store_unchecked<T>(to, move item)
+                to = to.wrapping_add(std.mem.size_of<T>())
+            }
+        }
+        wrap(base, slot, b, kind)
+    }
     /// Gives a list room for `count` ids, which the caller then writes.
     priv fn size_list(base: u64, at: u64, kind: u64, count: u64) needs { std.Unsafe, raw.Calls } {
         let t = context(base).table
-        let to = std.ffi.MutPtr.from_raw<KeptList>(at)
-        let old = to.read()
-        if count <= old.capacity { to.write(KeptList { kind, count, ..old }); return }
+        let to = word(at)
+        let old = std.ffi.Ptr.from_raw<KeptList>(at).read()
+        if count <= old.capacity {
+            to.write_at(KIND_AT, kind)
+            to.write_at(KIND_AT + 1, count)
+            return
+        }
         let items = t.mem_alloc2(std.ffi.CSize.from_u64(count * 8), 0)
         if items == 0 { refuse(t, c"Out of memory", c"lists") }
-        to.write(KeptList { kind, count, capacity: count, items, ..old })
+        to.write_at(KIND_AT, kind)
+        to.write_at(KIND_AT + 1, count)
+        to.write_at(KIND_AT + 2, count)
+        to.write_at(KIND_AT + 3, items)
         if old.items != 0 { t.mem_free2(old.items, 0) }
     }
 

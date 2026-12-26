@@ -2,15 +2,15 @@
 namespace crowd
 
 pub fn Crowd.places(me: godot.Node) -> Vec<godot.Vector2> needs { godot.Godot } {
-    match move me.as_object().get("places") { .PackedVector2Array { value } => value, _ => [] }
+    me.as_object().kept_packed_vector2_array(0, "places")
 }
 pub fn Crowd.set_places(me: godot.Node, value: Vec<godot.Vector2>) needs { godot.Godot } {
-    me.as_object().set_packed_vector2_array("places", value)
+    me.as_object().keep_packed_vector2_array(0, "places", value)
 }
 
 pub fn Crowd.speeds(me: godot.Node) -> Vec<godot.Vector2> needs { godot.Godot } {
-    match move me.as_object().get("speeds") { .PackedVector2Array { value } => value, _ => [] }
+    me.as_object().kept_packed_vector2_array(1, "speeds")
 }
 pub fn Crowd.set_speeds(me: godot.Node, value: Vec<godot.Vector2>) needs { godot.Godot } {
-    me.as_object().set_packed_vector2_array("speeds", value)
+    me.as_object().keep_packed_vector2_array(1, "speeds", value)
 }
