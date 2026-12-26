@@ -173,6 +173,50 @@ The two guards are an estimate, from the version written by hand in Blood. Media
   in the generated code and not in a helper. The gate fails if the guard comes back.
 - Making a node keeps its guard, because it runs the game's `new`.
 
+## Where the time to move nodes goes
+
+Date: 2026-12-25
+
+Moving 10,000 nodes takes 1.3 to 2.1 times as long as in C. We added methods and classes that do only some of the steps to a
+copy of the benchmark, and ran them in turns in one process, 5 times 20 trials on each system. All numbers are ns per node.
+There are four times as many nodes in memory as in the benchmark, so they are a little higher than there.
+
+One call per frame that moves every node:
+
+| Step | Windows | Linux | C does it |
+|---|---|---|---|
+| Godot makes the list of children | 6.0 | 5.8 | no |
+| We read the ids from it | 4.8 | 3.2 | no |
+| We copy them to a list of `Node` | 8.5 | 1.4 | no |
+| The cast: finding the object | 4.4 | 4.3 | no |
+| The cast: asking Godot for its class | 9.5 | 6.3 | no |
+| The arithmetic, with the places and speeds from a property and back | 6.9 | 3.8 | from its own memory: 2.8 and 3.0 |
+| What is left, mostly `set_position` | 97 | 24 | about 87 and 19 |
+| **All** | **137** | **49** | **90 and 22**, from the benchmark |
+
+So most of the gap is not the cost of calls. It is finding the nodes: 33 ns on Windows and 21 on Linux. C keeps a list of its
+objects from the start and never asks. A game in Blood can't do that today, because the state of a class has to be `Copy` and
+can't hold a `Vec`.
+
+`_process` on every node:
+
+| Class | Windows | Linux |
+|---|---|---|
+| Does nothing | 41 | 30 |
+| Reads its position | 54 | 36 |
+| Moves, and keeps its position itself, as C does | 131 | 49 |
+| Moves, and reads its position from Godot, as in the benchmark | 144 | 49 |
+
+Here the callback itself is the largest part of the gap. In C, the benchmark with `_process` takes about 11 ns longer than the
+one with a single call on Windows, and 5 (1.4.1) or 11 (1.4.2) on Linux. That includes Godot's work, so ours costs roughly
+20 to 30 ns more.
+[Method calls](#method-calls-once-more) have the same guard and checks.
+
+- The second list can go without changing anything for games.
+- `object_cast_to` might be a faster cast, but Godot deprecated it in 4.7 and says to use `is_class`, as we do.
+- Without looking for the nodes, a single call would take about 104 ns on Windows and 28 on Linux. That is a subtraction,
+  not a measurement, and still behind C.
+
 ## Linux libraries built on Windows
 
 Date: 2026-12-25
