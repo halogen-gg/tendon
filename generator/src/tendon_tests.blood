@@ -682,6 +682,20 @@ test "a job can tell that it failed" {
     assert !jobs_of(PLAN.replace("\"hide\"", "\"plan_failed\"")).starts_with("refused")
 }
 
+test "a job can have several results" {
+    let several = PLAN.replace("\"returns\":\"PackedVector2Array\"", "\"results\":[{\"name\":\"way\",\"type\":\"PackedVector2Array\"},{\"name\":\"steps\",\"type\":\"int\"},{\"name\":\"why\",\"type\":\"String\"}]")
+    let out = jobs_of(several)
+    assert out.contains("functions)\n    rt.add_result(godot.raw.VARIANT_TYPE_INT)\n    rt.add_result(godot.raw.VARIANT_TYPE_STRING)\n")
+    assert out.contains("let (r0, r1, r2) = game.Enemy.plan(")
+    assert out.contains("godot_runtime.ret_items<godot.Vector2>(e, ret + 0, r0,") && out.contains("            godot_runtime.ret_plain<i64>(ret + 64, r1)\n            godot_runtime.ret_text(e, ret + 128, r2)\n        }")
+    assert out.contains("godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY), godot_runtime.arg_plain<i64>(given, 1), godot_runtime.arg_text(e, given, 2))")
+    assert out.contains("`plan_done` gets its results: way, steps, why.")
+    assert jobs_of(several.replace("\"int\"", "\"Node\"")).starts_with("refused: result steps of job Enemy.plan has type Node, which can't go to another thread")
+    assert jobs_of(several.replace("\"why\"", "\"way\"")) == "refused: job Enemy.plan has two results called way"
+    assert jobs_of(several.replace("\"results\"", "\"returns\":\"int\",\"results\"")) == "refused: job Enemy.plan has both \"returns\" and \"results\""
+    assert jobs_of(several.replace(",{\"name\":\"steps\",\"type\":\"int\"},{\"name\":\"why\",\"type\":\"String\"}", "")) == "refused: job Enemy.plan has fewer than two \"results\". Use \"returns\" for one"
+}
+
 const OTHERS: str = r#"{"functions":true,"classes":[
 {"name":"Beast","parent":"Node2D","state":"game.Beast","callbacks":["ready"],"properties":[{"name":"speed","type":"float"},{"name":"title","type":"String"}],
 "methods":[{"name":"bite","arguments":[{"name":"node","type":"Node"},{"name":"hard","type":"bool"}],"returns":"int"},{"name":"rest"}]}]}"#

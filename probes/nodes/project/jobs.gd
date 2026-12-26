@@ -67,6 +67,25 @@ func _ready() -> void:
 	w.start_sort(PackedInt64Array(), PackedStringArray())
 	check(await wait(1) == [["sort", PackedStringArray()]], "empty arrays")
 
+	var far := Projection(Vector4(1, 2, 3, 4), Vector4(5, 6, 7, 8), Vector4(9, 10, 11, 12), Vector4(13, 14, 15, 16))
+	w.start_study(PackedInt64Array([5, -1, 8]), PackedStringArray(["äh", "b"]), far)
+	var many_results := await wait(1)
+	check(many_results == [["study", [PackedInt64Array([5, -1, 8]), "äh", 3, 4.0, true, far, PackedStringArray(["äh", "b"]), PackedVector2Array([Vector2(5, 5), Vector2(-1, 4), Vector2(8, 12)])]]], "eight results of one job", many_results)
+	w.start_study(PackedInt64Array(), PackedStringArray(), Projection())
+	many_results = await wait(1)
+	check(many_results == [["study", [PackedInt64Array(), "", 0, 0.0, false, Projection(), PackedStringArray(), PackedVector2Array()]]], "also if they are empty", many_results)
+	# Each has 160 kB of results, so one that wasn't freed shows. A release build says 0.
+	var big := PackedInt64Array()
+	big.resize(10000)
+	w.start_study(big, PackedStringArray(["x".repeat(1000)]), far)
+	await wait(1)
+	var memory := OS.get_static_memory_usage()
+	for i in 200:
+		w.start_study(big, PackedStringArray(["x".repeat(1000)]), far)
+	await wait(200)
+	await frames(5)
+	check(OS.get_static_memory_usage() - memory < 1000000, "their memory is given back", OS.get_static_memory_usage() - memory)
+
 	var points := PackedVector2Array()
 	points.resize(100000)
 	points.fill(Vector2(1, 2))
@@ -134,6 +153,11 @@ func _ready() -> void:
 	check(await wait(1) == [["failed", before_risk + 1]], "a trap there")
 	await frames(30)
 	check(answers.is_empty(), "isn't told again", answers)
+	var before_study := w.count()
+	w.start_study(PackedInt64Array([1]), PackedStringArray(["a", "stop"]), far)
+	check(await wait(1) == [["study failed", before_study]], "a job with several results that traps")
+	w.start_study(PackedInt64Array([1]), PackedStringArray(["stop late"]), far)
+	check((await wait(2))[1] == ["study failed", before_study], "and one whose answer traps")
 	var short := worker()
 	short.start_risky(5)
 	# Only a release build lets a node free itself there. In the others that is the mistake it is told about.

@@ -57,6 +57,27 @@ pub fn Worker.scale(points: Vec<godot.Vector2>, by: f64) -> Vec<godot.Vector2> {
 }
 pub fn Worker.scale_done(mut s: Worker, me: godot.Node, points: Vec<godot.Vector2>) needs { godot.Godot } { answer(mut s, me, "scale", godot.Variant.PackedVector2Array { value: points.clone() }) }
 
+/// As many results as a job can have. Traps if a name is "stop".
+pub fn Worker.study(numbers: Vec<i64>, names: Vec<str>, spot: godot.Projection) -> (Vec<i64>, str, i64, f64, bool, godot.Projection, Vec<str>, Vec<godot.Vector2>) {
+    let sum: i64 = 0
+    let points: Vec<godot.Vector2> = []
+    for n in numbers {
+        sum += n
+        points.push(godot.Vector2 { x: n.to_f32(), y: sum.to_f32() })
+    }
+    for n in names { assert n != "stop" }
+    let mean = if numbers.len() == 0 { 0.0 } else { sum.to_f64() / numbers.len().to_f64() }
+    (numbers.clone(), if names.len() == 0 { "" } else { names[0].clone() }, numbers.len().to_i64(), mean, numbers.len() > 0, spot, names.clone(), points)
+}
+pub fn Worker.study_done(mut s: Worker, me: godot.Node, numbers: Vec<i64>, first: str, count: i64, mean: f64, any: bool, spot: godot.Projection, names: Vec<str>, points: Vec<godot.Vector2>) needs { godot.Godot } {
+    answer(mut s, me, "study", godot.Variant.Array { value: [
+        godot.Variant.PackedInt64Array { value: numbers.clone() }, godot.Variant.Text { value: first.clone() }, godot.Variant.Int { value: count }, godot.Variant.Float { value: mean },
+        godot.Variant.Bool { value: any }, godot.Variant.Projection { value: spot }, godot.Variant.PackedStringArray { value: names.clone() }, godot.Variant.PackedVector2Array { value: points.clone() },
+    ] })
+    assert first != "stop late"
+}
+pub fn Worker.study_failed(mut s: Worker, me: godot.Node) needs { godot.Godot } { let _ = me.as_object().emit_signal("answered", [godot.Variant.Text { value: "study failed" }, godot.Variant.Int { value: s.answers }]) }
+
 /// Traps for 3, on the worker.
 pub fn Worker.fussy(n: i64) -> i64 { assert n != 3; n }
 /// Traps for 4, on the main thread.

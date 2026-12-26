@@ -58,7 +58,11 @@
             { "name": "wind", "type": "Vector2" },
             { "name": "seconds", "type": "float" }
           ],
-          "returns": "PackedVector4Array",
+          "results": [
+            { "name": "birds", "type": "PackedVector4Array" },
+            { "name": "following", "type": "int" },
+            { "name": "middle", "type": "Vector2" }
+          ],
           "failed": true
         }
       ],

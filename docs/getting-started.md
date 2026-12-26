@@ -319,6 +319,25 @@ Tendon writes that function.
 - When the game quits, running jobs are finished first and waiting ones are dropped. A job can't be stopped, so
   split up one that takes seconds.
 
+A job can have up to 8 results. List them under `results` instead of `returns`:
+
+```json
+"results": [{ "name": "birds", "type": "PackedVector4Array" }, { "name": "following", "type": "int" }, { "name": "middle", "type": "Vector2" }]
+```
+
+The job ends with all of them in brackets, and the second function gets each as an argument, in the same order. From
+`examples/starlings`:
+
+```blood
+    (out, following, if following > 0 { middle.over(following.to_f32()) } else { guide })
+```
+
+```blood
+pub fn Flock.steer_done(mut f: Flock, me: godot.Node2D, birds: Vec<godot.Vector4>, following: i64, middle: godot.Vector2) needs { godot.Godot } {
+```
+
+Blood checks the types, but not the names. If two results have the same type, mind the order.
+
 If a node waits for a job, it has to know when no result will come. In `examples/starlings`, the job `steer` has
 `"failed": true`, so this is called:
 

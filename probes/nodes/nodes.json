@@ -140,6 +140,8 @@
         { "name": "push", "arguments": [{ "name": "where", "type": "Transform3D" }, { "name": "by", "type": "Vector3" }, { "name": "times", "type": "float" }], "returns": "Transform3D" },
         { "name": "sort", "arguments": [{ "name": "numbers", "type": "PackedInt64Array" }, { "name": "names", "type": "PackedStringArray" }], "returns": "PackedStringArray" },
         { "name": "scale", "arguments": [{ "name": "points", "type": "PackedVector2Array" }, { "name": "by", "type": "float" }], "returns": "PackedVector2Array" },
+        { "name": "study", "arguments": [{ "name": "numbers", "type": "PackedInt64Array" }, { "name": "names", "type": "PackedStringArray" }, { "name": "spot", "type": "Projection" }],
+          "results": [{ "name": "numbers", "type": "PackedInt64Array" }, { "name": "first", "type": "String" }, { "name": "count", "type": "int" }, { "name": "mean", "type": "float" }, { "name": "any", "type": "bool" }, { "name": "spot", "type": "Projection" }, { "name": "names", "type": "PackedStringArray" }, { "name": "points", "type": "PackedVector2Array" }], "failed": true },
         { "name": "fussy", "arguments": [{ "name": "n", "type": "int" }], "returns": "int" },
         { "name": "risky", "arguments": [{ "name": "n", "type": "int" }], "returns": "int", "failed": true },
         { "name": "slow", "arguments": [{ "name": "rounds", "type": "int" }], "returns": "int" }

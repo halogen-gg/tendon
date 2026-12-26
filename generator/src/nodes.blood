@@ -66,8 +66,9 @@ pub struct NodeMethod {
 pub struct NodeJob {
     name: str
     arguments: Option<Vec<NodeArgument>>
-    /// Required.
+    /// The type of its result. Or `results`, if it has several.
     returns: Option<str>
+    results: Option<Vec<NodeArgument>>
     /// Whether to call `NAME_failed` if it or `NAME_done` fails.
     failed: Option<bool>
 }
@@ -539,13 +540,37 @@ priv fn pass_on(list: Option<Vec<NodeArgument>>, taken: str) -> (str, str) {
     (takes, gives)
 }
 
+/// What a job hands back, by type. The names of several are for whoever reads the file.
+priv fn results_of(known: CallbackFile, job: NodeJob, what: str) -> Vec<str> fails { GenError } {
+    let out: Vec<str> = []
+    if job.results is .Some(list) {
+        if job.returns is .Some(_) { fail GenError.Unsupported { why: "$what has both \"returns\" and \"results\"" } }
+        if list.len() < 2 { fail GenError.Unsupported { why: "$what has fewer than two \"results\". Use \"returns\" for one" } }
+        if list.len() > MAX_ARGUMENTS { fail GenError.Unsupported { why: "$what has more than $MAX_ARGUMENTS results" } }
+        let names: Set<str> = Set.new()
+        for r in list {
+            check_name(r.name, "result of $what")?
+            if !names.insert(r.name.clone()) { fail GenError.Unsupported { why: "$what has two results called ${r.name}" } }
+            check_job_type(known, r.ty, "result ${r.name} of $what")?
+            out.push(r.ty.clone())
+        }
+        return out
+    }
+    let .Some(one) = job.returns else { fail GenError.Unsupported { why: "$what returns nothing. A job can only hand back a result" } }
+    check_job_type(known, one, "result of $what")?
+    out.push(one.clone())
+    out
+}
+
 /// How the game starts a job.
 priv fn starter(c: NodeClass, engine: str, job: NodeJob) -> str {
     let owner = owner_of(c.state)
     let me = if engine == "Object" { "me" } else { "me.as_object()" }
     let (takes, gives) = pass_on(job.arguments, "me")
+    let gets = "its result"
+    if job.results is .Some(list) { gets = "its results: ${std.text.join([r.name.clone() for r in list], ", ")}" }
     let failed = if job.failed ?? false { " `${job.name}_failed` is called if either fails." } else { "" }
-    "\n/// Runs `${job.name}` on another thread. `${job.name}_done` gets its result.$failed\npub fn $owner.start_${job.name}(me: godot.$engine$takes) needs { godot.Godot } {\n    let _ = $me.call(\"start_${job.name}\", [$gives])\n}\n"
+    "\n/// Runs `${job.name}` on another thread. `${job.name}_done` gets $gets.$failed\npub fn $owner.start_${job.name}(me: godot.$engine$takes) needs { godot.Godot } {\n    let _ = $me.call(\"start_${job.name}\", [$gives])\n}\n"
 }
 
 priv fn must_be(c: NodeClass, node: str, name: str) -> str { "$node.must_be(\"${c.name}\", c\"${owner_of(c.state)}.$name\")" }
@@ -831,19 +856,31 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 }
                 let tells = job.failed ?? false
                 if tells { add_member(mut family, families, extended, "${job.name}_failed")? }
-                let .Some(result) = job.returns else { fail GenError.Unsupported { why: "$what returns nothing. A job can only hand back a result" } }
-                check_job_type(known, result, "result of $what")?
+                let results = results_of(known, job, what)?
                 if job.arguments is .Some(args) { for a in args { check_job_type(known, a.ty, "argument ${a.name} of $what")? } }
                 let read = ""
                 arguments_of(known, job.arguments, what, mut register, mut read, mut objects)?
-                let kind = kind_constant(variant_type(known, result, what)?)
+                let kind = kind_constant(variant_type(known, results[0], what)?)
                 register.push("    rt.add_method($next, $id, c\"start_${job.name}\", c\"${c.name}.start_${job.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
                 register.push("    rt.add_job($next, $job_count, c\"${c.name}.${job.name}\", $kind, c\"_${job.name}_finished\", $tells, Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)\n")
+                for i in 1..results.len() { register.push("    rt.add_result(${kind_constant(variant_type(known, results[i], what)?)})\n") }
                 register.push("    rt.add_argument(c\"job\", godot.raw.VARIANT_TYPE_INT, c\"\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"_${job.name}_finished\", c\"${c.name}.${job.name}_done\", godot.raw.VARIANT_TYPE_NIL, c\"\", functions)\n")
                 let given = if read == "" { "" } else { read[2..read.len()].clone() }
-                jobs.push("        $job_count => ${write_result(result, "${c.state}.${function(job.name)}($given)")},\n")
-                let answer = read_argument(result, 0).replace("args, 0", "given, 0")
+                let work = "${c.state}.${function(job.name)}($given)"
+                if results.len() == 1 { jobs.push("        $job_count => ${write_result(results[0], work)},\n") } else {
+                    let parts: Vec<str> = []
+                    let stores = ""
+                    for i in 0..results.len() {
+                        parts.push("r$i")
+                        // Each has a place of 64 bytes.
+                        stores.push("            ${write_result(results[i], "r$i").replace("ret, r$i", "ret + ${i * 64}, r$i")}\n")
+                    }
+                    jobs.push("        $job_count => {\n            let (${std.text.join(parts, ", ")}) = $work\n$stores        }\n")
+                }
+                let answers: Vec<str> = []
+                for i in 0..results.len() { answers.push(read_argument(results[i], i).replace("args, $i", "given, $i")) }
+                let answer = std.text.join(answers, ", ")
                 let failed = if tells { " else if godot_runtime.job_failed(e, $job_count, godot_runtime.arg_plain<i64>(args, 0)) {\n                ${c.state}.${job.name}_failed(mut s, me)\n            }" } else { "" }
                 let body = "            let given = godot_runtime.take_job(e, $job_count, godot_runtime.arg_plain<i64>(args, 0))\n            if given != 0 {\n                ${c.state}.${job.name}_done(mut s, me, $answer)\n            }$failed\n"
                 methods.push(arm("${next + 1}", family, body))

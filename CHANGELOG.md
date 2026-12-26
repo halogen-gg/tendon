@@ -7,6 +7,7 @@
 - Your classes can [use each other with typed functions](docs/getting-started.md#using-your-other-classes): `Flock.wind(flock)`,
   `Flock.set_wind(flock, wind)`, `Starling.make()` and `Flock.call_fill(flock, 600, 7)`. Ask for them with `"functions": true` at the top of
   nodes.json. Without it, nothing changes. The example games use them
+- A job can have [up to 8 results](docs/getting-started.md#jobs), with `results` instead of `returns` in nodes.json
 
 ## 1.6.0
 

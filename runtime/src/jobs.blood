@@ -2,7 +2,7 @@ namespace godot_runtime
 
 // Background jobs: a function of the game that runs on one of Godot's worker threads.
 //
-// A job owns copies of its arguments and its result, as Godot values in one block. Only the worker
+// A job owns copies of its arguments and its results, as Godot values in one block. Only the worker
 // touches them while it runs. The main thread waits for the task before it looks, so nothing here needs
 // a lock. The worker's last act is a deferred call, which Godot makes on the main thread. That one goes on to
 // the node's `_NAME_finished`, if the node is still there.
@@ -28,7 +28,8 @@ priv struct JobRecord {
     run: u64
     over: u64
     which: u64
-    result: i32
+    results: [i32; 8]
+    result_count: u64
     /// In C.
     finish: u64
     /// Whether the node wants to know if one fails.
@@ -50,17 +51,17 @@ priv struct Job {
 }
 
 /// Behind the `Job`, which is only read once the job is made. `state` is the worker's until the task is over,
-/// and so are the cells and the result. The first words are the main thread's.
+/// and so are the cells and the results. The first words are the main thread's.
 @repr(C)
 @derive(Copy)
 priv struct JobRoom {
     task: i64
     state: u64
     arguments: [u64; 8]
-    /// Address of `result`, as an argument list of one.
-    given: u64
+    /// The addresses of the results, as an argument list.
+    given: [u64; 8]
     cells: [u64; 64]
-    result: [u64; 8]
+    results: [u64; 64]
     /// A Callable and its argument, as Variants.
     tell: [u64; 3]
     number: [u64; 3]
@@ -77,23 +78,24 @@ const TASK_AT: u64 = 0
 const STATE_AT: u64 = 1
 const ARGUMENTS_AT: u64 = 2
 const GIVEN_AT: u64 = 10
-const CELLS_AT: u64 = 11
-const RESULT_AT: u64 = 75
-const TELL_AT: u64 = 83
-const NUMBER_AT: u64 = 86
-const NOTHING_AT: u64 = 89
-const NUMBER_ADDRESS_AT: u64 = 92
-const CALL_DEFERRED_AT: u64 = 93
-const TITLE_AT: u64 = 94
-const ERROR_AT: u64 = 95
-const STAGE_AT: u64 = 97
-const NEXT_AT: u64 = 98
+const CELLS_AT: u64 = 18
+const RESULTS_AT: u64 = 82
+const TELL_AT: u64 = 146
+const NUMBER_AT: u64 = 149
+const NOTHING_AT: u64 = 152
+const NUMBER_ADDRESS_AT: u64 = 155
+const CALL_DEFERRED_AT: u64 = 156
+const TITLE_AT: u64 = 157
+const ERROR_AT: u64 = 158
+const STAGE_AT: u64 = 160
+const NEXT_AT: u64 = 161
 
 priv fn job_at(job: u64) -> std.ffi.MutPtr<Job> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Job>(job) }
 priv fn room(job: u64, word: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(job + std.mem.size_of<Job>()).add(word) }
 priv fn cell_at(job: u64, i: u64) -> u64 needs { std.Unsafe } { room(job, CELLS_AT + i * (CELL / 8)).raw() }
+priv fn result_at(job: u64, i: u64) -> u64 needs { std.Unsafe } { room(job, RESULTS_AT + i * (CELL / 8)).raw() }
 
-/// Makes method `id`, which was added last, start job number `which`. `finish` is the method that gets the result,
+/// Makes method `id`, which was added last, start job number `which`. `finish` is the method that gets the results,
 /// and with `tells` also hears if there is none.
 pub fn Runtime.add_job(rt: Runtime, id: u64, which: u64, label: std.ffi.CStr, result: i32, finish: std.ffi.CStr, tells: bool, run: std.ffi.CFn<fn(u64) -> ()>, over: u64, guarded: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
@@ -102,10 +104,20 @@ pub fn Runtime.add_job(rt: Runtime, id: u64, which: u64, label: std.ffi.CStr, re
     assert at != 0
     std.ffi.MutPtr.from_raw<JobRecord>(at).write(JobRecord {
         calls: Guarded { first: guarded, second: 0, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
-        next: e.job_records, run: run.raw(), over, which, result, finish: finish.as_ptr(), tells })
+        next: e.job_records, run: run.raw(), over, which, results: [result, 0, 0, 0, 0, 0, 0, 0], result_count: 1, finish: finish.as_ptr(), tells })
     save(rt, Extension { job_records: at, ..e })
     let method = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
     method.write(MethodRecord { open: 0, job: at, ..method.read() })
+}
+
+/// Another result of the job that was added last.
+pub fn Runtime.add_result(rt: Runtime, kind: i32) needs { std.Unsafe } {
+    let record = std.ffi.MutPtr.from_raw<JobRecord>(extension(rt).job_records)
+    let r = record.read()
+    assert r.result_count < 8
+    let results = r.results
+    results[r.result_count] = kind
+    record.write(JobRecord { results, result_count: r.result_count + 1, ..r })
 }
 
 /// Starts a job for a typed call.
@@ -163,10 +175,14 @@ priv fn new_job(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Un
         calls: r.calls, runtime: m.runtime, which: r.which, handle, serial: e.job_serial + 1, record: m.job, method: std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(m.id).raw(),
         context: godot.Context.apart(rt.user(), job + head, JOB_STACK) })
     for i in 0..m.count { room(job, ARGUMENTS_AT + i).write(cell_at(job, i)) }
-    room(job, GIVEN_AT).write(room(job, RESULT_AT).raw())
-    if is_container(r.result) { godot.make(rt.user(), room(job, RESULT_AT).raw(), r.result) }
     // The worker reads what was looked up, and must not be the one that writes it.
-    if is_container(r.result) { godot.Context.warm(rt.user(), r.result) }
+    for i in 0..r.result_count {
+        room(job, GIVEN_AT + i).write(result_at(job, i))
+        if is_container(r.results[i]) {
+            godot.make(rt.user(), result_at(job, i), r.results[i])
+            godot.Context.warm(rt.user(), r.results[i])
+        }
+    }
     for i in 0..m.count { if is_container(m.types[i]) { godot.Context.warm(rt.user(), m.types[i]) } }
     job
 }
@@ -253,7 +269,7 @@ pub struct JobCall { entered: Entered, which: u64, args: u64, ret: u64 }
 pub fn enter_job(job: u64) -> JobCall needs { std.Unsafe } {
     let j = job_at(job).read()
     let context = job + std.mem.size_of<Job>() - std.mem.size_of<godot.Context>()
-    JobCall { entered: Entered { context, state: 0, object_id: 0, runtime: j.runtime, handle: j.handle }, which: j.which, args: room(job, ARGUMENTS_AT).raw(), ret: room(job, RESULT_AT).raw() }
+    JobCall { entered: Entered { context, state: 0, object_id: 0, runtime: j.runtime, handle: j.handle }, which: j.which, args: room(job, ARGUMENTS_AT).raw(), ret: result_at(job, 0) }
 }
 
 /// The worker's last act.
@@ -314,7 +330,7 @@ priv fn hand_over(rt: Runtime, job: u64, object: u64) -> bool needs { std.Unsafe
     error == godot.raw.CALL_OK
 }
 
-/// The result as an argument list, or 0 if this isn't `hand_over` asking.
+/// The results as an argument list, or 0 if this isn't `hand_over` asking.
 pub fn take_job(e: Entered, which: u64, serial: i64) -> u64 needs { std.Unsafe } {
     let job = take(e, which, serial, DONE)
     if job == 0 { 0 } else { room(job, GIVEN_AT).raw() }
@@ -366,7 +382,8 @@ priv fn free_job(rt: Runtime, job: u64) needs { std.Unsafe, godot.raw.Calls } {
     if e.last_job == job { save(rt, Extension { last_job: before, ..extension(rt) }) }
     let m = std.ffi.Ptr.from_raw<MethodRecord>(j.method).read()
     for i in 0..m.count { drop_cell(rt.user(), cell_at(job, i), m.types[i]) }
-    drop_cell(rt.user(), room(job, RESULT_AT).raw(), std.ffi.Ptr.from_raw<JobRecord>(j.record).read().result)
+    let r = std.ffi.Ptr.from_raw<JobRecord>(j.record).read()
+    for i in 0..r.result_count { drop_cell(rt.user(), result_at(job, i), r.results[i]) }
     for word in [TELL_AT, NUMBER_AT, NOTHING_AT] { rt.table().variant_destroy(room(job, word).raw()) }
     free_name(rt, room(job, CALL_DEFERRED_AT).raw())
     godot.end(rt.user(), room(job, TITLE_AT).raw(), godot.raw.VARIANT_TYPE_STRING)

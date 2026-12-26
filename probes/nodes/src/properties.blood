@@ -92,6 +92,11 @@ pub fn Worker.start_scale(me: godot.Node, points: Vec<godot.Vector2>, by: f64) n
     let _ = me.as_object().call("start_scale", [godot.Variant.PackedVector2Array { value: points.clone() }, godot.Variant.Float { value: by }])
 }
 
+/// Runs `study` on another thread. `study_done` gets its results: numbers, first, count, mean, any, spot, names, points. `study_failed` is called if either fails.
+pub fn Worker.start_study(me: godot.Node, numbers: Vec<i64>, names: Vec<str>, spot: godot.Projection) needs { godot.Godot } {
+    let _ = me.as_object().call("start_study", [godot.Variant.PackedInt64Array { value: numbers.clone() }, godot.Variant.PackedStringArray { value: names.clone() }, godot.Variant.Projection { value: spot }])
+}
+
 /// Runs `fussy` on another thread. `fussy_done` gets its result.
 pub fn Worker.start_fussy(me: godot.Node, n: i64) needs { godot.Godot } {
     let _ = me.as_object().call("start_fussy", [godot.Variant.Int { value: n }])

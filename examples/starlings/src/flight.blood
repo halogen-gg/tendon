@@ -24,7 +24,8 @@ const LOOKS: i32 = 10
 priv fn square_at(value: f32, most: i32) -> i32 { std.num.clamp(((value + MARGIN) / SQUARE).to_i32(), 0, most - 1) }
 
 /// Where all birds are `seconds` later. In each, `x` and `y` are the place, `z` and `w` the speed.
-pub fn Flock.steer(birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, seconds: f64) -> Vec<godot.Vector4> {
+/// Also how many follow the guide then, and the middle of those, or the guide itself if there are none.
+pub fn Flock.steer(birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, seconds: f64) -> (Vec<godot.Vector4>, i64, godot.Vector2) {
     let dt = seconds.to_f32()
     // The first bird in each square, and for each bird the next one in the same square. -1 is the end.
     let first: Vec<i32> = [-1 for i in 0..COLUMNS * ROWS]
@@ -35,8 +36,18 @@ pub fn Flock.steer(birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.
         first[s] = i.to_i32()
     }
     let out: Vec<godot.Vector4> = []
-    for i in 0..birds.len() { out.push(turn(birds, first, next, i, guide, hawk, wind, dt)) }
-    out
+    let following: i64 = 0
+    let middle = godot.Vector2.zero()
+    for i in 0..birds.len() {
+        let bird = turn(birds, first, next, i, guide, hawk, wind, dt)
+        let at = godot.Vector2.new(bird.x, bird.y)
+        if at.distance_to(guide) < REACH {
+            following += 1
+            middle = middle.plus(at)
+        }
+        out.push(bird)
+    }
+    (out, following, if following > 0 { middle.over(following.to_f32()) } else { guide })
 }
 
 /// From 1 at the start of the field to -1 at its end, and 0 between them.

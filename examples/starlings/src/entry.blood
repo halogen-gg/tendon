@@ -191,6 +191,8 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"seconds", godot.raw.VARIANT_TYPE_FLOAT, c"")
     rt.add_method(36, 3, c"start_steer", c"Flock.start_steer", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_job(36, 0, c"Flock.steer", godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, c"_steer_finished", true, Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_result(godot.raw.VARIANT_TYPE_INT)
+    rt.add_result(godot.raw.VARIANT_TYPE_VECTOR2)
     rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(37, 3, c"_steer_finished", c"Flock.steer_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_class(4, c"Guide", c"Node2D", c"Node2D", 0, std.mem.size_of<starlings.Guide>(), false, functions)
@@ -931,7 +933,7 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node2D.from_id(e.object_id)
             let given = godot_runtime.take_job(e, 0, godot_runtime.arg_plain<i64>(args, 0))
             if given != 0 {
-                starlings.Flock.steer_done(mut s, me, godot_runtime.arg_items<godot.Vector4>(e, given, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY))
+                starlings.Flock.steer_done(mut s, me, godot_runtime.arg_items<godot.Vector4>(e, given, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY), godot_runtime.arg_plain<i64>(given, 1), godot_runtime.arg_plain<godot.Vector2>(given, 2))
             } else if godot_runtime.job_failed(e, 0, godot_runtime.arg_plain<i64>(args, 0)) {
                 starlings.Flock.steer_failed(mut s, me)
             }
@@ -1469,7 +1471,12 @@ pub fn guarded_job(at: u64) -> u64 {
 /// Without `godot.Godot`, because the engine belongs to the main thread.
 priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {
     match which {
-        0 => godot_runtime.ret_items<godot.Vector4>(e, ret, starlings.Flock.steer(godot_runtime.arg_items<godot.Vector4>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY), godot_runtime.arg_plain<godot.Vector2>(args, 1), godot_runtime.arg_plain<godot.Vector2>(args, 2), godot_runtime.arg_plain<godot.Vector2>(args, 3), godot_runtime.arg_plain<f64>(args, 4)), godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY),
+        0 => {
+            let (r0, r1, r2) = starlings.Flock.steer(godot_runtime.arg_items<godot.Vector4>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY), godot_runtime.arg_plain<godot.Vector2>(args, 1), godot_runtime.arg_plain<godot.Vector2>(args, 2), godot_runtime.arg_plain<godot.Vector2>(args, 3), godot_runtime.arg_plain<f64>(args, 4))
+            godot_runtime.ret_items<godot.Vector4>(e, ret + 0, r0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY)
+            godot_runtime.ret_plain<i64>(ret + 64, r1)
+            godot_runtime.ret_plain<godot.Vector2>(ret + 128, r2)
+        }
         _ => {}
     }
 }

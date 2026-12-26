@@ -104,7 +104,7 @@ pub fn Flock.set_flying(me: godot.Node2D, value: Vec<godot.Vector4>) needs { god
 pub fn Flock.birds(me: godot.Node2D) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 1) }
 pub fn Flock.set_birds(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot.Godot } { godot.Node2D.keep_list(me.as_object(), 1, nodes) }
 
-/// Runs `steer` on another thread. `steer_done` gets its result. `steer_failed` is called if either fails.
+/// Runs `steer` on another thread. `steer_done` gets its results: birds, following, middle. `steer_failed` is called if either fails.
 pub fn Flock.start_steer(me: godot.Node2D, birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, seconds: f64) needs { godot.Godot } {
     let _ = me.as_object().call("start_steer", [godot.Variant.PackedVector4Array { value: birds.clone() }, godot.Variant.Vector2 { value: guide }, godot.Variant.Vector2 { value: hawk }, godot.Variant.Vector2 { value: wind }, godot.Variant.Float { value: seconds }])
 }
