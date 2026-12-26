@@ -2,6 +2,16 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## 1.4.2
+
+**Please update from any older version: loops in your game can compute wrong results without an error.** It needs Blood
+0.0.23: follow [the steps to upgrade](docs/support.md#upgrading), then build your game again. Nothing in it has to
+change.
+
+- Blood 0.0.21 and 0.0.22, which Tendon 1.0 to 1.4.1 use, get some loops over pairs wrong
+  ([Blood #4872](https://github.com/anomalyco/blood/pull/4872)). That is a `while j < n` with `j = i + 1` inside a
+  `while i < n`, in a third loop that makes `n` larger and doesn't set `i` back to 0
+
 ## 1.4.1
 
 Works with the same Godot and Blood as 1.4.0. [Get the new version](docs/support.md#upgrading) and build your game again.

@@ -20,7 +20,29 @@ pub fn append(move xs: Vec<u64>, x: u64) -> Vec<u64> {
     xs
 }
 
+/// Adds up later entries, going on where the last round stopped. No round has a later entry, so nothing changes.
+/// Blood 0.0.21 and 0.0.22 ran the last index of a round again and returned 30 first.
+@inline(never)
+pub fn pairs() -> [u64; 4] {
+    let s: [u64; 4] = [10, 20, 30, 40]
+    let i: u64 = 0
+    let n: u64 = 1
+    while n <= 2 {
+        while i < n {
+            let j = i + 1
+            while j < n {
+                s[i] = s[i] + s[j]
+                j += 1
+            }
+            i += 1
+        }
+        n += 1
+    }
+    s
+}
+
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     let xs: Vec<u64> = append([1, 2], 3)
-    std.sys.Stdio.write_out("tendon smoke: ${describe(8)}, ${describe(101)}, len ${xs.len()}\n")?
+    let s = pairs()
+    std.sys.Stdio.write_out("tendon smoke: ${describe(8)}, ${describe(101)}, len ${xs.len()}, pairs [${s[0]}, ${s[1]}, ${s[2]}, ${s[3]}]\n")?
 }

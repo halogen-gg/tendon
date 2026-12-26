@@ -1,8 +1,8 @@
 # Exact tools Tendon is built and verified with. Read by tools/lock.py. See docs/toolchain.md.
 
 [blood]
-version = "0.0.22"
-commit = "0d07ddcf89721ce27cff19f8a346029fc0f28937"
+version = "0.0.23"
+commit = "f3fc22cb0beab5bef698feaf274a7d472deb61af"
 url = "https://github.com/anomalyco/blood"
 license = "MIT"
 
@@ -15,16 +15,16 @@ license = "MIT"
 # ir_sha256 is for that one's LLVM IR, before Clang links it, without the cache keys in it, which
 # depend on the Clang version. The linked file isn't pinned, because it
 # contains startup files from the GCC of the machine it was linked on.
-archive = "blood-0.0.22-linux-x86_64.tar.gz"
-sha256 = "f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b"
-ir_sha256 = "a1d0508dc789673f3c46381920c5e31f30fcd0ff85d841bb7b188c939cbd58b3"
+archive = "blood-0.0.23-linux-x86_64.tar.gz"
+sha256 = "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
+ir_sha256 = "36b57281829c002b319e24304c066480f122cbb56d1960320a2cc474e5ee5cee"
 
 [blood.windows]
 # The archive only builds the patched compiler, as on Linux. binary_sha256 is the result of
 # tools/setup-windows.ps1; two self-builds gave this same file.
-archive = "blood-0.0.22-windows-x86_64.zip"
-sha256 = "52292dd17861f8f33edab7b8f395e52487d184c5da01c6e2392d2cb2132cfbff"
-binary_sha256 = "ba6194d8b56670ddd05821139bf73224b481ee6edcb282a2301a45ba660788d2"
+archive = "blood-0.0.23-windows-x86_64.zip"
+sha256 = "5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc"
+binary_sha256 = "26a76aa3c956737287c45bbcfd1958cd25e41a758c506d1cb56d8ce2d29ed84b"
 
 [llvm]
 # Windows only. Same version as upstream Blood's Windows CI. Blood itself accepts Clang 16+.

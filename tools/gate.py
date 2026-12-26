@@ -60,7 +60,7 @@ FAMILY_CHECKS = 40
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
-BENCHMARK = "1.4.1"
+BENCHMARK = "1.4.2"
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
 # A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
@@ -84,7 +84,7 @@ NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry
 WSL = os.environ.get("TENDON_WSL", "Ubuntu-24.04")
 # With files of its own for user://, which are gone afterwards.
 ON_LINUX = 'd=$(mktemp -d); XDG_DATA_HOME=$d XDG_CONFIG_HOME=$d XDG_CACHE_HOME=$d "$@"; code=$?; rm -rf "$d"; exit $code'
-SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3\n"
+SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3, pairs [10, 20, 30, 40]\n"
 
 
 class Failed(Exception):
@@ -151,6 +151,8 @@ class Gate:
         self.env = dict(os.environ)
         for name in ("BLOOD_DB", "BLOOD_STD_STORE"):
             self.env.pop(name, None)
+        # On its own, Blood keeps a store for every folder it built in, and never deletes one. It has to be outside of them.
+        self.env["BLOOD_CACHE_DIR"] = str(work.with_name("cache"))
         # Never accept a cached test verdict as proof that a test ran.
         self.env["BLOOD_NO_VERDICT_CACHE"] = "1"
         if WINDOWS:
@@ -1261,7 +1263,8 @@ def main():
         return 1
 
     with tempfile.TemporaryDirectory(prefix="tendon-gate-", ignore_cleanup_errors=True) as tmp:
-        work = Path(tmp).resolve()
+        work = Path(tmp).resolve() / "work"
+        work.mkdir()
         gate = Gate(work)
         passed = gate.run_steps(args.phase, args.only)
         if passed and args.record:

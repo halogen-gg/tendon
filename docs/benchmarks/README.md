@@ -3,6 +3,43 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.4.2: Blood 0.0.23
+
+`1.4.2` repeats both suites with the newer compiler. Tendon itself didn't change. Median (95th percentile), and the change
+since 1.4.1:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.4.1 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 292 (316) ns | 274 (298) ns | 1.07× | +1% |
+|  | Linux | 182 (203) ns | 170 (192) ns | 1.07× | +1% |
+| Read a property | Windows | 22.1 (23.2) ns | 22.1 (28.8) ns | 1.00× | 0% |
+|  | Linux | 22.8 (23.9) ns | 22.9 (24.6) ns | 1.00× | +3% |
+| Set a property | Windows | 17.6 (18.8) ns | 14.2 (15.2) ns | 1.24× | +1% |
+|  | Linux | 16.8 (18.2) ns | 14.1 (14.8) ns | 1.20× | +3% |
+| Make and free a node | Windows | 264 (287) ns | 204 (226) ns | 1.29× | -1% |
+|  | Linux | 173 (190) ns | 125 (148) ns | 1.38× | +3% |
+| Script calls a method | Windows | 26.9 (28.2) ns | 12.3 (13.5) ns | **2.18×** | 0% |
+|  | Linux | 27.9 (29.2) ns | 12.7 (14.2) ns | **2.21×** | +2% |
+| The same, with an argument | Windows | 25.7 (27.1) ns | 11.3 (12.5) ns | **2.26×** | -4% |
+|  | Linux | 27.0 (28.5) ns | 12.1 (16.7) ns | **2.23×** | +2% |
+| The same, on an untyped variable | Windows | 36.4 (37.0) ns | 22.5 (23.6) ns | 1.62× | -2% |
+|  | Linux | 37.5 (39.8) ns | 23.5 (24.7) ns | 1.59× | +2% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.4.1 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 135 ns | 100 ns | 284 ns | 1.34× | +2% |
+|  | Linux | 54 ns | 33 ns | 165 ns | 1.63× | +4% |
+| One call per frame moves every node | Windows | 134 ns | 90 ns | 196 ns | 1.49× | +1% |
+|  | Linux | 48 ns | 22 ns | 121 ns | **2.13×** | +2% |
+| Only the arithmetic, one call per frame | Windows | 6.7 ns | 2.8 ns | 72 ns | **2.36×** | +1% |
+|  | Linux | 3.7 ns | 3.0 ns | 73 ns | 1.24× | -1% |
+
+These are single runs of each version on different occasions, so a few percent say nothing. On Linux C by hand was slower
+this time too, by 24% with `_process` on every node, which makes our 1.63× there look better than it is: it was 1.94× in
+1.4.1.
+
+The goal of beating C is still not met.
+
 ## 1.4.1: faster nodes
 
 `1.4.1` repeats both suites after the memory of freed nodes is used again. Median (95th percentile), and the change since

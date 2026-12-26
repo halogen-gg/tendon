@@ -186,7 +186,7 @@ def main():
     g.require(template.is_file(), f"no release template at {template}; run tools/setup_godot.py --templates")
 
     with tempfile.TemporaryDirectory(prefix="tendon-bench-", ignore_cleanup_errors=True) as tmp:
-        work = Path(tmp).resolve()
+        work = Path(tmp).resolve() / "work"
         g.copy_sources(work)
         gate = g.Gate(work, logs="bench-logs")
         for name, step in (("toolchain", gate.toolchain), ("Godot", gate.godot_editor), ("API dumps", gate.api_dumps)):

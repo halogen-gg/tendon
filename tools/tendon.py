@@ -222,7 +222,8 @@ def generator(root):
         with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
             alone = Path(tmp).resolve() / "generator"
             shutil.copytree(root / "generator", alone, ignore=shutil.ignore_patterns(".blood"))
-            run(BLOOD, "build", "tendon.main", "-o", alone / tool.name, cwd=alone)
+            # Blood would keep a store for this copy forever.
+            run(BLOOD, "build", "tendon.main", "-o", alone / tool.name, cwd=alone, env={"BLOOD_DB": str(alone.with_name("store"))})
             shutil.copy(alone / tool.name, tool)
     return tool
 

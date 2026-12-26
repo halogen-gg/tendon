@@ -12,7 +12,7 @@
 
 [![Tendon 1.4](https://img.shields.io/badge/Tendon-1.4-B3202F?style=flat-square)](CHANGELOG.md)
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8--stable-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://github.com/godotengine/godot/releases/tag/4.8-stable)
-[![Blood 0.0.22](https://img.shields.io/badge/Blood-0.0.22-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.22)
+[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
 [![Windows and Linux, x86-64](https://img.shields.io/badge/Windows%20%7C%20Linux-x86--64-6E7681?style=flat-square)](#platforms)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E7681?style=flat-square)](LICENSE)
 
@@ -131,7 +131,7 @@ failures get noticed.
 | **Windows** | Windows 11, x86-64, native (WSL doesn't count) |
 | **Linux** | Ubuntu 24.04, x86-64 |
 | **Godot** | 4.8-stable, or 4.7.2-stable [with `--godot 4.7`](docs/getting-started.md#godot-47) |
-| **Blood** | 0.0.22, with [a patch](patches/blood) that setup applies |
+| **Blood** | 0.0.23, with [a patch](patches/blood) that setup applies |
 
 The CPU needs AVX2. macOS, ARM and other Godot versions don't work yet. [Versions, limits and upgrading](docs/support.md)
 has the details.

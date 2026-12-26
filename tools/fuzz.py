@@ -171,7 +171,7 @@ def syntax(folder, files):
     (folder / "package.blood").write_text('Package {\n    name: "tendon"\n    src: "src"\n}\n', encoding="utf-8", newline="\n")
     for name, text in files.items():
         (source / f"{name}.blood").write_text(text, encoding="utf-8", newline="\n")
-    done = subprocess.run([str(tendon.BLOOD), "check"], cwd=folder, capture_output=True, timeout=300)
+    done = subprocess.run([str(tendon.BLOOD), "check"], cwd=folder, env={**os.environ, "BLOOD_CACHE_DIR": str(folder.with_name("cache"))}, capture_output=True, timeout=300)
     text = (done.stdout + done.stderr).decode("utf-8", "replace")
     return re.findall(r"^\[load\] rejected (?!unbound_name).*", text, re.M)
 

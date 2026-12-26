@@ -18,3 +18,7 @@ test "file service can be swapped for memory" {
         assert std.sys.Fs.read_text("probe.txt")? == "tendon"
     }
 }
+
+test "a pair loop goes on where it stopped" {
+    assert pairs() == [10, 20, 30, 40]
+}

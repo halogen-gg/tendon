@@ -80,7 +80,8 @@ if ! installed; then
     mkdir "$stage/pin"
     (cd "$stage/ir" && LC_ALL=C sha256sum -- *.ll) > "$stage/pin/all"
     keys=$(cd "$stage/ir" && ls ./*-stage_ids.ll)
-    sed -E 's/^(@__b2_stage_ids_v1 = private constant \[304 x i8\] )c"[^"]*"/\1/' "$stage/ir/$keys" > "$stage/pin/keys"
+    sed -E 's/^(@__b2_stage_ids_v1 = private constant \[[0-9]+ x i8\] )c"[^"]*"/\1/' "$stage/ir/$keys" > "$stage/pin/keys"
+    ! cmp -s "$stage/ir/$keys" "$stage/pin/keys" || { echo "no cache keys found in $keys, has Blood changed how it writes them?" >&2; exit 1; }
     { grep -v 'stage_ids\.ll$' "$stage/pin/all"; echo "$(sha256sum < "$stage/pin/keys" | cut -d' ' -f1)  ${keys#./} without its keys"; } > "$list"
     got=$(sha256sum < "$list" | cut -d' ' -f1)
     [ "$got" = "$ir_want" ] || { echo "the compiler's IR is $got, but toolchains.lock pins $ir_want" >&2; exit 1; }
