@@ -4,7 +4,7 @@
 
 | Tendon | Godot | Blood | Windows | Linux |
 |---|---|---|---|---|
-| 1.5 | 4.8-stable or 4.7.2-stable, single precision | 0.0.23 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
+| 1.5 | 4.8-stable or 4.7.2-stable, single precision | 0.0.23 with [our patches](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 | 1.4 | 4.8-stable or 4.7.2-stable, single precision | 0.0.23 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 | 1.0 | 4.8-stable, single precision | 0.0.21 with [our patch](../patches/blood) | Windows 11, x86-64 | Ubuntu 24.04, x86-64 |
 

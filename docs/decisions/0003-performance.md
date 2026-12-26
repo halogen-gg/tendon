@@ -233,8 +233,33 @@ In the same runs, the arithmetic alone took 8.8 instead of 6.8 ns on Windows, th
 run on its own, or before the others, it takes the same time with both versions (9.1 and 9.4, 8.7 and 8.4). Windows takes
 large blocks back when they are freed, and the next list then pays for new pages. Before, the additional list happened to
 leave enough memory behind for what ran after it. We counted 135 page faults per frame before and 82 now when moving
-every node, and 29 and 44 for the arithmetic after it. So the benchmark will show a slower line that no game has to fear, and
-large lists cost more on Windows than on Linux in general.
+every node, and 29 and 44 for the arithmetic after it. The next section fixes this.
+
+## Large blocks stay for the next list on Windows
+
+Date: 2026-12-25
+
+A list a class keeps is read into new memory in every frame and dropped again. Windows gives the pages of a large block
+back at every free, so the next frame pays for new ones. On Linux, Blood tells the C library to keep them. For
+Windows it had nothing.
+
+`patches/blood/0002-keep-large-blocks.patch` lets each thread keep up to four freed blocks of 16 KiB to 1 MiB, and use them
+again for a block of at least half their size. Ns per node for 10,000 nodes on Windows, median of 6 runs each, in turns:
+
+| | 1.4.2 | Without the patch | With it |
+|---|---|---|---|
+| Only the arithmetic, one call per frame | 6.9 | 8.5 | 4.0 |
+| One call per frame that moves every node | 135 | 132 | 122 |
+| Godot calls `_process` on every node | 136 | 133 | 134 |
+
+- **It costs memory:** 4 MiB at most for each thread that uses large lists, until the thread ends.
+- **After a reload in the editor**, the old library stays loaded ([decision 7](0007-reload.md)), and now up to 4 MiB of such
+  blocks with it. That only happens if classes that run in the editor use large lists.
+- **Freeing a kept block twice traps**, as with small blocks. Blood's checked modes keep nothing.
+- Blood can't test traps on Windows: `expect_trap` returns without doing anything there. We tested the check behind it
+  directly, and saw it trap in a run by hand.
+
+We also tried to store lists in place, without asking Godot. That helped small lists, but not this. It is planned separately.
 
 ## Linux libraries built on Windows
 

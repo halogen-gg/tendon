@@ -29,7 +29,8 @@ which one it is. Godot reads that file again on every reload. The build deletes 
 next build if one is in use. A build that changes nothing keeps the name, so nothing is loaded again.
 
 Old libraries stay in the editor's memory until it closes. Everything Tendon keeps for a class or an object
-is given back.
+is given back. On Windows, up to 4 MiB of [spare blocks](0003-performance.md#large-blocks-stay-for-the-next-list-on-windows)
+can stay with each one, if classes that run in the editor use large lists.
 
 The other way was a patch for Blood that takes its function back when a library is unloaded. That touches how
 every thread ends, for the same gain.

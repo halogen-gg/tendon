@@ -24,7 +24,8 @@ def main(workspace):
     for path in found:
         if hashlib.sha256(path.read_bytes()).hexdigest() != pinned[path.name]:
             sys.exit(f"SHA-256 mismatch: {path}")
-        subprocess.run(["git", "apply", "--whitespace=nowarn", str(path)], cwd=workspace, env=env, check=True)
+        # Git for Windows would otherwise give every patched file Windows line endings.
+        subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", str(path)], cwd=workspace, env=env, check=True)
         print(f"applied {path.name}")
 
 

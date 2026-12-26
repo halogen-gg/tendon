@@ -1,0 +1,247 @@
+Keep a few large blocks for the next list on Windows.
+
+The process heap on Windows gives the pages of a large block back at every free. A program that makes
+and drops the same list every frame then pays for new pages each time. On Linux, Blood tunes glibc
+against this (tune_glibc_mmap), but nothing did the same for Windows.
+
+A thread now keeps up to four freed blocks of 16 KiB to 1 MiB, so 4 MiB at most, and reuses one for a
+block of at least half its size. They are given up when the thread ends (buf_flush). Freeing a kept
+block twice traps, as with small blocks. The checked modes (BLOOD_RT_GUARD, SCRUB and NOCACHE) and
+Blood's own pool workers keep nothing. Other systems don't change.
+
+Tendon needs this because the lists a class keeps are read into new memory in every frame.
+Measurements are in docs/decisions/0003-performance.md.
+
+Not offered upstream yet.
+
+diff --git a/std/rt/buf.blood b/std/rt/buf.blood
+index 549b812ec5eeaba703fae357be22ce92488519b1..a2248e92d091630f6ff10ca5d4f37e04a1df3c86 100644
+--- a/std/rt/buf.blood
++++ b/std/rt/buf.blood
+@@ -1809,6 +1809,82 @@ priv fn buf_alloc_class_aligned(k: u64, cap: u64, elem_size: u64, elem_align: u6
+     }
+ }
+ 
++/// Spare large blocks a thread keeps on Windows, newest first, as addresses in `%BufCacheExt`. The
++/// first word of such a block holds its size. The process heap hands the pages of a large block back
++/// to the system at every free, so a program that makes and drops one list per frame pays for fresh
++/// pages each time; glibc is tuned against that in [[tune_glibc_mmap]]. At most
++/// `BIG_SLOTS * BIG_MAX` = 4 MiB a thread, given up in [[buf_flush]].
++priv const BIG_AT: u64 = 256u64;
++priv const BIG_SLOTS: u64 = 4u64;
++/// Below this the heap keeps blocks itself (its low-fragmentation front end ends at 16 KiB).
++priv const BIG_MIN: u64 = 16384u64;
++priv const BIG_MAX: u64 = 1048576u64;
++
++/// Takes a spare block of `total` to `2 * total` bytes aligned to `align`, or zero.
++@overflow(wrap)
++priv fn big_take(total: u64, align: u64, flags: u64) -> u64 {
++    if total < BIG_MIN || total > BIG_MAX || (flags & (CACHE_SAN_ACTIVE | POOL_WORKER_BIT)) != 0u64 { return 0u64 }
++    let table: u64 = tls_get(TLS_BUF_EXT);
++    if table < 8u64 { return 0u64 }
++    loop (i: u64 = 0u64) {
++        if i >= BIG_SLOTS { break 0u64 }
++        let addr: u64 = rt_load_u64(table, BIG_AT + (i << 3u64));
++        if addr == 0u64 { break 0u64 }
++        let bytes: u64 = rt_load_u64(addr, 0u64);
++        if bytes >= total && bytes <= total << 1u64 && (addr & (align - 1u64)) == 0u64 {
++            loop (j: u64 = i) {
++                if j + 1u64 >= BIG_SLOTS { break }
++                rt_store_u64(table, BIG_AT + (j << 3u64), rt_load_u64(table, BIG_AT + ((j + 1u64) << 3u64)));
++                continue(j + 1u64)
++            };
++            rt_store_u64(table, BIG_AT + ((BIG_SLOTS - 1u64) << 3u64), 0u64);
++            break addr
++        }
++        continue(i + 1u64)
++    }
++}
++
++/// Whether the block at `addr` is a spare one already, so that freeing it now is the second time.
++@overflow(wrap)
++priv fn big_holds(table: u64, addr: u64) -> bool {
++    loop (i: u64 = 0u64) {
++        if i >= BIG_SLOTS { break false }
++        if rt_load_u64(table, BIG_AT + (i << 3u64)) == addr { break true }
++        continue(i + 1u64)
++    }
++}
++
++/// Keeps the `bytes`-long host block at `addr` as the newest spare one and frees the oldest when all
++/// slots are taken. False when the block isn't one to keep.
++@overflow(wrap)
++priv fn big_give(addr: u64, bytes: u64, flags: u64) -> bool {
++    if bytes < BIG_MIN || bytes > BIG_MAX || (flags & (CACHE_SAN_ACTIVE | POOL_WORKER_BIT)) != 0u64 { return false }
++    let table: u64 = cache_ext();
++    if big_holds(table, addr) { rt_trap(TRAP_DOUBLE_FREE, 0u64) }
++    let last: u64 = rt_load_u64(table, BIG_AT + ((BIG_SLOTS - 1u64) << 3u64));
++    loop (j: u64 = BIG_SLOTS - 1u64) {
++        if j == 0u64 { break }
++        rt_store_u64(table, BIG_AT + (j << 3u64), rt_load_u64(table, BIG_AT + ((j - 1u64) << 3u64)));
++        continue(j - 1u64)
++    };
++    rt_store_u64(addr, 0u64, bytes);
++    rt_store_u64(table, BIG_AT, addr);
++    if last != 0u64 { rt_host_free(last) }
++    true
++}
++
++/// Frees every spare large block.
++@overflow(wrap)
++priv fn big_flush(table: u64) {
++    loop (i: u64 = 0u64) {
++        if i >= BIG_SLOTS { break }
++        let addr: u64 = rt_load_u64(table, BIG_AT + (i << 3u64));
++        rt_store_u64(table, BIG_AT + (i << 3u64), 0u64);
++        if addr != 0u64 { rt_host_free(addr) }
++        continue(i + 1u64)
++    }
++}
++
+ /// [[buf_block]] when the caller has already latched `flags` via [[rt_sanitize_flags]].
+ @inline
+ @overflow(trap)
+@@ -1818,7 +1894,14 @@ priv fn buf_block_flags(total: u64, align: u64, flags: u64) -> u64 {
+     // would move the trailing guard page away from the last requested byte.
+     if (flags & CACHE_GUARD_ON) != 0u64 { return block_fresh_guarded(total, align) }
+     let k: u64 = class_of(total);
+-    if k >= BUF_CACHE_CLASSES { maybe_tune_glibc_mmap(total, flags); rt_host_alloc_aligned(total, align) } else { cache_take(k, align, flags) }
++    if k >= BUF_CACHE_CLASSES {
++        if std.os.target_os() == 2u8 {
++            let spare: u64 = big_take(total, align, flags);
++            if spare != 0u64 { return spare }
++        }
++        maybe_tune_glibc_mmap(total, flags);
++        rt_host_alloc_aligned(total, align)
++    } else { cache_take(k, align, flags) }
+ }
+ 
+ /// A block of at least `total` bytes aligned to `align`: the smallest cached class that holds it,
+@@ -1891,6 +1974,7 @@ pub fn buf_free_bytes(addr: u64, bytes: u64) {
+             }
+         }
+     } else if !slab_holds(addr) {
++        if std.os.target_os() == 2u8 && big_give(addr, bytes, raw) { return () }
+         rt_host_free(addr)
+     } else {
+         block_release(BUF_CLASS_UNCACHED, addr, bytes, false)
+@@ -2701,6 +2785,7 @@ pub fn buf_flush() {
+     let scrub: bool = rt_scrub_enabled();
+     box_flush_16(scrub);
+     for k: u64 in 0..BUF_CACHE_CLASSES { buf_flush_class(k, table, scrub) }
++    if std.os.target_os() == 2u8 && table >= 8u64 { big_flush(table) }
+     if table >= 8u64 { slab_abandon_all(table) }
+     if table >= 8u64 && buf_cache_ext_unused(table) {
+         rt_free(table);
+diff --git a/std/rt/buf_tests.blood b/std/rt/buf_tests.blood
+index 6755c26d9fe35accf53b3c0d6a781c948b483f0b..efa676c439896ca627365aeb15aa6eac7541b13d 100644
+--- a/std/rt/buf_tests.blood
++++ b/std/rt/buf_tests.blood
+@@ -327,7 +327,7 @@ test "class_of and alloc_size agree across all fifteen size classes and (cap, el
+ test "class_of, alloc_size, and buf_class_usable agree exhaustively across 0..=4120" {
+     let sizes: [u64; 15] = [32u64, 64u64, 72u64, 104u64, 136u64, 200u64, 264u64, 392u64, 520u64, 776u64, 1032u64, 1544u64, 2056u64, 3080u64, 4104u64]
+     let usable: [u64; 15] = [24u64, 56u64, 64u64, 96u64, 128u64, 192u64, 256u64, 384u64, 512u64, 768u64, 1024u64, 1536u64, 2048u64, 3072u64, 4096u64]
+-    assert BUF_CACHE_CLASSES == 15u64 && BUF_CACHE_EXT_BYTES == 256u64 && BUF_ZERO_CALLOC_MIN == BUF_CACHE_CLASS_MAX
++    assert BUF_CACHE_CLASSES == 15u64 && BUF_CACHE_EXT_BYTES == 288u64 && BUF_ZERO_CALLOC_MIN == BUF_CACHE_CLASS_MAX
+     for k in 0..BUF_CACHE_CLASSES {
+         assert alloc_size(k) == sizes[k]
+         assert alloc_size(k) - BUF_GUARD_BYTES == usable[k]
+@@ -1763,6 +1763,82 @@ test "BLOOD_RT_SCRUB caches only a class-k block its own thread's slab carved" {
+     assert foreign && released
+ }
+ 
++/// Spare large blocks this thread keeps ([[big_give]]).
++priv fn big_count() -> u64 {
++    let table = tls_get(TLS_BUF_EXT)
++    if table < 8u64 { return 0u64 }
++    let n = 0u64
++    for i: u64 in 0..BIG_SLOTS { if rt_load_u64(table, BIG_AT + (i << 3u64)) != 0u64 { n += 1u64 } }
++    n
++}
++
++priv fn big_off() -> bool { std.os.target_os() != 2u8 || (rt_sanitize_flags() & (CACHE_SAN_ACTIVE | POOL_WORKER_BIT)) != 0u64 }
++
++test "Windows keeps a freed large block for the next one of about its size" {
++    buf_flush()
++    let a = buf_block(80_008u64, 16u64)
++    buf_free_bytes(a, 80_008u64)
++    if big_off() { assert big_count() == 0u64; return }
++    assert big_count() == 1u64
++    // Too large for it, and too small to spend it on.
++    let more = buf_block(80_016u64, 16u64)
++    let less = buf_block(40_000u64, 16u64)
++    assert more != a && less != a && big_count() == 1u64
++    let again = buf_block(40_004u64, 16u64)
++    assert again == a && big_count() == 0u64
++    rt_scrub_fill(again, 40_000u64)
++    buf_free_bytes(again, 40_004u64)
++    let zeroed = buf_alloc_zeroed_buf(5_000u64, 8u64, 0u64)
++    for i: u64 in 0..5_000u64 { assert rt_load_u64(zeroed, i << 3u64) == 0u64 }
++    buf_free_sized(zeroed, 5_000u64, 8u64)
++    buf_free_bytes(more, 80_016u64)
++    buf_free_bytes(less, 40_000u64)
++    buf_flush()
++    assert big_count() == 0u64 && tls_get(TLS_BUF_EXT) == 0u64
++}
++
++test "a thread keeps at most four spare large blocks, the newest ones, none past 1 MiB" {
++    buf_flush()
++    if big_off() { return }
++    let sizes: [u64; 6] = [20_000u64, 50_000u64, 120_000u64, 300_000u64, 700_000u64, BIG_MAX]
++    let at = Vec.with_capacity<u64>(6u64)
++    for i: u64 in 0..6u64 { at.push(buf_block(sizes[i], 16u64)) }
++    for i: u64 in 0..6u64 { buf_free_bytes(at[i], sizes[i]) }
++    assert big_count() == BIG_SLOTS
++    let table = tls_get(TLS_BUF_EXT)
++    for i: u64 in 0..BIG_SLOTS { assert rt_load_u64(table, BIG_AT + (i << 3u64)) == at[5u64 - i] }
++    // Taking one from the middle closes the gap.
++    let middle = buf_block(300_000u64, 16u64)
++    assert middle == at[3] && big_count() == BIG_SLOTS - 1u64
++    assert rt_load_u64(table, BIG_AT + 16u64) == at[2] && rt_load_u64(table, BIG_AT + 24u64) == 0u64
++    buf_free_bytes(middle, 300_000u64)
++    let huge = buf_block(BIG_MAX + 8u64, 16u64)
++    let small = buf_block(BIG_MIN - 8u64, 16u64)
++    buf_free_bytes(huge, BIG_MAX + 8u64)
++    buf_free_bytes(small, BIG_MIN - 8u64)
++    assert big_count() == BIG_SLOTS && !big_holds(table, huge) && !big_holds(table, small)
++    buf_flush()
++}
++
++test "a spare large block serves only an alignment it has, and a second free of it is noticed" {
++    buf_flush()
++    if big_off() { return }
++    let a = buf_block(100_000u64, 16u64)
++    buf_free_bytes(a, 100_000u64)
++    let wide = buf_block(100_000u64, 4096u64)
++    assert (wide & 4095u64) == 0u64 && (wide == a) == ((a & 4095u64) == 0u64)
++    buf_free_bytes(wide, 100_000u64)
++    buf_flush()
++    // `std.test.expect_trap_msg` does nothing on Windows, so this asks what [[big_give]] asks.
++    let b = buf_block(100_000u64, 16u64)
++    let c = buf_block(100_000u64, 16u64)
++    assert !big_holds(cache_ext(), b)
++    buf_free_bytes(b, 100_000u64)
++    buf_free_bytes(c, 100_000u64)
++    assert big_holds(cache_ext(), b) && big_holds(cache_ext(), c)
++    buf_flush()
++}
++
+ test "a 32-byte block the host made outside the slab range goes back to the host, never to a slab" {
+     buf_flush()
+     let host = block_fresh(32u64, 32u64)
+diff --git a/std/rt/mem.blood b/std/rt/mem.blood
+index 765afac66f51e855af31489d355f0a97b803c9c2..0aa1d2eb221a0c44d23d168c307fea2b59d43671 100644
+--- a/std/rt/mem.blood
++++ b/std/rt/mem.blood
+@@ -57,8 +57,9 @@ pub fn buf_cache_depth(k: u64) -> u64 {
+ /// Bytes of `%BufCacheExt`: one free-list head word per class (15 = 120 B), then the slab heads of
+ /// the three slab classes (`std.rt.slab_cell`, 72 B), the thread's chunk/owned words
+ /// (`std.rt.SLAB_CURSOR_AT` on, 48 B), and the 16-byte box chain magazine (`BOX_STASH_PTR_AT`,
+-/// 16 B), allocated and zeroed on first use; its address is the thread's slab owner identity.
+-pub const std.rt.BUF_CACHE_EXT_BYTES: u64 = 256;
++/// 16 B), and the spare large blocks (`std.rt.BIG_AT`, 32 B), allocated and zeroed on first use; its
++/// address is the thread's slab owner identity.
++pub const std.rt.BUF_CACHE_EXT_BYTES: u64 = 288;
+ 
+ /// Branchless class index for cached whole-block sizes `65..=BUF_CACHE_CLASS_MAX` (classes `2..=14`).
+ @inline(always)

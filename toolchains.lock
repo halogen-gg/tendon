@@ -9,6 +9,7 @@ license = "MIT"
 [blood.patches]
 # Applied to the source above, in this order, before building. The files are in patches/blood.
 "0001-trap-free-callbacks.patch" = "f30363947bbf985b2b61f6fc92cf9497e62e3b1e70b24e20a43c73a3f6a45da3"
+"0002-keep-large-blocks.patch" = "c1cb1a151415f974b84a81455e80bba31108e4eef13c959f9b8af14954166cb6"
 
 [blood.linux]
 # The archive is upstream's own build. It only compiles the patched one.
@@ -17,14 +18,14 @@ license = "MIT"
 # contains startup files from the GCC of the machine it was linked on.
 archive = "blood-0.0.23-linux-x86_64.tar.gz"
 sha256 = "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
-ir_sha256 = "36b57281829c002b319e24304c066480f122cbb56d1960320a2cc474e5ee5cee"
+ir_sha256 = "3a04bff62e2b23960573ad860a938061d3f64b4e94f13b74500abc39b5ad018c"
 
 [blood.windows]
 # The archive only builds the patched compiler, as on Linux. binary_sha256 is the result of
 # tools/setup-windows.ps1; two self-builds gave this same file.
 archive = "blood-0.0.23-windows-x86_64.zip"
 sha256 = "5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc"
-binary_sha256 = "26a76aa3c956737287c45bbcfd1958cd25e41a758c506d1cb56d8ce2d29ed84b"
+binary_sha256 = "484916d9eac1563b531cc037d6195e57d73bb081a2b5d15cc2140b0ee63fd97d"
 
 [llvm]
 # Windows only. Same version as upstream Blood's Windows CI. Blood itself accepts Clang 16+.

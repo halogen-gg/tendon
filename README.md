@@ -131,7 +131,7 @@ failures get noticed.
 | **Windows** | Windows 11, x86-64, native (WSL doesn't count) |
 | **Linux** | Ubuntu 24.04, x86-64 |
 | **Godot** | 4.8-stable, or 4.7.2-stable [with `--godot 4.7`](docs/getting-started.md#godot-47) |
-| **Blood** | 0.0.23, with [a patch](patches/blood) that setup applies |
+| **Blood** | 0.0.23, with [our patches](patches/blood), which setup applies |
 
 The CPU needs AVX2. macOS, ARM and other Godot versions don't work yet. [Versions, limits and upgrading](docs/support.md)
 has the details.

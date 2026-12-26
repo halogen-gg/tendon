@@ -4,13 +4,15 @@
 
 ## 1.5.0
 
-Works with the same Godot and Blood as 1.4.2. [Get the new version](docs/support.md#upgrading) and build your game again.
-Nothing in it has to change.
+Works with the same Godot and Blood versions as 1.4.2, but Blood has a second patch. Follow
+[the steps to upgrade](docs/support.md#upgrading), including the setup, then build your game again. Nothing in it has to change.
 
 - Methods that return a list of objects, such as `get_children`, are faster: 37% on Windows and 13% on Linux for 10,000
   nodes
 - A class can remember [a list of nodes](docs/getting-started.md#lists-of-nodes), with the new key `lists` in nodes.json.
   Moving 10,000 nodes that way is about 20% faster on Windows and 30% on Linux than getting the children in every frame
+- Large lists cost less on Windows, because Blood now [keeps their memory](docs/decisions/0003-performance.md#large-blocks-stay-for-the-next-list-on-windows)
+  for the next one: up to 4 MiB per thread
 - Fixed: when a method of your class failed in a call from typed GDScript, a number, `bool`, vector or color it returns
   could be the one from an earlier call. Now it is zero
 
