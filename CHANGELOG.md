@@ -8,6 +8,8 @@
   nodes
 - A class can remember [a list of nodes](docs/getting-started.md#lists-of-nodes), with the new key `lists` in nodes.json.
   Moving 10,000 nodes that way is about 20% faster on Windows and 30% on Linux than getting the children in every frame
+- Fixed: when a method of your class failed in a call from typed GDScript, a number, `bool`, vector or color it returns
+  could be the one from an earlier call. Now it is zero
 
 ## 1.4.2
 

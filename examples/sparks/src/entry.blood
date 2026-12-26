@@ -373,6 +373,7 @@ pub fn ptrcall(userdata: u64, handle: u64, args: u64, ret: u64) {
             let trapped = calls.trapped
             if trapped != 0 {
                 if godot_runtime.Traps.trapped(trapped) != 0 {
+                    godot_runtime.no_method_result(userdata, ret)
                     let message = calls.message
                     let print_error = calls.print_error
                     if message != 0 {
@@ -399,7 +400,7 @@ pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64, node: u6
         if e.open() {
             provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, args, ret) }
             e.leave()
-        }
+        } else { godot_runtime.no_method_result(userdata, ret) }
         1
     } }
 }

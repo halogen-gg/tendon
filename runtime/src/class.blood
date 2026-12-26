@@ -199,6 +199,8 @@ pub struct MethodRecord {
     clean: u64
     /// 1 for a method without arguments that returns nothing or a plain value: `call_quick` can run it.
     quick: u64
+    /// Bytes of a result that a script finds unchanged if the call fails, so that has to clear them: 0, 1, 8, 12 or 16.
+    plain: u64
     /// The `JobRecord` for a method that starts a job, otherwise 0.
     job: u64
     room: [u64; 8]
@@ -365,6 +367,16 @@ pub fn no_result(record: u64, ret: u64) needs { std.Unsafe } {
     let i: u64 = 0
     while i < bytes { std.ffi.store_unchecked<u8>(ret.wrapping_add(i), 0); i = i.wrapping_add(1) }
 }
+/// The same for a method of the game's. Without a loop, because with one Blood guards `tendon_ptrcall` itself.
+@inline(always)
+pub fn no_method_result(record: u64, ret: u64) needs { std.Unsafe } {
+    let bytes = std.ffi.load_unchecked<MethodRecord>(record).plain
+    if ret == 0 { return }
+    if bytes == 1 { std.ffi.store_unchecked<u8>(ret, 0) }
+    if bytes >= 8 { std.ffi.store_unchecked<u64>(ret, 0) }
+    if bytes == 12 { std.ffi.store_unchecked<u32>(ret.wrapping_add(8), 0) }
+    if bytes == 16 { std.ffi.store_unchecked<u64>(ret.wrapping_add(8), 0) }
+}
 
 pub fn Runtime.add_callback(rt: Runtime, place: u64, id: u64, class: u64, name: std.ffi.CStr, label: std.ffi.CStr, hash: u64, plain: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
@@ -467,7 +479,7 @@ pub fn Runtime.add_method(rt: Runtime, id: u64, class: u64, name: std.ffi.CStr, 
         calls: Guarded { first: functions.guarded_ptrcall, second: functions.guarded_call, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: functions.guarded_drop },
         runtime: rt.userdata(), class, id, open: 1, count: e.argument_count,
         ordinary: functions.ordinary, ordinary_call: functions.ordinary_call, convert, kind_of: t.address(godot.raw.AT_VARIANT_GET_TYPE),
-        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, job: 0, room: [0; 8] })
+        cell: at.add(1).raw() - std.mem.size_of<[u64; 8]>(), returns, types, wanted, slot: 0, text: 0, clean: functions.guarded_clean, quick: if e.argument_count == 0 && is_plain(returns) { 1 } else { 0 }, plain: left_bytes(returns), job: 0, room: [0; 8] })
 
     let list = gather(rt)
     let result = std.mem.size_of<Argument>()
@@ -818,6 +830,15 @@ priv fn accepts(base: u64, t: godot.raw.Table, m: MethodRecord, args: u64, count
         }
     }
     true
+}
+
+/// For `MethodRecord.plain`. Godot itself resets what a Variant keeps elsewhere: text, lists, objects and transforms.
+priv fn left_bytes(kind: i32) -> u64 {
+    if kind == godot.raw.VARIANT_TYPE_BOOL { return 1 }
+    for k in [godot.raw.VARIANT_TYPE_INT, godot.raw.VARIANT_TYPE_FLOAT, godot.raw.VARIANT_TYPE_VECTOR2, godot.raw.VARIANT_TYPE_VECTOR2I, godot.raw.VARIANT_TYPE_RID] { if k == kind { return 8 } }
+    for k in [godot.raw.VARIANT_TYPE_VECTOR3, godot.raw.VARIANT_TYPE_VECTOR3I] { if k == kind { return 12 } }
+    for k in [godot.raw.VARIANT_TYPE_RECT2, godot.raw.VARIANT_TYPE_RECT2I, godot.raw.VARIANT_TYPE_VECTOR4, godot.raw.VARIANT_TYPE_VECTOR4I, godot.raw.VARIANT_TYPE_PLANE, godot.raw.VARIANT_TYPE_QUATERNION, godot.raw.VARIANT_TYPE_COLOR] { if k == kind { return 16 } }
+    0
 }
 
 /// Whether a value of this type needs no freeing.

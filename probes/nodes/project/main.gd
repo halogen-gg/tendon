@@ -252,6 +252,7 @@ func _ready() -> void:
 	check(subject.read_meta("loop") == "", "and nesting without end")
 	subject.remove_meta("loop")
 	check(subject.array_then_trap([1]) == {}, "a trap in a method that returns a dictionary gives an empty one")
+	results_of_traps(subject)
 	left_by_traps(subject)
 	freed_while_running()
 	memory_used_again()
@@ -268,10 +269,12 @@ func _ready() -> void:
 	untyped.callv("sum", [{}])
 	untyped.callv("child", [null])
 	var stranger := RefCounted.new()
-	# A release build of Godot 4.7 can keep a second reference for itself.
+	# After a refused call, also one of its own methods, Godot 4.7 can keep one more reference on the script's stack.
 	var references := stranger.get_reference_count()
 	check(untyped.callv("describe", [stranger]) == null and untyped.callv("same_thing", [self]) == null, "an object of another class is refused")
-	check(untyped.describe(self) == str(name) and stranger.get_reference_count() == references, "one that extends the class is not")
+	for i in 10:
+		untyped.callv("describe", [stranger])
+	check(untyped.describe(self) == str(name) and stranger.get_reference_count() <= references + 1, "one that extends the class is not")
 	var gone = Node.new()
 	gone.free()
 	check(untyped.describe(gone) == "nothing" and untyped.describe(null) == "nothing", "a freed object arrives as nothing")
@@ -405,6 +408,14 @@ func memory_used_again() -> void:
 		ok = ok and item.price == plain.price and item.label == plain.label
 		items.append(item)
 	check(ok, "also when another thread made the old ones")
+
+
+## The same line runs twice, so that the result of the second call goes where the first one was.
+func results_of_traps(subject: TendonSubject) -> void:
+	var got := []
+	for trap: bool in [false, true]:
+		got = [subject.give_flag(trap), subject.give_number(trap), subject.give_part(trap), subject.give_place(trap), subject.give_turn(trap), subject.give_text(trap), subject.give_list(trap), subject.give_names(trap), subject.give_node(trap), subject.give_thing(trap), subject.give_any(trap)]
+	check(got.slice(0, 8) == [false, 0, 0.0, Vector3.ZERO, Projection.IDENTITY, "", [], PackedStringArray()] and got.slice(8).all(func(v: Variant) -> bool: return v == null), "a method that traps gives an empty result, not the one before")
 
 
 ## A call by name gets its arguments as copies, and a trap must not leave them behind.

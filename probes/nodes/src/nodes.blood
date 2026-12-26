@@ -204,6 +204,19 @@ pub fn Subject.array_then_trap(mut s: Subject, me: godot.Node2D, list: Vec<godot
     godot.Dictionary.new()
 }
 
+// One for each way a result goes back to Godot. When they trap, nothing of the call before may be left.
+pub fn Subject.give_flag(mut s: Subject, me: godot.Node2D, fail_: bool) -> bool { assert !fail_; true }
+pub fn Subject.give_number(mut s: Subject, me: godot.Node2D, fail_: bool) -> i64 { assert !fail_; 7 }
+pub fn Subject.give_part(mut s: Subject, me: godot.Node2D, fail_: bool) -> f64 { assert !fail_; 0.5 }
+pub fn Subject.give_place(mut s: Subject, me: godot.Node2D, fail_: bool) -> godot.Vector3 { assert !fail_; godot.Vector3 { x: 1.0, y: 2.0, z: 3.0 } }
+pub fn Subject.give_turn(mut s: Subject, me: godot.Node2D, fail_: bool) -> godot.Projection { assert !fail_; let one = godot.Vector4 { x: 1.0, y: 1.0, z: 1.0, w: 1.0 }; godot.Projection { x: one, y: one, z: one, w: one } }
+pub fn Subject.give_text(mut s: Subject, me: godot.Node2D, fail_: bool) -> str { assert !fail_; "some" }
+pub fn Subject.give_list(mut s: Subject, me: godot.Node2D, fail_: bool) -> Vec<godot.Variant> { assert !fail_; [godot.Variant.Nil] }
+pub fn Subject.give_names(mut s: Subject, me: godot.Node2D, fail_: bool) -> Vec<str> { assert !fail_; ["a"] }
+pub fn Subject.give_node(mut s: Subject, me: godot.Node2D, fail_: bool) -> Option<godot.Node> { assert !fail_; .Some(me.as_node()) }
+pub fn Subject.give_thing(mut s: Subject, me: godot.Node2D, fail_: bool) -> Option<godot.RefCounted> needs { godot.Godot } { assert !fail_; .Some(godot.RefCounted.new()) }
+pub fn Subject.give_any(mut s: Subject, me: godot.Node2D, fail_: bool) -> godot.Variant { assert !fail_; godot.Variant.Int { value: 7 } }
+
 /// What Blood sees in a value GDScript left in the node's metadata.
 pub fn Subject.read_meta(mut s: Subject, me: godot.Node2D, key: str) -> str needs { godot.Godot } { text_of(me.as_object().get_meta(key)) }
 
