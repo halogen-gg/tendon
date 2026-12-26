@@ -229,23 +229,38 @@ func _ready() -> void:
 	flock.fill(200, 5)
 	flock.roost = Vector2(-5000, 0)
 	hawk.speed = 0.0
-	await frames(10)
-	# A job that is still running replaces the list when it's done, so not just once.
-	for i in 30:
+	check(await flies(), "a new flock flies after an evening")
+	# A job that is still running replaces the list when it's done. Once the list stays, the jobs fail.
+	var stays := 0
+	for i in 2000:
+		if stays == 200:
+			break
+		stays += 1
 		if flock.flying.size() == flock.get_child_count():
 			flock.flying = flock.flying + PackedVector4Array([Vector4(400, 300, 60, 0)])
+			stays = 0
+		OS.delay_msec(5)
 		await frames(1)
+	check(stays == 200, "with one place too many, what gets the job's result fails", stays)
 	flock.flying = flock.flying.slice(0, flock.get_child_count())
-	await frames(10)
-	var after := flock.flying
-	await frames(30)
-	check(after.size() > 0 and flock.flying != after, "after a job that failed the birds go on", after.size())
+	check(await flies(), "after a job that failed the birds go on")
 	# Godot itself leaks a sound that stopped just before it quits.
 	for i in 20:
 		OS.delay_msec(10)
 		await frames(1)
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
+
+
+## Whether a job moves the birds within ten seconds, however busy the computer is.
+func flies() -> bool:
+	var before := flock.flying
+	for i in 2000:
+		if flock.flying != before:
+			return true
+		OS.delay_msec(5)
+		await frames(1)
+	return false
 
 
 func loudest(sound: PackedVector2Array) -> float:

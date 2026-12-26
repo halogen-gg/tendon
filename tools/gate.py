@@ -1026,7 +1026,7 @@ class Gate:
 
     def game_flock(self):
         """Its sound is still playing when it quits the first time."""
-        return self.played("starlings", "starlings.gd", 27, "starlings.Flock.steer_done")
+        return self.played("starlings", "starlings.gd", 29, "starlings.Flock.steer_done")
 
     def played(self, name, script, checks, trap=None):
         """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported.
