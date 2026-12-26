@@ -242,6 +242,7 @@ func _ready() -> void:
 	check(wrong[0] == 0 and flock.size() == 60, "other threads can make nodes with lists at the same time", wrong[0])
 
 	print("mistakes start")
+	printerr("mistakes start")
 	dragon.health = 50
 	dragon.hurt_then_trap(5)
 	check(dragon.health == 50, "a trap in the parent changes nothing", dragon.health)
@@ -250,6 +251,13 @@ func _ready() -> void:
 	check(dragon.health == 50 and dragon.rage == 4.0, "a trap in the middle undoes both states", [dragon.health, dragon.rage])
 	check(dragon.greet("nobody") == "" and dragon.greet("you") == "bow, you", "a trap in a replaced method is reported like any other")
 	check(dragon.poke(dragon) == null and dragon.health == 50, "a running child can't be entered through its parent")
+	dragon.awake = false
+	dragon.start_dream("falling")
+	for i in 600:
+		if dragon.awake:
+			break
+		await get_tree().process_frame
+	check(dragon.title == "woke up" and dragon.awake and dragon.health == 50, "a job of the parent that fails tells the child", dragon.title)
 	var creature := TendonCreature.new()
 	check(not creature.has_method("roar") and creature.hurt(1) == 9, "the parent works on its own")
 	creature.free()

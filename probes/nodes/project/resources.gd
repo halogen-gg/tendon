@@ -141,6 +141,7 @@ func _ready() -> void:
 	check(before == [4] and level.sizes_of(made[0]) == 4, "a list is read on the thread that made it, then on the main thread")
 
 	print("mistakes start")
+	printerr("mistakes start")
 	go_on.post()
 	check(not maker.wait_to_finish() and made[0].sizes.size() == 4, "which has taken it over")
 	by_name.callv("set_icon", [self])

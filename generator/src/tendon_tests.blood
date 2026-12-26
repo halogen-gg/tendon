@@ -657,6 +657,7 @@ test "a job gets copies and no engine" {
     assert out.contains("rt.add_job(1, 0, c\"Enemy.plan\", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c\"_plan_finished\", ")
     assert out.contains("priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {\n    match which {\n        0 => godot_runtime.ret_items<godot.Vector2>(e, ret, game.Enemy.plan(godot_runtime.arg_plain<godot.Vector2>(args, 0), godot_runtime.arg_items<i32>(e, args, 1,")
     assert out.contains("game.Enemy.plan_done(mut s, me, godot_runtime.arg_items<godot.Vector2>(e, given, 0,")
+    assert out.contains("c\"_plan_finished\", false, ") && !out.contains("job_failed") && !out.contains("plan_failed")
     // A game without jobs has none of this.
     assert !nodes_of(NODES).contains("job_ptr") && !nodes_of(NODES).contains("start_job") && !nodes_of(NODES).contains("// JOB")
 }
@@ -668,6 +669,17 @@ test "mistakes in jobs are explained" {
         assert jobs_of(PLAN.replace("PackedVector2Array", ty)).starts_with("refused: result of job Enemy.plan has type $ty, which can't go to another thread")
     }
     for name in ["plan", "start_plan", "plan_done", "_plan_finished"] { assert jobs_of(PLAN.replace("\"hide\"", "\"$name\"")) == "refused: Enemy has two members called $name" }
+}
+
+test "a job can tell that it failed" {
+    let asked = PLAN.replace("\"PackedVector2Array\"", "\"PackedVector2Array\",\"failed\":true")
+    let out = jobs_of(asked)
+    assert out.contains("c\"_plan_finished\", true, ")
+    assert out.contains("            } else if godot_runtime.job_failed(e, 0, godot_runtime.arg_plain<i64>(args, 0)) {\n                game.Enemy.plan_failed(mut s, me)\n            }\n")
+    assert out.contains("`plan_failed` is called if either fails.")
+    assert jobs_of(asked.replace("\"hide\"", "\"plan_failed\"")) == "refused: Enemy has two members called plan_failed"
+    // Without it the name is free.
+    assert !jobs_of(PLAN.replace("\"hide\"", "\"plan_failed\"")).starts_with("refused")
 }
 
 /// Two classes, the second one extending the first.

@@ -54,9 +54,9 @@ FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 38
-JOB_CHECKS = 22
+JOB_CHECKS = 30
 ANYWHERE_CHECKS = 61
-FAMILY_CHECKS = 77
+FAMILY_CHECKS = 78
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -102,6 +102,26 @@ def left_behind(text):
     lost = [line.strip() for line in text.splitlines() if line.startswith("Leaked instance:")]
     godots = lost and all(re.fullmatch(r"Leaked instance: RefCounted:\d+ - Reference count: 0", line) for line in lost)
     return "never freed" in text or ("leaked" in text and not godots)
+
+
+def around_mistakes(text):
+    """The output of a scene that makes mistakes on purpose at the end, before and after it says so. It has to say so
+    in both streams, since `text` is all of stdout and then all of stderr, where Godot writes its errors."""
+    parts = re.split(r"mistakes start\r?\n", text)
+    require(len(parts) == 3, "the scene didn't say in both streams where its mistakes start")
+    return parts[0] + parts[1], parts[2]
+
+
+def fine_at_first(text):
+    return "ERROR" not in around_mistakes(text)[0]
+
+
+def only_trapped(text, name):
+    """Whether nothing went wrong but `name`, and that only after the mistakes started. Without a name, nothing at all."""
+    if not name:
+        return "ERROR" not in text
+    errors = [line for line in around_mistakes(text)[1].splitlines() if "ERROR" in line]
+    return fine_at_first(text) and errors != [] and all(f"{name}#" in line or f"{name} " in line for line in errors)
 
 
 def sha256(path):
@@ -588,7 +608,7 @@ class Gate:
         text = self.play("nodes", "--quit-after", "2000", project=project)
         self.checks(text, NODE_CHECKS)
         require("leaked" not in text, "objects were leaked")
-        require("ERROR" not in text.split("mistakes start")[0], "Godot reported an error")
+        require(fine_at_first(text), "Godot reported an error")
         for message in ("index 999 out of bounds", "Method called on a freed object", "already running", "contains itself", "Cannot convert argument 1 from String to int", "Cannot convert argument 1 from Object to Object",
                         "can only be used on the main thread"):
             require(message in text, f"not reported: {message}")
@@ -597,10 +617,10 @@ class Gate:
         require("ERROR" not in text and "leaked" not in text, "Godot reported an error during the callbacks")
         text = self.play("nodes", "--quit-after", "5000", "res://resources.tscn", project=project)
         self.checks(text, RESOURCE_CHECKS)
-        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error, or resources were leaked")
+        require(fine_at_first(text) and "leaked" not in text, "Godot reported an error, or resources were leaked")
         text = self.play("nodes", "res://family.tscn", project=project)
         self.checks(text, FAMILY_CHECKS)
-        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error about classes that extend each other")
+        require(fine_at_first(text) and "leaked" not in text, "Godot reported an error about classes that extend each other")
         for message in ("Method called on a freed object", "This list keeps nodes of another class", "This node isn't of the class that keeps the list"):
             require(message in text, f"not reported: {message}")
         text = self.play("nodes", "--verbose", "res://anywhere.tscn", project=project)
@@ -610,9 +630,9 @@ class Gate:
         require(all(name in text for name in fine) and all(any(name in line for name in fine) for line in text.splitlines() if "ERROR" in line) and not left_behind(text), "Godot reported an error on another thread, or something was left behind")
         text = self.play("nodes", "res://jobs.tscn", project=project)
         self.checks(text, JOB_CHECKS)
-        require("ERROR" not in text.split("mistakes start")[0] and "leaked" not in text, "Godot reported an error during the jobs")
+        require(fine_at_first(text) and "leaked" not in text, "Godot reported an error during the jobs")
         # On the worker, and in a call by name on the main thread.
-        for name in ("fussy", "fussy_done"):
+        for name in ("fussy", "fussy_done", "risky", "risky_done", "risky_failed"):
             require(re.search(rf"ERROR: trap: assertion_failed in nodes:nodes\.Worker\.{name}\b", text), f"the error of {name} doesn't say what went wrong")
         # Godot hangs here if it is given more tasks than it runs at once.
         for text in (self.play("nodes", "res://jobs.tscn", "--", "--leave", project=project, timeout=30), self.scene_of("nodes", app, "jobs", "--", "--leave")):
@@ -988,11 +1008,11 @@ class Gate:
         require(accepted > GENERATOR_SEEDS // 20, "nearly everything was refused, so this tests little")
         return f"seeds 0 to {GENERATOR_SEEDS - 1}: {accepted} accepted and valid, {refused} refused with a reason"
 
-    def app(self, log, path, *args):
+    def app(self, log, path, *args, trap=None):
         """Runs an exported game from its own folder, without the editor or the project."""
         code, out, err = self.exported_run(log, path, "--headless", "--fixed-fps", "60", *args)
         require(code == 0, f"the exported game exited with {code} (see {log}.log)")
-        require("ERROR" not in out + err, "the exported game reported an error")
+        require(only_trapped(out + err, trap), "the exported game reported an error, or not the one it should")
         return out + err
 
     def game(self):
@@ -1006,10 +1026,11 @@ class Gate:
 
     def game_flock(self):
         """Its sound is still playing when it quits the first time."""
-        return self.played("starlings", "starlings.gd", 26)
+        return self.played("starlings", "starlings.gd", 27, "starlings.Flock.steer_done")
 
-    def played(self, name, script, checks):
-        """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
+    def played(self, name, script, checks, trap=None):
+        """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported.
+        If the player makes mistakes at the end, `trap` is the function that has to fail."""
         folder = self.work / "examples" / name
         def exported(to):
             code, _, err = self.tendon(name, "export", folder, "--to", self.work / to, "--godot", self.engine.minor)
@@ -1026,8 +1047,8 @@ class Gate:
         self.play(name, *tendon.FIRST_SCAN, project=folder / "project")
         text = self.play(name, "--fixed-fps", "60", project=folder / "project")
         self.checks(text, checks)
-        require("ERROR" not in text, "the game reported an error")
-        self.checks(self.app(name, exported(f"{name}-played")), checks)
+        require(only_trapped(text, trap), "the game reported an error" if not trap else f"not only {trap} failed, or it didn't")
+        self.checks(self.app(name, exported(f"{name}-played"), trap=trap), checks)
         return f"{checks} checks, in Godot and exported"
 
     def add_player(self, project, script):

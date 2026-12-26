@@ -57,7 +57,8 @@
             { "name": "wind", "type": "Vector2" },
             { "name": "seconds", "type": "float" }
           ],
-          "returns": "PackedVector4Array"
+          "returns": "PackedVector4Array",
+          "failed": true
         }
       ],
       "signals": [{ "name": "counted", "arguments": [{ "name": "home", "type": "int" }, { "name": "lost", "type": "int" }] }]

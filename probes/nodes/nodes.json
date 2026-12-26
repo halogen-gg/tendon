@@ -130,7 +130,7 @@
       "properties": [{ "name": "target", "type": "Node2D" }],
       "methods": [{ "name": "target_name", "returns": "String" }] },
     { "name": "TendonWorker", "parent": "Node", "state": "nodes.Worker",
-      "methods": [{ "name": "count", "returns": "int" }, { "name": "thread", "returns": "int" }, { "name": "start_three" }],
+      "methods": [{ "name": "count", "returns": "int" }, { "name": "thread", "returns": "int" }, { "name": "start_three" }, { "name": "risk", "arguments": [{ "name": "n", "type": "int" }, { "name": "after", "type": "int" }] }],
       "signals": [{ "name": "answered", "arguments": [{ "name": "job", "type": "String" }, { "name": "value", "type": "Variant" }] }],
       "jobs": [
         { "name": "add", "arguments": [{ "name": "a", "type": "int" }, { "name": "b", "type": "int" }], "returns": "int" },
@@ -141,6 +141,7 @@
         { "name": "sort", "arguments": [{ "name": "numbers", "type": "PackedInt64Array" }, { "name": "names", "type": "PackedStringArray" }], "returns": "PackedStringArray" },
         { "name": "scale", "arguments": [{ "name": "points", "type": "PackedVector2Array" }, { "name": "by", "type": "float" }], "returns": "PackedVector2Array" },
         { "name": "fussy", "arguments": [{ "name": "n", "type": "int" }], "returns": "int" },
+        { "name": "risky", "arguments": [{ "name": "n", "type": "int" }], "returns": "int", "failed": true },
         { "name": "slow", "arguments": [{ "name": "rounds", "type": "int" }], "returns": "int" }
       ] },
     { "name": "TendonMarker", "parent": "Node2D", "state": "nodes.Marker", "tool": true, "callbacks": ["ready", "process", "draw", "get_configuration_warnings"],
@@ -167,7 +168,7 @@
         { "name": "poke", "arguments": [{ "name": "other", "type": "Node" }], "returns": "Variant" }
       ],
       "signals": [{ "name": "was_hurt", "arguments": [{ "name": "left", "type": "int" }] }],
-      "jobs": [{ "name": "dream", "arguments": [{ "name": "of", "type": "String" }], "returns": "String" }] },
+      "jobs": [{ "name": "dream", "arguments": [{ "name": "of", "type": "String" }], "returns": "String", "failed": true }] },
     { "name": "TendonBoss", "parent": "TendonCreature", "state": "nodes.Boss", "callbacks": ["ready"],
       "properties": [
         { "name": "rage", "type": "float" },

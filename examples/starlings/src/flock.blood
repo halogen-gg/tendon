@@ -120,6 +120,9 @@ priv fn show(f: Flock, me: godot.Node2D) needs { godot.Godot } {
     }
 }
 
+/// The job or `steer_done` failed. Without this, the birds would wait for a result forever and fly straight on.
+pub fn Flock.steer_failed(mut f: Flock, me: godot.Node2D) { f.waiting = false; f.stale = false }
+
 /// The job is done: `birds` is where they are `sent` seconds after `flying`.
 pub fn Flock.steer_done(mut f: Flock, me: godot.Node2D, birds: Vec<godot.Vector4>) needs { godot.Godot } {
     f.waiting = false

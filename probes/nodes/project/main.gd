@@ -221,6 +221,7 @@ func _ready() -> void:
 
 	# Mistakes. Each one is reported, and the game goes on.
 	print("mistakes start")
+	printerr("mistakes start")
 	subject.health = 6
 	subject.change_then_trap()
 	check(subject.health == 6 and subject.speed == 3.0, "a callback that traps changes nothing")

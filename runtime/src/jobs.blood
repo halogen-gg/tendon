@@ -31,6 +31,8 @@ priv struct JobRecord {
     result: i32
     /// In C.
     finish: u64
+    /// Whether the node wants to know if one fails.
+    tells: bool
 }
 
 @repr(C)
@@ -91,15 +93,16 @@ priv fn job_at(job: u64) -> std.ffi.MutPtr<Job> needs { std.Unsafe } { std.ffi.M
 priv fn room(job: u64, word: u64) -> std.ffi.MutPtr<u64> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(job + std.mem.size_of<Job>()).add(word) }
 priv fn cell_at(job: u64, i: u64) -> u64 needs { std.Unsafe } { room(job, CELLS_AT + i * (CELL / 8)).raw() }
 
-/// Makes method `id`, which was added last, start job number `which`. `finish` is the method that gets the result.
-pub fn Runtime.add_job(rt: Runtime, id: u64, which: u64, label: std.ffi.CStr, result: i32, finish: std.ffi.CStr, run: std.ffi.CFn<fn(u64) -> ()>, over: u64, guarded: u64, functions: Callbacks)
+/// Makes method `id`, which was added last, start job number `which`. `finish` is the method that gets the result,
+/// and with `tells` also hears if there is none.
+pub fn Runtime.add_job(rt: Runtime, id: u64, which: u64, label: std.ffi.CStr, result: i32, finish: std.ffi.CStr, tells: bool, run: std.ffi.CFn<fn(u64) -> ()>, over: u64, guarded: u64, functions: Callbacks)
     needs { std.Unsafe, godot.raw.Calls } {
     let e = extension(rt)
     let at = rt.alloc(std.mem.size_of<JobRecord>())
     assert at != 0
     std.ffi.MutPtr.from_raw<JobRecord>(at).write(JobRecord {
         calls: Guarded { first: guarded, second: 0, print_error: rt.table().address(godot.raw.AT_PRINT_ERROR), label: label.as_ptr(), trapped: functions.trapped, message: functions.message, drop: 0 },
-        next: e.job_records, run: run.raw(), over, which, result, finish: finish.as_ptr() })
+        next: e.job_records, run: run.raw(), over, which, result, finish: finish.as_ptr(), tells })
     save(rt, Extension { job_records: at, ..e })
     let method = std.ffi.MutPtr.from_raw<MethodRecord>(e.methods).add(id)
     method.write(MethodRecord { open: 0, job: at, ..method.read() })
@@ -262,7 +265,8 @@ pub fn tell(job: u64, done: bool) needs { std.Unsafe, godot.raw.Calls } {
 
 // Back on the main thread
 
-/// A worker is done. Starts the next job, then lets the node have the result if it is still there.
+/// A worker is done. Starts the next job, then lets the node have the result if it is still there. If there is
+/// none, or the node's code traps on it, a node that asked for it is told.
 pub fn Runtime.deliver(rt: Runtime, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     let base = rt.user()
     godot.Context.enter(base, extension(rt).stack)
@@ -276,13 +280,22 @@ pub fn Runtime.deliver(rt: Runtime, args: u64) needs { std.Unsafe, godot.raw.Cal
     save(rt, Extension { jobs_running: e.jobs_running - 1, ..e })
     room(job, STAGE_AT).write(READY)
     launch_waiting(rt)
-    let node = rt.instance(job_at(job).read().handle)
-    if room(job, STATE_AT).read() == DONE && node is .Some(me) { hand_over(rt, job, me.object) }
+    let j = job_at(job).read()
+    let fine = room(job, STATE_AT).read() == DONE
+    if fine && rt.instance(j.handle) is .Some(me) {
+        // If the node was busy, nothing took the result, and it would be busy for this too.
+        fine = hand_over(rt, job, me.object) || room(job, STAGE_AT).read() != TAKEN
+    }
+    if !fine && std.ffi.Ptr.from_raw<JobRecord>(j.record).read().tells && rt.instance(j.handle) is .Some(me) {
+        room(job, STATE_AT).write(FAILED)
+        room(job, STAGE_AT).write(READY)
+        let _ = hand_over(rt, job, me.object)
+    }
     free_job(rt, job)
 }
 
-/// Calls the node's `_NAME_finished`. If the game's code traps there, that is reported and ends there.
-priv fn hand_over(rt: Runtime, job: u64, object: u64) needs { std.Unsafe, godot.raw.Calls } {
+/// Calls the node's `_NAME_finished`. If the game's code traps there, that is reported, and the result is false.
+priv fn hand_over(rt: Runtime, job: u64, object: u64) -> bool needs { std.Unsafe, godot.raw.Calls } {
     let t = rt.table()
     let base = rt.user()
     // The node, the result and the error, then the object and the method's name.
@@ -296,17 +309,28 @@ priv fn hand_over(rt: Runtime, job: u64, object: u64) needs { std.Unsafe, godot.
     t.variant_destroy(frame + SLOT)
     t.variant_destroy(frame)
     free_name(rt, at.add(1).raw())
+    let error = std.ffi.Ptr.from_raw<godot.raw.CallError>(frame + SLOT * 2).read().error
     godot.Context.give_back(base, frame)
+    error == godot.raw.CALL_OK
 }
 
 /// The result as an argument list, or 0 if this isn't `hand_over` asking.
 pub fn take_job(e: Entered, which: u64, serial: i64) -> u64 needs { std.Unsafe } {
+    let job = take(e, which, serial, DONE)
+    if job == 0 { 0 } else { room(job, GIVEN_AT).raw() }
+}
+
+/// Whether this is `hand_over` saying that the job failed.
+pub fn job_failed(e: Entered, which: u64, serial: i64) -> bool needs { std.Unsafe } { take(e, which, serial, FAILED) != 0 }
+
+/// The job `hand_over` is asking for, once, if it ended with `state`.
+priv fn take(e: Entered, which: u64, serial: i64, state: u64) -> u64 needs { std.Unsafe } {
     let job = find_job(Runtime.from_userdata(e.runtime), serial)
     if job == 0 { return 0 }
     let j = job_at(job).read()
-    if j.handle != e.handle || j.which != which || room(job, STAGE_AT).read() != READY { return 0 }
+    if j.handle != e.handle || j.which != which || room(job, STAGE_AT).read() != READY || room(job, STATE_AT).read() != state { return 0 }
     room(job, STAGE_AT).write(TAKEN)
-    room(job, GIVEN_AT).raw()
+    job
 }
 
 /// Waits for the jobs that run, and forgets them all. Before the classes go.

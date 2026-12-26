@@ -284,10 +284,23 @@ Tendon writes that function.
   packed arrays.
 - Results come in the order the jobs end, in a later frame or at the end of this one.
 - If the node is freed, its result is dropped. If a job fails, the error is logged and there is no result.
+- To hear about that, add `"failed": true` to the job in `nodes.json`, and write a third function. See below.
 - Jobs share Godot's worker threads. About a third of them take jobs, which the project setting
   `threading/worker_pool/low_priority_thread_ratio` changes. The other jobs wait.
 - When the game quits, running jobs are finished first and waiting ones are dropped. A job can't be stopped, so
   split up one that takes seconds.
+
+If a node waits for a job, it has to know when no result will come. In `examples/starlings`, the job `steer` has
+`"failed": true`, so this is called:
+
+```blood
+pub fn Flock.steer_failed(mut f: Flock, me: godot.Node2D) { f.waiting = false; f.stale = false }
+```
+
+- It's called if `steer` fails, and also if `steer_done` does. What `steer_done` changed in the struct is undone by then.
+  What it changed in Godot stays, as after [any callback that fails](#text-lists-and-objects-as-properties).
+- It can start the next job. If it fails itself, the error is logged and that's all.
+- It isn't called if the node is gone, if the game quits, or if the job never started, for example on another thread.
 
 ### Extending your own class
 

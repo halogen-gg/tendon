@@ -97,6 +97,11 @@ pub fn Worker.start_fussy(me: godot.Node, n: i64) needs { godot.Godot } {
     let _ = me.as_object().call("start_fussy", [godot.Variant.Int { value: n }])
 }
 
+/// Runs `risky` on another thread. `risky_done` gets its result. `risky_failed` is called if either fails.
+pub fn Worker.start_risky(me: godot.Node, n: i64) needs { godot.Godot } {
+    let _ = me.as_object().call("start_risky", [godot.Variant.Int { value: n }])
+}
+
 /// Runs `slow` on another thread. `slow_done` gets its result.
 pub fn Worker.start_slow(me: godot.Node, rounds: i64) needs { godot.Godot } {
     let _ = me.as_object().call("start_slow", [godot.Variant.Int { value: rounds }])
@@ -138,7 +143,7 @@ pub fn Creature.set_friend(me: godot.Node2D, value: Option<godot.Node>) needs { 
     me.as_object().set("friend", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
-/// Runs `dream` on another thread. `dream_done` gets its result.
+/// Runs `dream` on another thread. `dream_done` gets its result. `dream_failed` is called if either fails.
 pub fn Creature.start_dream(me: godot.Node2D, of: str) needs { godot.Godot } {
     let _ = me.as_object().call("start_dream", [godot.Variant.Text { value: of.clone() }])
 }

@@ -30,7 +30,11 @@ pub fn Creature.hurt_then_trap(mut c: Creature, me: godot.Node2D, by: i64) {
 pub fn Creature.poke(mut c: Creature, me: godot.Node2D, other: Option<godot.Node>) -> godot.Variant needs { godot.Godot } {
     match other { .Some(o) => o.as_object().call("hurt", [godot.Variant.Int { value: 1 }]), .None => godot.Variant.Nil }
 }
-pub fn Creature.dream(of: str) -> str { "dreamt of $of" }
+pub fn Creature.dream(of: str) -> str { assert of != "falling"; "dreamt of $of" }
+pub fn Creature.dream_failed(mut c: Creature, me: godot.Node2D) needs { godot.Godot } {
+    c.awake = true
+    Creature.set_title(me, "woke up")
+}
 pub fn Creature.dream_done(mut c: Creature, me: godot.Node2D, text: str) needs { godot.Godot } {
     c.awake = true
     Creature.set_title(me, text)

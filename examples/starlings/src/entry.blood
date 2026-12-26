@@ -190,7 +190,7 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"wind", godot.raw.VARIANT_TYPE_VECTOR2, c"")
     rt.add_argument(c"seconds", godot.raw.VARIANT_TYPE_FLOAT, c"")
     rt.add_method(36, 3, c"start_steer", c"Flock.start_steer", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_job(36, 0, c"Flock.steer", godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, c"_steer_finished", Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_job(36, 0, c"Flock.steer", godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY, c"_steer_finished", true, Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
     rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(37, 3, c"_steer_finished", c"Flock.steer_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_class(4, c"Guide", c"Node2D", c"Node2D", 0, std.mem.size_of<starlings.Guide>(), false, functions)
@@ -932,6 +932,8 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let given = godot_runtime.take_job(e, 0, godot_runtime.arg_plain<i64>(args, 0))
             if given != 0 {
                 starlings.Flock.steer_done(mut s, me, godot_runtime.arg_items<godot.Vector4>(e, given, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY))
+            } else if godot_runtime.job_failed(e, 0, godot_runtime.arg_plain<i64>(args, 0)) {
+                starlings.Flock.steer_failed(mut s, me)
             }
             if e.finish() { std.ffi.MutPtr.from_raw<starlings.Flock>(e.state).write(s) }
         }

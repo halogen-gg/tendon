@@ -256,6 +256,7 @@ func loading(loader: TendonLoader, saver: TendonSaver) -> void:
 	check(gone.is_empty(), "the last reference goes on another thread")
 
 	print("mistakes start")
+	printerr("mistakes start")
 	# Last, because Godot doesn't load anything inside another load on a thread where one has failed, in GDScript either.
 	write("user://broken.lamp", "broken")
 	check(get_one.call("user://broken.lamp") == null, "a mistake there ends the load")

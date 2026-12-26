@@ -2,7 +2,11 @@
 namespace nodes
 
 @derive(Copy)
-pub struct Worker { answers: i64 = 0 }
+pub struct Worker {
+    answers: i64 = 0
+    /// What `risky_failed` does.
+    after: i64 = 0
+}
 pub fn Worker.new() -> Worker { Worker { } }
 
 priv fn answer(mut s: Worker, me: godot.Node, name: str, value: godot.Variant) needs { godot.Godot } {
@@ -59,6 +63,28 @@ pub fn Worker.fussy(n: i64) -> i64 { assert n != 3; n }
 pub fn Worker.fussy_done(mut s: Worker, me: godot.Node, n: i64) needs { godot.Godot } {
     assert n != 4
     answer(mut s, me, "fussy", godot.Variant.Int { value: n })
+}
+
+/// Starts `risky` with `n`. If it fails, the next one starts with `after`, or `risky_failed` traps too if that is -1.
+pub fn Worker.risk(mut s: Worker, me: godot.Node, n: i64, after: i64) needs { godot.Godot } {
+    s.after = after
+    Worker.start_risky(me, n)
+}
+/// Traps for 3, on the worker.
+pub fn Worker.risky(n: i64) -> i64 { assert n != 3; n }
+/// Traps for 4, and for 5 once the node is gone.
+pub fn Worker.risky_done(mut s: Worker, me: godot.Node, n: i64) needs { godot.Godot } {
+    answer(mut s, me, "risky", godot.Variant.Int { value: n })
+    if n == 5 { let _ = me.as_object().call("free", []) }
+    assert n != 4 && n != 5
+}
+pub fn Worker.risky_failed(mut s: Worker, me: godot.Node) needs { godot.Godot } {
+    let after = s.after
+    s.after = 0
+    // How many answers there were says whether those of `risky_done` were undone.
+    let _ = me.as_object().emit_signal("answered", [godot.Variant.Text { value: "failed" }, godot.Variant.Int { value: s.answers }])
+    if after > 0 { Worker.start_risky(me, after) }
+    assert after != -1
 }
 
 /// Keeps a thread busy for about `rounds` milliseconds, at most two seconds.

@@ -6,6 +6,8 @@
 
 - New example game, [`examples/starlings`](examples/starlings): lead up to 2,000 birds home before dark. It uses jobs, lists of
   nodes, resources and its own sound together
+- A job can [tell the node that it failed](docs/getting-started.md#jobs), so that nothing waits for its result forever:
+  `"failed": true` in nodes.json, and a function `NAME_failed`
 - Fixed: if a game quit while a sound written in Blood was playing, it always logged "Some Blood nodes were never freed", and
   sometimes a trap, because Godot can still use the sound after Tendon has stopped
 - Blood code reads and stores a property that is a packed array of numbers, vectors or colors without going through Godot. Up
