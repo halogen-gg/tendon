@@ -81,7 +81,11 @@ packages that use the bindings, and those may need names you haven't generated y
 ## Benchmarks
 
 `python tools/bench.py` times the Blood extensions against the same ones in C and GDScript, in Godot's
-release template. It takes about two minutes. Baselines are in `docs/benchmarks`.
+release template. It takes about three minutes. Baselines are in `docs/benchmarks`.
+
+It also builds the SDK of the last release and runs it in turns with yours, because the same program can be 5% slower on another day. The last
+column says how much more or less time yours takes, and in brackets the range in which that lies with 95% certainty. If the range includes 0, there may be
+no difference. About one in 20 misses it by chance, so don't make much of 1%. `--against v1.5.0` compares with another version that used the same compiler, `--against none` with none.
 
 ## The gate
 

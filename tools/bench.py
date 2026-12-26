@@ -4,8 +4,10 @@
     python tools/bench.py --suite swarm     10,000 moving nodes, the realistic workload
     python tools/bench.py --suite calls     single calls, the P0 baseline
     python tools/bench.py --record NAME     also save the result under docs/benchmarks/NAME
+    python tools/bench.py --against v1.5.0  compare with that version, and not with the last release. Or with `none`
 
-Each round runs one session per version, in rotating order. A session does 2 warmups and 20 trials,
+The SDK of the last release is built again and takes its turn too, because the same program can be 5% slower on
+another day. Each round runs one session per version, in random order, so none always follows the same one. A session does 2 warmups and 20 trials,
 and its very first trial is reported as the cold one. Needs `tools/setup_godot.py --templates`. Every
 number is kept, slower ones included. Leave the machine alone while it runs.
 
@@ -15,17 +17,23 @@ cores, and moving between them changes the time by a factor of two.
 
 import argparse
 import concurrent.futures
+import copy
 import datetime
+import io
 import json
+import math
 import os
 import platform
+import random
 import re
 import shutil
 import statistics
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,9 +41,9 @@ import gate as g
 import tendon
 
 SUITES = {"calls": ("sdk", "blood", "c"), "swarm": g.SWARM}
-ROUNDS = 4
+ROUNDS = {"calls": 12, "swarm": 6}
 STARTS = 20
-TITLES = {"sdk": "Blood SDK", "blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript"}
+TITLES = {"sdk": "Blood SDK", "blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript", "before": "SDK before"}
 
 
 def fast_cores():
@@ -98,8 +106,38 @@ def p95(values):
     return statistics.quantiles(values, n=20, method="inclusive")[-1]
 
 
-def build_apps(gate, suite, template):
-    def build(variant):
+def earlier(gate, version):
+    """A gate with the sources of `version`, a tag or commit. Returns it with the commit."""
+    def git(*args):
+        done = subprocess.run(["git", "-c", "safe.directory=*", "-c", "core.autocrlf=false", "-C", str(g.REPO), *args], capture_output=True)
+        g.require(done.returncode == 0, f"git {args[0]}: {done.stderr.decode(errors='replace').strip()}. Use --against none to go without")
+        return done.stdout
+    if version == "last":
+        version = git("describe", "--tags", "--abbrev=0", "--match", "v*").decode().strip()
+    commit = git("rev-parse", "--verify", f"{version}^{{commit}}").decode().strip()
+    old = copy.copy(gate)
+    old.work = gate.work.with_name("before")
+    with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", commit))) as files:
+        files.extractall(old.work, filter="data")
+    # Another compiler would be part of the difference, and only this one is installed.
+    def compiler(folder):
+        locked = tomllib.loads((folder / "toolchains.lock").read_text(encoding="utf-8"))
+        patches = sorted(p.read_bytes().replace(b"\r\n", b"\n") for p in (folder / "patches").rglob("*") if p.is_file())
+        return locked["blood"], locked["llvm"], patches
+    g.require(compiler(old.work) == compiler(g.REPO), f"{version} used another compiler. Use --against none, or a version with this one")
+    # The same script times both.
+    for name in ("node", "swarm"):
+        shutil.rmtree(old.work / "probes" / name / "project")
+        shutil.copytree(gate.work / "probes" / name / "project", old.work / "probes" / name / "project")
+    old.project = old.work / "probes" / "node" / "project"
+    old.logs = gate.logs / "before"
+    old.logs.mkdir(exist_ok=True)
+    return old, {"version": version, "commit": commit}
+
+
+def build_apps(new, old, suite, variants, template):
+    def build(name):
+        gate, variant = (old, "sdk") if name == "before" else (new, name)
         if suite == "swarm":
             project = g.build_swarm(gate, variant)
         else:
@@ -117,7 +155,6 @@ def build_apps(gate, suite, template):
                 g.build_comparator(gate, project)
             gate.play(f"calls-{variant}", *tendon.FIRST_SCAN, project=project)
         return export(gate, project, gate.work / f"app-{suite}-{variant}", template)
-    variants = SUITES[suite]
     with concurrent.futures.ThreadPoolExecutor(len(variants)) as pool:
         return dict(zip(variants, pool.map(build, variants)))
 
@@ -136,8 +173,18 @@ def spread(values):
     return {"median": statistics.median(values), "p95": p95(values), "trials": len(values)}
 
 
-def summarize(suite, sessions, starts):
-    variants = SUITES[suite]
+def change(before, after):
+    """How much more time `after` takes, as the median over the rounds, and where that lies with 95% certainty.
+    Half of all rounds are below the true median, so how many are says how far off ours can be."""
+    changes = sorted(b / a - 1 for a, b in zip(before, after, strict=True))
+    n, skip = len(changes), 0
+    while 2 * sum(math.comb(n, i) for i in range(skip + 1)) / 2 ** n <= 0.05:
+        skip += 1
+    g.require(skip > 0, f"{n} rounds are too few")
+    return {"median": statistics.median(changes), "low": changes[skip - 1], "high": changes[-skip]}
+
+
+def summarize(suite, variants, sessions, starts):
     of = {v: [s for s in sessions if s["variant"] == v] for v in variants}
     summary = {}
     for name in of["sdk"][0]["ns"]:
@@ -147,6 +194,8 @@ def summarize(suite, sessions, starts):
             row[v] = spread([t for s in of[v] for t in s["ns"][name]["warm"]])
             row[v]["cold"] = statistics.median(s["ns"][name]["cold"] for s in of[v])
         row["sdk_ratio"] = row["sdk"]["median"] / row["c"]["median"]
+        if "before" in row:
+            row["since"] = change(*([statistics.median(s["ns"][name]["warm"]) for s in of[v]] for v in ("before", "sdk")))
         if "blood" not in row:
             summary[name] = row
             continue
@@ -159,14 +208,14 @@ def summarize(suite, sessions, starts):
         # The GDScript loop costs the same for all and hides part of the difference, so take it off.
         for name, row in summary.items():
             if name.endswith(("call", "argument", "update", "read")):
-                net = {v: row[v]["median"] - summary["empty_loop"][v]["median"] for v in variants if v in row}
+                net = {v: row[v]["median"] - summary["empty_loop"][v]["median"] for v in SUITES[suite] if v in row}
                 row["net_ratios"] = {v: net[v] / net["c"] for v in net if v != "c"}
     print(f"\n{suite}, ns per operation: median (p95, cold)")
-    print(f"{'':<16}" + "".join(f"{TITLES[v]:>26}" for v in variants) + "   compared with C, SDK / Blood (net)")
+    print(f"{'':<16}" + "".join(f"{TITLES[v]:>26}" for v in variants) + "   compared with C, SDK / Blood (net)" + ("; SDK since before" if "before" in variants else ""))
     for name, row in summary.items():
         cells = "".join((f"{row[v]['median']:>10.2f} ({row[v]['p95']:.2f}, {row[v]['cold']:.2f})" if v in row else "-").rjust(26) for v in variants)
         net = " (" + " / ".join(f"{x:.2f}" for x in row["net_ratios"].values()) + ")" if "net_ratios" in row else ""
-        print(f"{name:<16}{cells}   {row['sdk_ratio']:.2f} / {row.get('ratio', 0):.2f}{net}")
+        print(f"{name:<16}{cells}   {row['sdk_ratio']:.2f} / {row.get('ratio', 0):.2f}{net}{since(row)}")
     memory = {v: statistics.median(s["peak_rss"] for s in of[v]) for v in variants}
     print(f"{'peak memory':<16}" + "".join(f"{memory[v] / 2**20:>22.1f} MiB" for v in variants))
     result = {"operations": summary, "peak_rss": memory}
@@ -176,10 +225,15 @@ def summarize(suite, sessions, starts):
     return result
 
 
+def since(row):
+    return "; {median:+.1%} ({low:+.1%} to {high:+.1%})".format(**row["since"]) if "since" in row else ""
+
+
 def main():
     parser = argparse.ArgumentParser(description="Tendon benchmark")
     parser.add_argument("--suite", choices=sorted(SUITES), help="run only this one")
     parser.add_argument("--record", metavar="NAME", help="save the result under docs/benchmarks/NAME")
+    parser.add_argument("--against", metavar="VERSION", default="last", help="a tag or commit to compare the SDK with, or none. Normally the last release")
     args = parser.parse_args()
     g.require(not args.record or re.fullmatch(r"[\w.-]+", args.record), "NAME is a plain directory name")
     template = tendon.DEFAULT.template
@@ -192,25 +246,25 @@ def main():
         for name, step in (("toolchain", gate.toolchain), ("Godot", gate.godot_editor), ("API dumps", gate.api_dumps)):
             if not gate.step(name, step):
                 return 1
+        old, before = (None, None) if args.against == "none" else earlier(gate, args.against)
         for suite in [args.suite] if args.suite else SUITES:
-            variants = SUITES[suite]
-            apps = build_apps(gate, suite, template)
+            variants = SUITES[suite] + (("before",) if old else ())
+            apps = build_apps(gate, old, suite, variants, template)
             starts = []
             if suite == "swarm":
                 for _ in range(STARTS):
                     starts += [session(gate, apps[v], v, "--", "start") for v in variants]
             sessions = []
-            for number in range(ROUNDS):
-                turn = number % len(variants)
-                for v in variants[turn:] + variants[:turn]:
+            for number in range(ROUNDS[suite]):
+                for v in random.sample(variants, len(variants)):
                     sessions.append({"round": number, **session(gate, apps[v], v)})
             report = {
                 "suite": suite,
                 "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                 "system": g.SYSTEM, "os": platform.platform(), "cpu": cpu_name(), "cores": os.cpu_count(),
-                "source_sha256": g.source_hash(), **gate.facts, "godot_runtime": template.name,
+                "source_sha256": g.source_hash(), "before": before, **gate.facts, "godot_runtime": template.name,
                 "blood_build": " ".join(("blood build --emit cdylib", *g.LTO)), "c_build": " ".join(("clang", *g.C_FLAGS, "-shared")),
-                "summary": summarize(suite, sessions, starts), "sessions": sessions, "starts": starts,
+                "summary": summarize(suite, variants, sessions, starts), "sessions": sessions, "starts": starts,
             }
             save(report, g.REPO / "build" / "bench" / f"{g.SYSTEM}-{suite}.json")
             if args.record:

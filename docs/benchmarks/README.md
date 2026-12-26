@@ -50,7 +50,8 @@ much two identical games differ. Median change, with its 95% interval:
 | The same, on an untyped variable | +0.1% (-0.8 to +1.3) | -0.1% (-0.7 to +0.4) |
 
 The other single calls changed by at most 1.2%, all within the noise. Godot makes a typed call through `tendon_ptrcall` and
-`tendon_guarded_ptrcall`, and their machine code is the same in both versions. So "since" in these tables can be off by 5% or more either way.
+`tendon_guarded_ptrcall`, and their machine code is the same in both versions. So "since" in these tables can be off by 5% or more either way. `tools/bench.py`
+now [measures the last release too](../toolchain.md#benchmarks), in the same sitting.
 
 The goal of beating C is still not met.
 
