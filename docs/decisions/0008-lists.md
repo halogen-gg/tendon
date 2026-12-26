@@ -15,6 +15,9 @@ Ns per node with one call per frame, median of 5 runs:
 | Linux | 49 | 34 | 22 |
 
 The first two columns ran in turns, with four times as many nodes in memory as in the benchmark that the last one is from.
+
+With [the patch that keeps large blocks](0003-performance.md#large-blocks-stay-for-the-next-list-on-windows), measured
+again on the same day: 123 to 96 on Windows and 47 to 31 on Linux, median of 6 runs.
 C is still faster.
 
 ## What a game writes
