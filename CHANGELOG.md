@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.5.0
+
+Works with the same Godot and Blood as 1.4.2. [Get the new version](docs/support.md#upgrading) and build your game again.
+Nothing in it has to change.
 
 - Methods that return a list of objects, such as `get_children`, are faster: 37% on Windows and 13% on Linux for 10,000
   nodes

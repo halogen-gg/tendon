@@ -3,6 +3,45 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.5.0: lists of nodes
+
+`1.5.0` repeats both suites. The benchmark still asks Godot for the nodes in every frame, as before. What a list saves is in
+[decision 8](../decisions/0008-lists.md). Median (95th percentile), and the change since 1.4.2:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.4.2 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 303 (307) ns | 272 (275) ns | 1.11× | +4% |
+|  | Linux | 181 (193) ns | 166 (190) ns | 1.09× | 0% |
+| Read a property | Windows | 21.9 (23.1) ns | 21.1 (26.4) ns | 1.04× | -1% |
+|  | Linux | 22.3 (23.8) ns | 21.9 (24.0) ns | 1.02× | -2% |
+| Set a property | Windows | 17.2 (17.8) ns | 14.1 (14.5) ns | 1.22× | -2% |
+|  | Linux | 16.4 (17.3) ns | 13.8 (15.2) ns | 1.18× | -3% |
+| Make and free a node | Windows | 262 (289) ns | 202 (207) ns | 1.29× | -1% |
+|  | Linux | 169 (190) ns | 123 (130) ns | 1.37× | -2% |
+| Script calls a method | Windows | 26.2 (26.5) ns | 12.3 (13.1) ns | **2.13×** | -3% |
+|  | Linux | 27.1 (28.5) ns | 12.5 (13.8) ns | **2.16×** | -3% |
+| The same, with an argument | Windows | 25.6 (29.2) ns | 11.3 (11.4) ns | **2.27×** | 0% |
+|  | Linux | 26.5 (27.6) ns | 11.7 (12.7) ns | **2.26×** | -2% |
+| The same, on an untyped variable | Windows | 36.3 (36.7) ns | 22.3 (24.3) ns | 1.62× | 0% |
+|  | Linux | 36.9 (39.9) ns | 22.9 (24.0) ns | 1.61× | -2% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.4.2 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 133 ns | 99 ns | 286 ns | 1.34× | -1% |
+|  | Linux | 45 ns | 27 ns | 147 ns | 1.68× | -16% |
+| One call per frame moves every node | Windows | 128 ns | 87 ns | 205 ns | 1.48× | -4% |
+|  | Linux | 45 ns | 21 ns | 112 ns | **2.12×** | -5% |
+| Only the arithmetic, one call per frame | Windows | 8.6 ns | 2.8 ns | 70 ns | **3.02×** | +28% |
+|  | Linux | 3.6 ns | 3.0 ns | 71 ns | 1.23× | -1% |
+
+One line is slower: the arithmetic alone on Windows, by 28%. Its code is the same. It runs after the line above it, and since
+`get_children` makes one list less, Windows has less memory ready for it. On its own it takes as long as before, as
+[decision 3](../decisions/0003-performance.md#lists-of-nodes-are-read-once) shows.
+
+On Linux, C by hand was 18% faster this time with `_process` on every node, so our 16% there say nothing about Tendon.
+
+The goal of beating C is still not met.
+
 ## 1.4.2: Blood 0.0.23
 
 `1.4.2` repeats both suites with the newer compiler. Tendon itself didn't change. Median (95th percentile), and the change

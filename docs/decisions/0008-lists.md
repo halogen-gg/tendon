@@ -1,6 +1,6 @@
 # Lists of nodes that a class keeps
 
-Status: built, for the next version. Date: 2026-12-25
+Status: in 1.5.0. Date: 2026-12-25
 
 ## Why
 
