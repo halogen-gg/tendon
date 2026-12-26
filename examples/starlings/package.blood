@@ -1,0 +1,11 @@
+/// A 2D game with up to 2,000 birds. Lead them home before it is dark, and keep them away from the hawk.
+Package {
+    name: "starlings"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

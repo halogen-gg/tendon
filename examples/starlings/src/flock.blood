@@ -1,0 +1,170 @@
+/// Moves the birds, and notices which of them got home or are lost.
+namespace starlings
+
+const ROOST_SIZE: f32 = 78.0
+/// The hawk catches what is this close.
+const CLAWS: f32 = 20.0
+/// The longest step at once, in seconds. On a computer that is too slow for that, the birds get slower.
+const STEP: f64 = 0.1
+
+/// A bird. The flock moves it, so it only has to know what it looks like.
+@derive(Copy)
+pub struct Starling { tone: f64 = 0.5 }
+
+pub fn Starling.new() -> Starling { Starling { } }
+
+pub fn Starling.draw(mut s: Starling, me: godot.Node2D) needs { godot.Godot } {
+    let t = s.tone.to_f32()
+    let shape: Vec<godot.Vector2> = [godot.Vector2.new(7.0, 0.0), godot.Vector2.new(-4.0, 7.0), godot.Vector2.new(-1.5, 0.0), godot.Vector2.new(-4.0, -7.0)]
+    me.as_canvas_item().draw_colored_polygon(shape, godot.Color { r: 0.08 + 0.08 * t, g: 0.07 + 0.06 * t, b: 0.13 + 0.12 * t, a: 1.0 })
+}
+
+/// The birds in the air are in the list `birds`, and in the same order in `flying`: the place and the speed.
+@derive(Copy)
+pub struct Flock {
+    roost: godot.Vector2 = godot.Vector2.zero()
+    wind: godot.Vector2 = godot.Vector2.zero()
+    /// The middle of the birds that follow the guide.
+    middle: godot.Vector2 = godot.Vector2.zero()
+    following: i64 = 0
+    home: i64 = 0
+    lost: i64 = 0
+    active: bool = false
+    /// A job is working out the next step.
+    waiting: bool = false
+    /// The birds changed since that job started, so its result is of no use.
+    stale: bool = false
+    /// Seconds since `flying` was true, and how many of them the job works out.
+    age: f64 = 0.0
+    sent: f64 = 0.0
+    clock: f64 = 0.0
+    guide: Option<godot.Node2D> = .None
+    hawk: Option<godot.Node2D> = .None
+}
+
+pub fn Flock.new() -> Flock { Flock { } }
+
+priv fn sibling(me: godot.Node2D, name: str) -> Option<godot.Node2D> needs { godot.Godot } {
+    match me.as_node().get_node("../$name") { .Some(n) => godot.Node2D.cast(n.as_object()), .None => .None }
+}
+
+pub fn Flock.ready(mut f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    f.guide = sibling(me, "Guide")
+    f.hawk = sibling(me, "Hawk")
+}
+
+/// The next of a row of numbers from 1 to 2147483646 that look random (Park and Miller).
+priv fn next(seed: i64) -> i64 { (if seed % 2147483647 == 0 { 1 } else { seed % 2147483647 }) * 48271 % 2147483647 }
+/// From 0 to 1.
+priv fn part(seed: i64) -> f32 { (seed.to_f64() / 2147483647.0).to_f32() }
+
+/// Starts over with `count` new birds in a few groups. The same seed always gives the same places.
+pub fn Flock.fill(mut f: Flock, me: godot.Node2D, count: i64, seed: i64) needs { godot.Godot } {
+    for old in me.as_node().get_children() { old.queue_free() }
+    let birds: Vec<godot.Node2D> = []
+    let flying: Vec<godot.Vector4> = []
+    // The first few numbers of small seeds are alike.
+    let n = next(next(next(seed + 1)))
+    let groups: Vec<godot.Vector2> = []
+    for i in 0..6 {
+        let across = next(n)
+        n = next(across)
+        groups.push(godot.Vector2.new(140.0 + 680.0 * part(across), 110.0 + 480.0 * part(n)))
+    }
+    for i in 0..count {
+        let angle = next(n)
+        let far = next(angle)
+        n = next(far)
+        let at = groups[(i % 6).to_u64()].plus(godot.Vector2.from_angle(part(angle) * 6.2832).times(std.f32.sqrt(part(far)) * 85.0))
+        let speed = godot.Vector2.from_angle(part(n) * 6.2832).times(60.0)
+        let .Object { value } = godot.ClassDB.singleton().instantiate("Starling") else { return }
+        let .Some(bird) = godot.Node2D.cast(value) else { return }
+        value.set("tone", godot.Variant.Float { value: part(far).to_f64() })
+        bird.set_position(at)
+        me.as_node().add_child(bird.as_node())
+        birds.push(bird)
+        flying.push(godot.Vector4 { x: at.x, y: at.y, z: speed.x, w: speed.y })
+    }
+    Flock.set_birds(me, birds)
+    Flock.set_flying(me, flying)
+    f = Flock { home: 0, lost: 0, following: 0, active: true, stale: f.waiting, age: 0.0, ..f }
+}
+
+/// The birds stay where they are.
+pub fn Flock.stop(mut f: Flock, me: godot.Node2D) { f.active = false }
+
+pub fn Flock.process(mut f: Flock, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if !f.active { return }
+    f.age = f.age + delta
+    f.clock = f.clock + delta
+    show(f, me)
+    if f.waiting { return }
+    let (.Some(guide), .Some(hawk)) = (f.guide, f.hawk) else { return }
+    f.sent = std.num.min(f.age, STEP)
+    f.waiting = true
+    Flock.start_steer(me, Flock.flying(me), guide.get_position(), hawk.get_position(), f.wind, f.sent)
+}
+
+/// Puts every bird where it is by now. The next step may take the job a few frames, so until then they fly straight on.
+priv fn show(f: Flock, me: godot.Node2D) needs { godot.Godot } {
+    let birds = Flock.birds(me)
+    let flying = Flock.flying(me)
+    let age = f.age.to_f32()
+    let clock = f.clock.to_f32() * 22.0
+    for i in 0..birds.len() {
+        let b = flying[i]
+        let along = godot.Vector2.new(b.z, b.w).normalized()
+        // The wings go up and down, which from above makes them longer and shorter.
+        let wings = 0.7 + 0.3 * std.f32.sin(clock + i.to_f32())
+        birds[i].set_transform(godot.Transform2D { x: along, y: godot.Vector2.new(-along.y * wings, along.x * wings), origin: godot.Vector2.new(b.x + b.z * age, b.y + b.w * age) })
+    }
+}
+
+/// The job is done: `birds` is where they are `sent` seconds after `flying`.
+pub fn Flock.steer_done(mut f: Flock, me: godot.Node2D, birds: Vec<godot.Vector4>) needs { godot.Godot } {
+    f.waiting = false
+    if f.stale { f.stale = false; return }
+    if !f.active { return }
+    f.age = std.num.min(f.age - f.sent, STEP)
+    let (.Some(guide), .Some(hawk)) = (f.guide, f.hawk) else { return }
+    let (leader, claws) = (guide.get_position(), hawk.get_position())
+    let nodes = Flock.birds(me)
+    let left: Vec<godot.Node2D> = []
+    let flying: Vec<godot.Vector4> = []
+    let middle = godot.Vector2.zero()
+    let (home, lost, following) = (f.home, f.lost, 0i64)
+    let luck = next(1 + (f.clock * 1000.0).to_i64())
+    for i in 0..birds.len() {
+        let at = godot.Vector2.new(birds[i].x, birds[i].y)
+        // The deeper it is in the tree, the more likely it finds a branch.
+        let deep = 1.0 - at.distance_to(f.roost) / ROOST_SIZE
+        luck = next(luck)
+        if deep > 0.0 && part(luck) < deep * deep * 36.0 * f.sent.to_f32() {
+            // It stays in the tree with its wings folded.
+            nodes[i].set_scale(godot.Vector2.new(0.8, 0.45))
+            home += 1
+            continue
+        }
+        let outside = at.x < 24.0 - MARGIN || at.y < 24.0 - MARGIN || at.x > WIDTH + MARGIN - 24.0 || at.y > HEIGHT + MARGIN - 24.0
+        if outside || at.distance_to(claws) < CLAWS {
+            nodes[i].as_node().queue_free()
+            lost += 1
+            continue
+        }
+        if at.distance_to(leader) < REACH {
+            middle = middle.plus(at)
+            following += 1
+        }
+        left.push(nodes[i])
+        flying.push(birds[i])
+    }
+    f.following = following
+    f.middle = if following > 0 { middle.over(following.to_f32()) } else { leader }
+    let changed = left.len() != nodes.len()
+    Flock.set_flying(me, flying)
+    if !changed { return }
+    Flock.set_birds(me, left)
+    f.home = home
+    f.lost = lost
+    let _ = me.as_object().emit_signal("counted", [godot.Variant.Int { value: home }, godot.Variant.Int { value: lost }])
+}

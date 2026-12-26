@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- New example game, [`examples/starlings`](examples/starlings): lead up to 2,000 birds home before dark. It uses jobs, lists of
+  nodes, resources and its own sound together
+- Fixed: if a game quit while a sound written in Blood was playing, it always logged "Some Blood nodes were never freed", and
+  sometimes a trap, because Godot can still use the sound after Tendon has stopped
 - Blood code reads and stores a property that is a packed array of numbers, vectors or colors without going through Godot. Up
   to 100 items, that is about 3 times as fast or more on Windows, and 2 to 3 times on Linux. If a script on the node has
   `_get` or `_set`, it no longer sees these reads and changes. It still sees those from scripts and the inspector

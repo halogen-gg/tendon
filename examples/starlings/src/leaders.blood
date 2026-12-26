@@ -1,0 +1,75 @@
+/// The bird you steer, and the hawk.
+namespace starlings
+
+@derive(Copy)
+pub struct Guide {
+    speed: f64 = 250.0
+    flying: bool = false
+}
+
+pub fn Guide.new() -> Guide { Guide { } }
+
+pub fn Guide.process(mut g: Guide, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if !g.flying { return }
+    let to = godot.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    if to.length_squared() == 0.0 { return }
+    let at = me.get_position().plus(to.times((g.speed * delta).to_f32()))
+    me.set_position(godot.Vector2.new(std.num.clamp(at.x, 16.0, WIDTH - 16.0), std.num.clamp(at.y, 70.0, HEIGHT - 16.0)))
+    me.set_rotation(to.angle())
+}
+
+pub fn Guide.draw(mut g: Guide, me: godot.Node2D) needs { godot.Godot } {
+    let c = me.as_canvas_item()
+    // How far the others can see it.
+    c.draw_circle(godot.Vector2.zero(), REACH, godot.Color { r: 1.0, g: 1.0, b: 1.0, a: 0.16 }, false, 2.0, true)
+    let shape: Vec<godot.Vector2> = [godot.Vector2.new(17.0, 0.0), godot.Vector2.new(-10.0, 17.0), godot.Vector2.new(-4.0, 0.0), godot.Vector2.new(-10.0, -17.0)]
+    c.draw_colored_polygon(shape, godot.Color { r: 1.0, g: 0.98, b: 0.9, a: 1.0 })
+}
+
+/// Circles for a while, then dives through the middle of the flock.
+@derive(Copy)
+pub struct Hawk {
+    speed: f64 = 0.0
+    diving: bool = false
+    clock: f64 = 0.0
+    way: godot.Vector2 = godot.Vector2 { x: 1.0, y: 0.0 }
+}
+
+const CIRCLES: f64 = 5.0
+const DIVES: f64 = 2.5
+
+pub fn Hawk.new() -> Hawk { Hawk { } }
+
+pub fn Hawk.process(mut h: Hawk, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if h.speed <= 0.0 { return }
+    let at = me.get_position()
+    let target = at
+    if me.as_node().get_node("../Flock") is .Some(flock) {
+        if flock.as_object().get("middle") is .Vector2 { value } { target = value }
+    }
+    h.clock = h.clock + delta
+    if h.diving && h.clock > DIVES {
+        h.diving = false
+        h.clock = 0.0
+    } else if !h.diving && h.clock > CIRCLES {
+        h.diving = true
+        h.clock = 0.0
+        // It can't turn during a dive, so you can get out of its way.
+        h.way = at.direction_to(target)
+    }
+    if !h.diving {
+        // Around the flock, at a distance.
+        let out = target.direction_to(at)
+        let around = godot.Vector2.new(-out.y, out.x)
+        let wrong = (at.distance_to(target) - 300.0) / 300.0
+        h.way = h.way.lerp(around.minus(out.times(wrong)).normalized(), std.num.min(3.0 * delta, 1.0).to_f32())
+    }
+    let fast = (h.speed * (if h.diving { 1.7 } else { 0.8 }) * delta).to_f32()
+    me.set_position(at.plus(h.way.times(fast)))
+    me.set_rotation(h.way.angle())
+}
+
+pub fn Hawk.draw(mut h: Hawk, me: godot.Node2D) needs { godot.Godot } {
+    let shape: Vec<godot.Vector2> = [godot.Vector2.new(22.0, 0.0), godot.Vector2.new(4.0, 8.0), godot.Vector2.new(-8.0, 34.0), godot.Vector2.new(-10.0, 7.0), godot.Vector2.new(-26.0, 9.0), godot.Vector2.new(-26.0, -9.0), godot.Vector2.new(-10.0, -7.0), godot.Vector2.new(-8.0, -34.0), godot.Vector2.new(4.0, -8.0)]
+    me.as_canvas_item().draw_colored_polygon(shape, godot.Color { r: 0.62, g: 0.13, b: 0.12, a: 1.0 })
+}

@@ -1,0 +1,13 @@
+[gd_resource type="Evening" load_steps=2 format=3]
+
+[ext_resource type="Evening" path="res://evenings/3.tres" id="1"]
+
+[resource]
+title = "Wind from the north"
+birds = 1200
+seconds = 70
+needed = 60
+hawk_speed = 230.0
+wind = Vector2(4, 14)
+roost = Vector2(1120, 560)
+next = ExtResource("1")

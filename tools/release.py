@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tendon
 
-GAMES = ("hello", "sparks", "lanterns", "switchboard")
+GAMES = ("hello", "sparks", "lanterns", "switchboard", "starlings")
 WHEN = (2026, 1, 1, 0, 0, 0)  # Archives hold file times. A fixed one keeps them the same.
 
 # Godot carries its own license and those of everything it contains.

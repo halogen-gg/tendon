@@ -79,7 +79,7 @@ PLUGIN_NOTES = frozenset((
     "plugin has_main_screen", "plugin make_visible true", "plugin process", "plugin set_window_layout"))
 NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry", "probes/plugin"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
               ("lanterns", "lanterns.entry", "examples/lanterns"),
-              ("switchboard", "switchboard.entry", "examples/switchboard"))
+              ("switchboard", "switchboard.entry", "examples/switchboard"), ("starlings", "starlings.entry", "examples/starlings"))
 # Where Windows starts the games it made for Linux.
 WSL = os.environ.get("TENDON_WSL", "Ubuntu-24.04")
 # With files of its own for user://, which are gone afterwards.
@@ -1004,6 +1004,10 @@ class Gate:
     def game_ui(self):
         return self.played("switchboard", "switchboard.gd", 20)
 
+    def game_flock(self):
+        """Its sound is still playing when it quits the first time."""
+        return self.played("starlings", "starlings.gd", 26)
+
     def played(self, name, script, checks):
         """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported."""
         folder = self.work / "examples" / name
@@ -1185,7 +1189,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase in ("P1", "P2", "P3"):
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("every method", "every")], [("editor plugin", "plugin")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("every method", "every")], [("editor plugin", "plugin")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("flock game", "game_flock")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
         if phase in ("P2", "P3"):
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
@@ -1199,7 +1203,7 @@ class Gate:
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
                     [("nodes", "nodes")], [("every method", "every")], [("editor plugin", "plugin")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
-                    [("3D game", "game_3d")], [("puzzle game", "game_ui")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
+                    [("3D game", "game_3d")], [("puzzle game", "game_ui")], [("flock game", "game_flock")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
         return first, groups
 
     def of(self, name):

@@ -17,7 +17,8 @@ python tools/tendon.py build examples/hello
 Open `examples/hello/project` in Godot 4.8 and press Play. [`examples/sparks`](../examples/sparks) is a
 whole small game: steer with the arrow keys or a gamepad, collect sparks, mind the stones.
 [`examples/lanterns`](../examples/lanterns) is one in 3D, and [`examples/switchboard`](../examples/switchboard) shows
-buttons, levels kept as resources and a saved score file.
+buttons, levels kept as resources and a saved score file. [`examples/starlings`](../examples/starlings) is the largest, with
+2,000 birds, [jobs](#jobs), [lists of nodes](#lists-of-nodes) and [its own sound](#callbacks-on-other-threads).
 
 **Close Godot before you build, and open it again afterwards.** Godot loads a library once per run. On
 Windows it also keeps the file locked, and the build tells you so.

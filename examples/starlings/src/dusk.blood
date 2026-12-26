@@ -1,0 +1,180 @@
+/// Runs an evening from its start until dark, and draws the sky.
+namespace starlings
+
+@derive(Copy)
+pub struct Dusk {
+    left: f64 = 0.0
+    playing: bool = false
+    won: bool = false
+    home: i64 = 0
+    lost: i64 = 0
+    /// When the numbers and the sky were last drawn, in seconds left.
+    shown: f64 = 0.0
+}
+
+pub fn Dusk.new() -> Dusk { Dusk { } }
+
+pub fn Dusk.ready(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    if child(me, "Flock") is .Some(flock) { let _ = flock.connect("counted", me.as_object().callable("on_counted")) }
+    Dusk.set_records(me, load_records(Dusk.save_to(me)))
+    Dusk.set_evening(me, godot.ResourceLoader.singleton().load(Dusk.first(me)))
+    begin(mut d, me)
+}
+
+priv fn child(me: godot.Node2D, name: str) -> Option<godot.Object> needs { godot.Godot } {
+    match me.as_node().get_node(name) { .Some(n) => .Some(n.as_object()), .None => .None }
+}
+
+priv fn write(me: godot.Node2D, label: str, text: str) needs { godot.Godot } {
+    let .Some(node) = child(me, label) else { return }
+    if godot.Label.cast(node) is .Some(l) {
+        l.set_text(text)
+        l.as_canvas_item().set_visible(text != "")
+    }
+}
+
+priv fn number(from: godot.Object, name: str) -> i64 needs { godot.Godot } { match from.get(name) { .Int { value } => value, _ => 0 } }
+priv fn place(from: godot.Object, name: str) -> godot.Vector2 needs { godot.Godot } { match from.get(name) { .Vector2 { value } => value, _ => godot.Vector2.zero() } }
+
+priv fn begin(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    let .Some(evening) = Dusk.evening(me) else {
+        write(me, "Message", "This evening could not be loaded")
+        return
+    }
+    let e = evening.as_object()
+    let seconds = number(e, "seconds").to_f64()
+    d = Dusk { left: seconds, shown: seconds, playing: true }
+    if child(me, "Flock") is .Some(flock) {
+        flock.set("roost", e.get("roost"))
+        flock.set("wind", e.get("wind"))
+        let _ = flock.call("fill", [e.get("birds"), godot.Variant.Int { value: number(e, "birds") + number(e, "seconds") }])
+    }
+    if child(me, "Guide") is .Some(guide) {
+        guide.set("position", godot.Variant.Vector2 { value: godot.Vector2.new(WIDTH / 2.0, HEIGHT / 2.0) })
+        guide.set("flying", godot.Variant.Bool { value: true })
+    }
+    if child(me, "Hawk") is .Some(hawk) {
+        hawk.set("position", godot.Variant.Vector2 { value: godot.Vector2.new(WIDTH / 2.0, -60.0) })
+        hawk.set("speed", e.get("hawk_speed"))
+    }
+    if player(me) is .Some(sound) { if !sound.is_playing() { sound.play() } }
+    write(me, "Message", "")
+    write(me, "Title", Evening.title(evening))
+    count(d, me)
+    me.as_canvas_item().queue_redraw()
+}
+
+priv fn player(me: godot.Node2D) -> Option<godot.AudioStreamPlayer> needs { godot.Godot } {
+    match child(me, "Sound") { .Some(s) => godot.AudioStreamPlayer.cast(s), .None => .None }
+}
+
+priv fn wanted(evening: godot.Resource) -> i64 needs { godot.Godot } {
+    (number(evening.as_object(), "birds") * number(evening.as_object(), "needed") + 99) / 100
+}
+
+priv fn count(d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    let .Some(evening) = Dusk.evening(me) else { return }
+    write(me, "Home", "${d.home} of ${wanted(evening)}")
+    write(me, "Lost", "${d.lost}")
+    write(me, "Time", "${std.f64.ceil(std.num.max(d.left, 0.0)).to_i64()}")
+}
+
+pub fn Dusk.on_counted(mut d: Dusk, me: godot.Node2D, home: i64, lost: i64) needs { godot.Godot } {
+    if !d.playing { return }
+    d.home = home
+    d.lost = lost
+    count(d, me)
+    let .Some(evening) = Dusk.evening(me) else { return }
+    if home + lost >= number(evening.as_object(), "birds") { end(mut d, me, "All birds are down") }
+}
+
+pub fn Dusk.process(mut d: Dusk, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if !d.playing {
+        if godot.Input.singleton().is_action_just_pressed("ui_accept") { go_on(mut d, me) }
+        return
+    }
+    d.left = d.left - delta
+    if d.shown - d.left >= 0.2 {
+        d.shown = d.left
+        count(d, me)
+        me.as_canvas_item().queue_redraw()
+        listen(me)
+    }
+    if d.left <= 0.0 { end(mut d, me, "It is dark") }
+}
+
+/// The more birds follow, the louder their wings.
+priv fn listen(me: godot.Node2D) needs { godot.Godot } {
+    let (.Some(sound), .Some(flock)) = (player(me), child(me, "Flock")) else { return }
+    let crowd = std.num.min(number(flock, "following").to_f64() / 1000.0, 1.0)
+    if sound.get_stream_playback() is .Some(p) { p.as_object().set("crowd", godot.Variant.Float { value: std.f64.sqrt(crowd) }) }
+}
+
+priv fn end(mut d: Dusk, me: godot.Node2D, why: str) needs { godot.Godot } {
+    let .Some(evening) = Dusk.evening(me) else { return }
+    d.playing = false
+    d.won = d.home >= wanted(evening)
+    if child(me, "Flock") is .Some(flock) { let _ = flock.call_deferred("stop") }
+    if child(me, "Guide") is .Some(guide) { guide.set("flying", godot.Variant.Bool { value: false }) }
+    if child(me, "Hawk") is .Some(hawk) { hawk.set("speed", godot.Variant.Float { value: 0.0 }) }
+    if player(me) is .Some(sound) { sound.stop() }
+    let best = d.home
+    if Dusk.records(me) is .Some(records) {
+        if d.won { keep_best(records, Evening.title(evening), d.home, Dusk.save_to(me)) }
+        best = std.num.max(best_of(records, Evening.title(evening)), d.home)
+    }
+    let what = if !d.won { "Press Enter to try again" } else if Evening.next(evening) is .None { "That was the last evening. Press Enter to start over" } else { "Press Enter for the next evening" }
+    count(d, me)
+    write(me, "Message", "$why\n${d.home} birds are home, best $best\n$what")
+    let _ = me.as_object().emit_signal("finished", [godot.Variant.Int { value: d.home }, godot.Variant.Bool { value: d.won }])
+}
+
+priv fn go_on(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    if d.won && Dusk.evening(me) is .Some(evening) {
+        let next = Evening.next(evening)
+        if next is .None { next = godot.ResourceLoader.singleton().load(Dusk.first(me)) }
+        Dusk.set_evening(me, next)
+    }
+    begin(mut d, me)
+}
+
+pub fn Dusk.is_playing(mut d: Dusk, me: godot.Node2D) -> bool { d.playing }
+
+priv fn mix(a: godot.Color, b: godot.Color, by: f32) -> godot.Color {
+    godot.Color { r: a.r + (b.r - a.r) * by, g: a.g + (b.g - a.g) * by, b: a.b + (b.b - a.b) * by, a: 1.0 }
+}
+priv fn color(r: f32, g: f32, b: f32) -> godot.Color { godot.Color { r, g, b, a: 1.0 } }
+
+/// The sky gets darker, the sun goes down behind the hills, and the tree is where the birds sleep.
+pub fn Dusk.draw(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    let .Some(evening) = Dusk.evening(me) else { return }
+    let c = me.as_canvas_item()
+    let seconds = std.num.max(number(evening.as_object(), "seconds"), 1).to_f64()
+    let late = std.num.clamp(1.0 - d.left / seconds, 0.0, 1.0).to_f32()
+    let top = mix(color(0.47, 0.6, 0.78), color(0.17, 0.18, 0.36), late)
+    let low = mix(color(0.99, 0.79, 0.55), color(0.72, 0.36, 0.36), late)
+    c.draw_polygon([godot.Vector2.new(0.0, 0.0), godot.Vector2.new(WIDTH, 0.0), godot.Vector2.new(WIDTH, HEIGHT), godot.Vector2.new(0.0, HEIGHT)], [top, top, low, low])
+    c.draw_circle(godot.Vector2.new(330.0, 480.0 + 220.0 * late), 58.0, mix(color(1.0, 0.95, 0.76), color(0.98, 0.55, 0.36), late), true, -1.0, true)
+    hills(c, 610.0, 26.0, 0.008, mix(color(0.62, 0.5, 0.52), color(0.32, 0.22, 0.33), late))
+    hills(c, 662.0, 18.0, 0.013, mix(color(0.4, 0.33, 0.4), color(0.18, 0.13, 0.22), late))
+    let roost = place(evening.as_object(), "roost")
+    let bark = mix(color(0.3, 0.23, 0.27), color(0.13, 0.09, 0.15), late)
+    c.draw_line(roost, godot.Vector2.new(roost.x, HEIGHT), bark, 22.0)
+    let leaves = mix(color(0.36, 0.45, 0.33), color(0.17, 0.2, 0.23), late)
+    let crown: [(f32, f32, f32); 4] = [(-38.0, 18.0, 48.0), (40.0, 16.0, 46.0), (0.0, -26.0, 56.0), (0.0, 14.0, 56.0)]
+    for (x, y, size) in crown {
+        c.draw_circle(roost.plus(godot.Vector2.new(x, y)), size, leaves, true, -1.0, true)
+    }
+    c.draw_circle(roost, ROOST_SIZE, godot.Color { r: 1.0, g: 0.93, b: 0.7, a: 0.55 }, false, 2.0, true)
+}
+
+priv fn hills(c: godot.CanvasItem, base: f32, tall: f32, wide: f32, color: godot.Color) needs { godot.Godot } {
+    let line: Vec<godot.Vector2> = []
+    for i in 0..41 {
+        let x = i.to_f32() * WIDTH / 40.0
+        line.push(godot.Vector2.new(x, base + tall * std.f32.sin(x * wide) + tall * 0.4 * std.f32.sin(x * wide * 2.7 + 1.0)))
+    }
+    line.push(godot.Vector2.new(WIDTH, HEIGHT))
+    line.push(godot.Vector2.new(0.0, HEIGHT))
+    c.draw_colored_polygon(line, color)
+}

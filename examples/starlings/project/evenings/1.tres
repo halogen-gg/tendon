@@ -1,0 +1,13 @@
+[gd_resource type="Evening" load_steps=2 format=3]
+
+[ext_resource type="Evening" path="res://evenings/2.tres" id="1"]
+
+[resource]
+title = "First cold night"
+birds = 600
+seconds = 60
+needed = 50
+hawk_speed = 180.0
+wind = Vector2(6, 0)
+roost = Vector2(1090, 520)
+next = ExtResource("1")

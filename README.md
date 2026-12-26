@@ -80,6 +80,11 @@ resources written in Blood:
 
 <img src="assets/switchboard.png" alt="Switchboard: a grid of lit and dark lamps next to the move count, par and best score" width="640">
 
+[`examples/starlings`](examples/starlings) is the largest: lead up to 2,000 birds home before dark. Each bird is a node, where they
+fly is worked out on another thread, and the sound of their wings is made in Blood:
+
+<img src="assets/starlings.png" alt="Starlings: a large flock of dark birds at sunset, and a tree where some have settled" width="640">
+
 ## How it works
 
 - **Generated bindings.** Godot can dump its whole API as JSON. A generator written in Blood turns

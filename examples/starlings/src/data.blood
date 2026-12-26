@@ -1,0 +1,48 @@
+/// What is kept in files. `properties.blood` has the functions for text, lists and objects.
+namespace starlings
+
+/// One evening. `needed` is how many of 100 birds have to get home, and `next` is the evening after it.
+@derive(Copy)
+pub struct Evening {
+    birds: i64 = 600
+    seconds: i64 = 60
+    needed: i64 = 60
+    hawk_speed: f64 = 220.0
+    wind: godot.Vector2 = godot.Vector2 { x: 12.0, y: 0.0 }
+    roost: godot.Vector2 = godot.Vector2 { x: 1100.0, y: 520.0 }
+}
+
+pub fn Evening.new() -> Evening { Evening { } }
+
+/// The most birds that got home, by the title of the evening.
+@derive(Copy)
+pub struct Records { }
+
+pub fn Records.new() -> Records { Records { } }
+
+/// Reads the records, or starts new ones if there is no file or it holds something else.
+priv fn load_records(path: str) -> Option<godot.Resource> needs { godot.Godot } {
+    let loader = godot.ResourceLoader.singleton()
+    if loader.exists(path) {
+        if loader.load(path) is .Some(found) {
+            if found.as_object().is_class("Records") { return .Some(found) }
+        }
+    }
+    match godot.ClassDB.singleton().instantiate("Records") {
+        .Object { value } => godot.Resource.cast(value),
+        _ => .None,
+    }
+}
+
+priv fn best_of(records: godot.Resource, title: str) -> i64 needs { godot.Godot } {
+    match Records.best(records).get(title) { .Some(v) => match v { .Int { value } => value, _ => 0 }, .None => 0 }
+}
+
+/// Keeps `home` if it is a new best.
+priv fn keep_best(records: godot.Resource, title: str, home: i64, path: str) needs { godot.Godot } {
+    if best_of(records, title) >= home { return }
+    let all = Records.best(records)
+    all.set(title, godot.Variant.Int { value: home })
+    Records.set_best(records, all)
+    let _ = godot.ResourceSaver.singleton().save(records, path)
+}

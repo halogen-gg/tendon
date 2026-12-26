@@ -1,0 +1,109 @@
+/// How the birds decide where to fly. This runs on another thread, so nothing here can use Godot.
+namespace starlings
+
+/// The size of the field, which is also the size of the window.
+const WIDTH: f32 = 1280.0
+const HEIGHT: f32 = 720.0
+
+/// Birds this close to the guide follow it.
+const REACH: f32 = 190.0
+/// Birds this close to the hawk flee.
+const FEAR: f32 = 120.0
+
+/// The field is cut into squares, so a bird only has to look at those in the squares around it.
+const SQUARE: f32 = 32.0
+/// Birds are lost before they get this far outside of the field.
+const MARGIN: f32 = 96.0
+const COLUMNS: i32 = 46
+const ROWS: i32 = 29
+/// How far from the edge birds begin to turn around.
+const EDGE: f32 = 80.0
+/// More neighbours than this don't change much.
+const LOOKS: i32 = 10
+
+priv fn square_at(value: f32, most: i32) -> i32 { std.num.clamp(((value + MARGIN) / SQUARE).to_i32(), 0, most - 1) }
+
+/// Where all birds are `seconds` later. In each, `x` and `y` are the place, `z` and `w` the speed.
+pub fn Flock.steer(birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, seconds: f64) -> Vec<godot.Vector4> {
+    let dt = seconds.to_f32()
+    // The first bird in each square, and for each bird the next one in the same square. -1 is the end.
+    let first: Vec<i32> = [-1 for i in 0..COLUMNS * ROWS]
+    let next: Vec<i32> = []
+    for i in 0..birds.len() {
+        let s = (square_at(birds[i].y, ROWS) * COLUMNS + square_at(birds[i].x, COLUMNS)).to_u64()
+        next.push(first[s])
+        first[s] = i.to_i32()
+    }
+    let out: Vec<godot.Vector4> = []
+    for i in 0..birds.len() { out.push(turn(birds, first, next, i, guide, hawk, wind, dt)) }
+    out
+}
+
+/// From 1 at the start of the field to -1 at its end, and 0 between them.
+priv fn inward(value: f32, size: f32) -> f32 {
+    if value < EDGE { std.num.min((EDGE - value) / EDGE, 1.0) } else if value > size - EDGE { std.num.max((size - EDGE - value) / EDGE, -1.0) } else { 0.0 }
+}
+
+priv fn turn(birds: Vec<godot.Vector4>, first: Vec<i32>, next: Vec<i32>, me: u64, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, dt: f32) -> godot.Vector4 {
+    let at = godot.Vector2.new(birds[me].x, birds[me].y)
+    let speed = godot.Vector2.new(birds[me].z, birds[me].w)
+    let push = godot.Vector2.zero()
+
+    let apart = godot.Vector2.zero()
+    let places = godot.Vector2.zero()
+    let speeds = godot.Vector2.zero()
+    let seen: i32 = 0
+    let (column, row) = (square_at(at.x, COLUMNS), square_at(at.y, ROWS))
+    for y in std.num.clamp(row - 1, 0, ROWS - 1)..std.num.clamp(row + 2, 0, ROWS) {
+        for x in std.num.clamp(column - 1, 0, COLUMNS - 1)..std.num.clamp(column + 2, 0, COLUMNS) {
+            let other = first[(y * COLUMNS + x).to_u64()]
+            let looks: i32 = 0
+            while other >= 0 && looks < LOOKS {
+                let o = birds[other.to_u64()]
+                if other.to_u64() != me {
+                    let away = godot.Vector2.new(at.x - o.x, at.y - o.y)
+                    let far = away.length_squared()
+                    if far < SQUARE * SQUARE {
+                        apart = apart.plus(away.over(far + 4.0))
+                        places = places.plus(godot.Vector2.new(o.x, o.y))
+                        speeds = speeds.plus(godot.Vector2.new(o.z, o.w))
+                        seen += 1
+                    }
+                }
+                other = next[other.to_u64()]
+                looks += 1
+            }
+        }
+    }
+    if seen > 0 {
+        push = push.plus(apart.times(420.0))
+        push = push.plus(places.over(seen.to_f32()).minus(at).times(1.5))
+        push = push.plus(speeds.over(seen.to_f32()).minus(speed).times(1.8))
+    }
+
+    let slow: f32 = 45.0
+    let fast: f32 = 110.0
+    if at.distance_to(guide) < REACH {
+        let to = at.direction_to(guide)
+        // Partly past the guide, on alternating sides, which gives the flock its swirl.
+        let side: f32 = if me % 2 == 0 { 1.0 } else { -1.0 }
+        push = push.plus(to.times(420.0)).plus(godot.Vector2.new(-to.y * side, to.x * side).times(150.0))
+        slow = 90.0
+        fast = 290.0
+    } else {
+        push = push.plus(wind.times(4.0).minus(speed).times(0.5))
+        // Alone, they turn around at the edge. Those that flee from the hawk may be too fast for that.
+        push = push.plus(godot.Vector2.new(inward(at.x, WIDTH), inward(at.y, HEIGHT)).times(260.0))
+    }
+    let danger = at.distance_to(hawk)
+    if danger < FEAR {
+        push = push.plus(hawk.direction_to(at).times(2400.0 * (1.0 - danger / FEAR)))
+        fast = 380.0
+    }
+
+    let v = speed.plus(push.times(dt)).limit_length(fast)
+    let now = v.length()
+    // One that stands still has no direction yet.
+    if now < 1.0 { v = godot.Vector2.new(slow, 0.0) } else if now < slow { v = v.times(slow / now) }
+    godot.Vector4 { x: at.x + v.x * dt, y: at.y + v.y * dt, z: v.x, w: v.y }
+}

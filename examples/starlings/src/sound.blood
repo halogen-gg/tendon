@@ -1,0 +1,62 @@
+/// The sound of the wings. Nothing is recorded: it is noise that beats like wings do, louder with more birds.
+namespace starlings
+
+@derive(Copy)
+pub struct Wings { }
+
+pub fn Wings.new() -> Wings { Wings { } }
+
+pub fn Wings.instantiate_playback(mut w: Wings, me: godot.AudioStream) -> Option<godot.AudioStreamPlayback> needs { godot.Godot } {
+    match godot.ClassDB.singleton().instantiate("WingsPlayback") {
+        .Object { value } => godot.AudioStreamPlayback.cast(value),
+        _ => .None,
+    }
+}
+/// It goes on until somebody stops it.
+pub fn Wings.get_length(mut w: Wings, me: godot.AudioStream) -> f64 { 0.0 }
+pub fn Wings.is_monophonic(mut w: Wings, me: godot.AudioStream) -> bool { true }
+
+const RATE: f64 = 44100.0
+
+@derive(Copy)
+pub struct WingsPlayback {
+    /// How many birds there are to hear, from 0 to 1. The game sets it.
+    crowd: f64 = 0.0
+    playing: bool = false
+    mixed: i64 = 0
+    /// Follows `crowd` slowly, so nothing clicks.
+    level: f64 = 0.0
+    seed: i64 = 1
+    left: f64 = 0.0
+    right: f64 = 0.0
+}
+
+pub fn WingsPlayback.new() -> WingsPlayback { WingsPlayback { } }
+pub fn WingsPlayback.start(mut p: WingsPlayback, from: f64) { p.playing = true }
+pub fn WingsPlayback.stop(mut p: WingsPlayback) { p.playing = false }
+pub fn WingsPlayback.is_playing(mut p: WingsPlayback) -> bool { p.playing }
+pub fn WingsPlayback.get_loop_count(mut p: WingsPlayback) -> i64 { 0 }
+pub fn WingsPlayback.get_playback_position(mut p: WingsPlayback) -> f64 { p.mixed.to_f64() / RATE }
+pub fn WingsPlayback.seek(mut p: WingsPlayback, to: f64) { }
+
+/// Godot's sound thread calls this about 90 times a second.
+pub fn WingsPlayback.mix(mut p: WingsPlayback, scale: f64, frames: i64) -> Vec<godot.AudioFrame> {
+    let out: Vec<godot.AudioFrame> = []
+    for i in 0..frames {
+        p.level = p.level + (p.crowd - p.level) * 0.0001
+        let time = (p.mixed + i).to_f64() / RATE
+        // Three groups that beat their wings at different speeds.
+        let one = 0.5 + 0.5 * std.f64.sin(time * 6.2832 * 8.3)
+        let two = 0.5 + 0.5 * std.f64.sin(time * 6.2832 * 9.7 + 1.0)
+        let three = 0.5 + 0.5 * std.f64.sin(time * 6.2832 * 11.9 + 2.0)
+        p.seed = next(p.seed)
+        let noise = part(p.seed).to_f64() * 2.0 - 1.0
+        // Takes the hiss out, a little less on the right.
+        p.left = p.left + (noise - p.left) * 0.09
+        p.right = p.right + (noise - p.right) * 0.12
+        let loud = p.level * 0.9
+        out.push(godot.AudioFrame { left: (p.left * loud * (0.4 * one * one + 0.3 * two + 0.3)).to_f32(), right: (p.right * loud * (0.4 * three * three + 0.3 * two + 0.3)).to_f32() })
+    }
+    p.mixed += frames
+    out
+}

@@ -1,0 +1,123 @@
+[gd_scene load_steps=4 format=3]
+
+[sub_resource type="Wings" id="wings"]
+
+[sub_resource type="StyleBoxFlat" id="bar"]
+bg_color = Color(0.1, 0.09, 0.17, 0.82)
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.1, 0.09, 0.17, 0.92)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="Dusk" type="Dusk" unique_id=795425564]
+first = "res://evenings/1.tres"
+
+[node name="Flock" type="Flock" parent="." unique_id=2135525362]
+
+[node name="Guide" type="Guide" parent="." unique_id=423946139]
+z_index = 5
+position = Vector2(640, 360)
+
+[node name="Hawk" type="Hawk" parent="." unique_id=947876999]
+z_index = 6
+position = Vector2(640, -60)
+
+[node name="Sound" type="AudioStreamPlayer" parent="." unique_id=1497871144]
+stream = SubResource("wings")
+volume_db = -6.0
+
+[node name="Bar" type="Panel" parent="." unique_id=203694312]
+z_index = 19
+offset_right = 1280.0
+offset_bottom = 56.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("bar")
+
+[node name="HomeName" type="Label" parent="." unique_id=255555737]
+z_index = 20
+offset_left = 24
+offset_top = 17
+offset_right = 80
+offset_bottom = 42
+theme_override_colors/font_color = Color(0.8, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 0
+text = "Home"
+
+[node name="Home" type="Label" parent="." unique_id=1863673106]
+z_index = 20
+offset_left = 80
+offset_top = 11
+offset_right = 300
+offset_bottom = 46
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 0
+
+[node name="LostName" type="Label" parent="." unique_id=1250797845]
+z_index = 20
+offset_left = 310
+offset_top = 17
+offset_right = 360
+offset_bottom = 42
+theme_override_colors/font_color = Color(0.8, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 0
+text = "Lost"
+
+[node name="Lost" type="Label" parent="." unique_id=302142728]
+z_index = 20
+offset_left = 360
+offset_top = 11
+offset_right = 460
+offset_bottom = 46
+theme_override_colors/font_color = Color(1, 0.72, 0.66, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 0
+
+[node name="Title" type="Label" parent="." unique_id=885310972]
+z_index = 20
+offset_left = 460
+offset_top = 14
+offset_right = 820
+offset_bottom = 44
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="TimeName" type="Label" parent="." unique_id=1351527726]
+z_index = 20
+offset_left = 1010
+offset_top = 17
+offset_right = 1190
+offset_bottom = 42
+theme_override_colors/font_color = Color(0.8, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 2
+text = "Seconds until dark"
+
+[node name="Time" type="Label" parent="." unique_id=224551738]
+z_index = 20
+offset_left = 1196
+offset_top = 11
+offset_right = 1256
+offset_bottom = 46
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+
+[node name="Message" type="Label" parent="." unique_id=2053574602]
+visible = false
+z_index = 20
+offset_left = 350
+offset_top = 265
+offset_right = 930
+offset_bottom = 435
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_styles/normal = SubResource("panel")

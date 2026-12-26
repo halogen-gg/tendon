@@ -1,0 +1,10 @@
+[gd_resource type="Evening" format=3]
+
+[resource]
+title = "The whole sky"
+birds = 2000
+seconds = 90
+needed = 50
+hawk_speed = 280.0
+wind = Vector2(-14, 4)
+roost = Vector2(1080, 500)

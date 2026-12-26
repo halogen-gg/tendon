@@ -1,0 +1,111 @@
+{
+  "classes": [
+    {
+      "name": "Evening",
+      "parent": "Resource",
+      "state": "starlings.Evening",
+      "properties": [
+        { "name": "title", "type": "String", "default": "Untitled" },
+        { "name": "birds", "type": "int", "range": "10,5000,10" },
+        { "name": "seconds", "type": "int", "range": "10,300,5" },
+        { "name": "needed", "type": "int", "range": "1,100,1" },
+        { "name": "hawk_speed", "type": "float", "range": "0,600,10" },
+        { "name": "wind", "type": "Vector2" },
+        { "name": "roost", "type": "Vector2" },
+        { "name": "next", "type": "Resource" }
+      ]
+    },
+    {
+      "name": "Records",
+      "parent": "Resource",
+      "state": "starlings.Records",
+      "properties": [{ "name": "best", "type": "Dictionary" }]
+    },
+    {
+      "name": "Starling",
+      "parent": "Node2D",
+      "state": "starlings.Starling",
+      "callbacks": ["draw"],
+      "properties": [{ "name": "tone", "type": "float", "range": "0,1,0.01" }]
+    },
+    {
+      "name": "Flock",
+      "parent": "Node2D",
+      "state": "starlings.Flock",
+      "callbacks": ["ready", "process"],
+      "lists": [{ "name": "birds", "type": "Node2D" }],
+      "properties": [
+        { "name": "flying", "type": "PackedVector4Array" },
+        { "name": "roost", "type": "Vector2" },
+        { "name": "wind", "type": "Vector2" },
+        { "name": "middle", "type": "Vector2" },
+        { "name": "following", "type": "int" },
+        { "name": "home", "type": "int" },
+        { "name": "lost", "type": "int" }
+      ],
+      "methods": [
+        { "name": "fill", "arguments": [{ "name": "count", "type": "int" }, { "name": "seed", "type": "int" }] },
+        { "name": "stop" }
+      ],
+      "jobs": [
+        {
+          "name": "steer",
+          "arguments": [
+            { "name": "birds", "type": "PackedVector4Array" },
+            { "name": "guide", "type": "Vector2" },
+            { "name": "hawk", "type": "Vector2" },
+            { "name": "wind", "type": "Vector2" },
+            { "name": "seconds", "type": "float" }
+          ],
+          "returns": "PackedVector4Array"
+        }
+      ],
+      "signals": [{ "name": "counted", "arguments": [{ "name": "home", "type": "int" }, { "name": "lost", "type": "int" }] }]
+    },
+    {
+      "name": "Guide",
+      "parent": "Node2D",
+      "state": "starlings.Guide",
+      "callbacks": ["process", "draw"],
+      "properties": [{ "name": "speed", "type": "float", "range": "50,600,10" }, { "name": "flying", "type": "bool" }]
+    },
+    {
+      "name": "Hawk",
+      "parent": "Node2D",
+      "state": "starlings.Hawk",
+      "callbacks": ["process", "draw"],
+      "properties": [{ "name": "speed", "type": "float", "range": "0,600,10" }, { "name": "diving", "type": "bool" }]
+    },
+    {
+      "name": "Wings",
+      "parent": "AudioStream",
+      "state": "starlings.Wings",
+      "callbacks": ["instantiate_playback", "get_length", "is_monophonic"]
+    },
+    {
+      "name": "WingsPlayback",
+      "parent": "AudioStreamPlayback",
+      "state": "starlings.WingsPlayback",
+      "callbacks": ["start", "stop", "is_playing", "get_loop_count", "get_playback_position", "seek", "mix"],
+      "properties": [{ "name": "crowd", "type": "float", "range": "0,1,0.01" }]
+    },
+    {
+      "name": "Dusk",
+      "parent": "Node2D",
+      "state": "starlings.Dusk",
+      "callbacks": ["ready", "process", "draw"],
+      "properties": [
+        { "name": "first", "type": "String", "files": "*.tres" },
+        { "name": "save_to", "type": "String", "default": "user://records.tres" },
+        { "name": "evening", "type": "Resource" },
+        { "name": "records", "type": "Resource" },
+        { "name": "left", "type": "float" }
+      ],
+      "methods": [
+        { "name": "on_counted", "arguments": [{ "name": "home", "type": "int" }, { "name": "lost", "type": "int" }] },
+        { "name": "is_playing", "returns": "bool" }
+      ],
+      "signals": [{ "name": "finished", "arguments": [{ "name": "home", "type": "int" }, { "name": "won", "type": "bool" }] }]
+    }
+  ]
+}
