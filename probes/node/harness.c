@@ -83,11 +83,16 @@ static void print_error(const char *d, const char *f, const char *file, int32_t 
 }
 
 /* A StringName here is an index into `interned`, so equal names are equal words, as in Godot. */
-static char interned[512][64];
+enum { NAMES = 4096, LONGEST = 64 };
+static char interned[NAMES][LONGEST];
 static void new_name(GDExtensionUninitializedStringNamePtr out, const char *text, GDExtensionBool is_static) {
     (void)is_static;
     size_t i = 1;
-    while (interned[i][0] && strcmp(interned[i] + 1, text)) i++;
+    while (i < NAMES && interned[i][0] && strcmp(interned[i] + 1, text)) i++;
+    if (i == NAMES || strlen(text) > LONGEST - 2) {
+        printf("FAIL no room for the name %s\n", text);
+        exit(1);
+    }
     interned[i][0] = 1;
     strcpy(interned[i] + 1, text);
     *(uint64_t *)out = i;
