@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.6.0
+
+Works with the same Godot and Blood versions as 1.5.0. [Get the new version](docs/support.md#upgrading) and build your game again.
+Nothing in it has to change.
 
 - New example game, [`examples/starlings`](examples/starlings): lead up to 2,000 birds home before dark. It uses jobs, lists of
   nodes, resources and its own sound together

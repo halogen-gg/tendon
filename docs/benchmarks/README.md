@@ -3,6 +3,45 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.6.0: lists of numbers in place, and jobs that can say they failed
+
+`1.6.0` repeats both suites. Only the arithmetic and the one call per frame read lists of numbers, with 10,000 items, where
+reading them in place saves little. What it saves for small ones is in
+[decision 3](../decisions/0003-performance.md#packed-arrays-are-read-and-stored-in-place).
+Median (95th percentile), and the change since 1.5.0:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.5.0 |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 300 (309) ns | 283 (291) ns | 1.06× | +1% |
+|  | Linux | 186 (216) ns | 176 (198) ns | 1.06× | +3% |
+| Read a property | Windows | 22.3 (23.4) ns | 21.8 (22.7) ns | 1.02× | +2% |
+|  | Linux | 23.4 (27.5) ns | 22.0 (24.5) ns | 1.06× | +3% |
+| Set a property | Windows | 17.5 (18.3) ns | 14.3 (14.6) ns | 1.23× | -1% |
+|  | Linux | 17.1 (22.6) ns | 14.6 (21.4) ns | 1.17× | +4% |
+| Make and free a node | Windows | 272 (277) ns | 209 (222) ns | 1.30× | +3% |
+|  | Linux | 175 (204) ns | 130 (159) ns | 1.34× | +4% |
+| Script calls a method | Windows | 26.9 (27.3) ns | 12.6 (13.0) ns | **2.13×** | 0% |
+|  | Linux | 28.6 (29.8) ns | 12.8 (14.3) ns | **2.23×** | +5% |
+| The same, with an argument | Windows | 26.1 (26.8) ns | 11.4 (11.8) ns | **2.29×** | 0% |
+|  | Linux | 27.5 (28.8) ns | 11.9 (13.8) ns | **2.31×** | +4% |
+| The same, on an untyped variable | Windows | 37.1 (38.0) ns | 22.9 (23.7) ns | 1.62× | 0% |
+|  | Linux | 38.7 (40.9) ns | 24.2 (25.9) ns | 1.60× | +5% |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.5.0 |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 142 ns | 106 ns | 296 ns | 1.34× | +3% |
+|  | Linux | 46 ns | 27 ns | 148 ns | 1.70× | -5% |
+| One call per frame moves every node | Windows | 126 ns | 94 ns | 204 ns | 1.33× | +2% |
+|  | Linux | 45 ns | 22 ns | 117 ns | **2.08×** | -6% |
+| Only the arithmetic, one call per frame | Windows | 3.9 ns | 2.9 ns | 73 ns | 1.35× | -4% |
+|  | Linux | 3.4 ns | 3.0 ns | 74 ns | 1.15× | -7% |
+
+The single calls on Linux took 3 to 5% longer. C, which didn't change, took 1 to 7% longer too, except for reading a
+property, so at least part of that is the machine. For the three script calls C lost only 1 to 3%, and we don't know
+whether the rest is ours. Moving nodes on Linux was faster for every version, GDScript included.
+
+The goal of beating C is still not met.
+
 ## 1.5.0: lists of nodes, and Blood keeps large blocks
 
 `1.5.0` repeats both suites, with [a second patch for Blood](../decisions/0003-performance.md#large-blocks-stay-for-the-next-list-on-windows)

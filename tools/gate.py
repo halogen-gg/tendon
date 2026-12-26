@@ -60,7 +60,7 @@ FAMILY_CHECKS = 78
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
-BENCHMARK = "1.5.0"
+BENCHMARK = "1.6.0"
 # Blood links libraries this way by default on Linux, but without LTO on Windows, where calls get slower.
 LTO = ("--lto", "thin")
 # A guarded callback keeps a jump buffer on its stack: 200 bytes with glibc. Blood brings its own on Windows,
