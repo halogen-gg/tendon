@@ -9,6 +9,8 @@
   nodes.json. Without it, nothing changes. The example games use them
 - A job can have [up to 8 results](docs/getting-started.md#jobs), with `results` instead of `returns` in nodes.json
 - On Linux, [`export --for windows`](docs/getting-started.md#export) makes a game for Windows. It needs no files from Microsoft
+- Fixed: a game for Windows only ran where Microsoft's Visual C++ Redistributable was installed, and the docs didn't say so. Now it needs
+  nothing but Windows. Build your game again to get this
 
 ## 1.6.0
 

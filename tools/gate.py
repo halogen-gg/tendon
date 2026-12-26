@@ -101,6 +101,11 @@ def require(ok, message):
         raise Failed(message)
 
 
+def only_windows(library):
+    """Whether a Windows library does without the Visual C++ Redistributable."""
+    return b"VCRUNTIME" not in library.read_bytes().upper()
+
+
 def left_behind(text):
     """Whether something of ours leaked. In the 4.8 and 4.7 we use, Godot loses an object of its own for each load
     inside another one on a loading thread, also with a loader in GDScript. Only `--verbose` tells what leaked."""
@@ -221,6 +226,8 @@ class Gate:
             self.env["BLOOD_CC"] = self.clang
         else:
             self.clang = os.environ.get("BLOOD_CC") or shutil.which("clang") or "clang"
+        # What `tendon.py` links a game with.
+        self.libraries = {}
         self.engine = tendon.DEFAULT
         self.api = work / "api"
         self.project = work / "probes" / "node" / "project"
@@ -304,6 +311,8 @@ class Gate:
         self.facts["clang"] = out.splitlines()[0]
         major = int(re.search(r"version (\d+)", out).group(1))
         require(major >= 16, f"Blood needs Clang 16+, found {major}")
+        if WINDOWS:
+            self.libraries.update(tendon.windows_libraries(self.work.with_name("windows-libraries")))
         return self.facts["blood"]
 
     def check(self):
@@ -345,6 +354,10 @@ class Gate:
         link = [lib.with_suffix(".lib"), "-fms-runtime-lib=dll"] if WINDOWS else [lib, f"-Wl,-rpath,{self.work}"]
         self.ok("c-abi", self.clang, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.work}",
                 self.work / "probes" / "abi" / "driver.c", *link, "-o", driver)
+        if WINDOWS:
+            # C code in a game still links, and can use what only Microsoft's libraries have.
+            self.ok("c-abi", self.clang, "-std=c11", f"-I{self.work}", "-shared", "-fuse-ld=lld", self.work / "probes" / "abi" / "driver.c",
+                    *link, "-o", self.work / "c_in_game.dll", env=self.libraries)
         out, _ = self.ok("c-abi", driver)
         passed = out.count("PASS ")
         require(passed == 7 and "FAIL" not in out, f"expected 7 checks to pass, got {passed}")
@@ -359,7 +372,8 @@ class Gate:
         extra = ["--emit-header", folder / f"{package}.h"] if header else []
         # A second build in the same folder would make Blood give up on the first.
         with self.building:
-            self.ok(package, self.blood, "build", package, "--emit", "cdylib", *LTO, *extra, "-o", lib)
+            self.ok(package, self.blood, "build", package, "--emit", "cdylib", *LTO, *extra, "-o", lib, env=self.libraries)
+        require(not self.libraries or only_windows(lib), f"{lib.name} needs a library that isn't part of Windows")
         return lib
 
     def guarded(self, lib, name):
@@ -711,7 +725,7 @@ class Gate:
             (alone / "workspace.blood").write_text('Workspace {\n    members: ["sdk", "runtime", "every"]\n}\n', encoding="utf-8")
             log = alone.name
             self.ok(log, tool, "nodes", "--input", package / "nodes.json", "--callbacks", known, "--namespace", "every.entry", "--output", package / "src" / "entry.blood", "--properties", alone / "none.blood")
-            self.ok(log, self.blood, "build", "every", "--emit", "cdylib", *LTO, "-o", project / "bin" / f"{prefix}{alone.name.split('-')[0]}{end}", cwd=alone)
+            self.ok(log, self.blood, "build", "every", "--emit", "cdylib", *LTO, "-o", project / "bin" / f"{prefix}{alone.name.split('-')[0]}{end}", cwd=alone, env=self.libraries)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             list(pool.map(build, [p for p in root.glob("every*") if p.is_dir()]))
         text = self.play("every", project=project)
@@ -984,6 +998,7 @@ class Gate:
         for name in ("src/entry.blood", "project/tendon.gdextension"):
             require((hello / name).read_bytes() == (REPO / "examples" / "hello" / name).read_bytes().replace(b"\r\n", b"\n"), f"hello/{name} is stale")
         library = next((hello / "project" / "bin").iterdir())
+        require(not WINDOWS or only_windows(library), f"{library.name} needs a library that isn't part of Windows")
         first = sha256(library)
         code, _, _ = self.tendon("package", "build", hello)
         require(code == 0 and sha256(library) == first, "building twice gives different libraries")
@@ -1136,9 +1151,9 @@ class Gate:
             to = self.games / self.engine.minor
             to.mkdir()
         for app in self.games_for("windows", to):
-            library = app.with_suffix(".dll").read_bytes()
-            require(app.read_bytes()[:2] == library[:2] == b"MZ", f"{app.name} is not for Windows")
-            require(b"VCRUNTIME" not in library.upper(), f"{app.stem}.dll needs a library that isn't part of Windows")
+            library = app.with_suffix(".dll")
+            require(app.read_bytes()[:2] == library.read_bytes()[:2] == b"MZ", f"{app.name} is not for Windows")
+            require(only_windows(library), f"{library.name} needs a library that isn't part of Windows")
         return "a game and the nodes project, which need nothing but Windows"
 
     def from_linux(self):

@@ -22,8 +22,17 @@ variable number of arguments. The step `inventory` allows C in this folder only.
 The lists have every Windows function that Blood 0.0.23's standard library names, plus those that the compiler itself uses. On
 Windows the gate checks that all of them exist.
 
-Everything comes from libraries that are part of Windows. We tested it on Windows 11. The C functions are taken from `ucrtbase.dll`, also the few that
-a build on Windows takes from `VCRUNTIME140.dll`, so a game exported on Linux doesn't need the Visual C++ Redistributable.
+Everything comes from libraries that are part of Windows. We tested it on Windows 11. The C functions are taken from `ucrtbase.dll`.
+
+## On Windows too
+
+A library linked with Microsoft's files needs `VCRUNTIME140.dll`, for `memcpy`, `longjmp` and a few more. It isn't part of Windows:
+players get it with the Visual C++ Redistributable, or not at all. `ucrtbase.dll` has the same functions. So a build on Windows puts
+one of our lists, `vcruntime.def`, before Microsoft's libraries. Everything else still comes from those, so a game can use C code.
+If that code needs something else from `VCRUNTIME140.dll`, as C++ exceptions do, the game needs that file again. Our file is called
+`tendon_vcruntime.lib`, because the linker takes two libraries with one name for the same, and then C code didn't link.
+
+Against 1.6.0, none of the 11 benchmarks changed measurably on Windows, and a running game no longer loads that file.
 
 ## Not chosen
 

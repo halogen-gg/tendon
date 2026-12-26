@@ -130,6 +130,9 @@ def earlier(gate, version):
         shutil.rmtree(old.work / "probes" / name / "project")
         shutil.copytree(gate.work / "probes" / name / "project", old.work / "probes" / name / "project")
     old.project = old.work / "probes" / "node" / "project"
+    # Up to 1.6.0, games were linked with Microsoft's libraries only.
+    if not (old.work / "tools" / "windows" / "vcruntime.def").is_file():
+        old.libraries = {}
     old.logs = gate.logs / "before"
     old.logs.mkdir(exist_ok=True)
     return old, {"version": version, "commit": commit}

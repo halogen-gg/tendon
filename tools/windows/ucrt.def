@@ -1,8 +1,6 @@
 LIBRARY ucrtbase.dll
 EXPORTS
     __acrt_iob_func
-    __C_specific_handler
-    __intrinsic_setjmp
     __p___argv
     __p__environ
     __stdio_common_vfprintf
@@ -10,18 +8,12 @@ EXPORTS
     _aligned_free
     _aligned_malloc
     _exit
-    _setjmp==__intrinsic_setjmp
     abort
     calloc
     fflush
     free
     getenv
-    longjmp
     malloc
-    memcmp
-    memcpy
-    memmove
-    memset
     putchar
     raise
     realloc

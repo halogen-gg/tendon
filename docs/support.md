@@ -42,8 +42,8 @@ compiler.
   can't.
 - Arrays and dictionaries are copied on every call. Packed arrays are quick to copy. A large `Array` or `Dictionary`
   costs time, unless you [ask for one entry](getting-started.md#text-lists-and-objects-as-properties).
-- A game exported on Windows needs `VCRUNTIME140.dll` on the player's computer, from Microsoft's Visual C++ Redistributable.
-  Many computers have it already, but it isn't part of Windows. A game [exported on Linux](getting-started.md#export) doesn't need it.
+- Up to 1.6.0, a game for Windows needs `VCRUNTIME140.dll` on the player's computer, from Microsoft's Visual C++ Redistributable.
+  Many computers have it already, but it isn't part of Windows. Games built with a later version don't need it.
 - Exported libraries aren't signed, so Windows may warn about a downloaded game.
 - Blood itself is an early version. Expect sharp edges in the language and its error messages.
 

@@ -1,0 +1,18 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+    __C_specific_handler
+    __intrinsic_setjmp
+    _setjmp==__intrinsic_setjmp
+    __std_type_info_destroy_list
+    longjmp
+    memchr
+    memcmp
+    memcpy
+    memmove
+    memset
+    strchr
+    strrchr
+    strstr
+    wcschr
+    wcsrchr
+    wcsstr
