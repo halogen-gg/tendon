@@ -134,7 +134,7 @@ def memory():
     return status[1] / 2**30
 
 
-# The largest build, probes/nodes, takes 5.6 GB on Linux and 6.4 on Windows, the others about 1. More of them than fit make
+# The largest build, probes/nodes, takes 5.6 GB on Linux and 6.4 on Windows. Checking everything takes as much, the others about 1. More of them than fit make
 # each one run into its timeout. Other programs need some of the memory too.
 BUILDS = threading.BoundedSemaphore(max(1, int(memory() // 6)))
 LARGEST = threading.BoundedSemaphore(max(1, int(memory() // 14)))
@@ -247,7 +247,7 @@ class Gate:
         wait for it to end, for an editor that is itself waiting for that build."""
         cmd = [str(c) for c in cmd]
         builds = {"build", "export", "test", "check"} & set(cmd[1:3]) and (cmd[0] == str(self.blood) or cmd[1].endswith("tendon.py"))
-        largest = builds and any(Path(c).name == "nodes" for c in cmd[1:])
+        largest = builds and (cmd[1] == "check" or any(Path(c).name == "nodes" for c in cmd[1:]))
         # The time limit starts when it's this one's turn.
         with LARGEST if largest else contextlib.nullcontext(), BUILDS if builds else contextlib.nullcontext(), contextlib.nullcontext() if during_builds else ROOM.take(largest):
             done = subprocess.run(cmd, cwd=cwd or self.work, env={**self.env, **env}, timeout=timeout,
