@@ -189,7 +189,12 @@ pub fn NodeProcessFlags.with(this: NodeProcessFlags, more: NodeProcessFlags) -> 
 pub fn NodeProcessFlags.has(this: NodeProcessFlags, all: NodeProcessFlags) -> bool { (this.value & all.value) == all.value }
 
 priv fn pack_node(list: Vec<Node>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_node(at: u64) -> Vec<Node> needs { Godot } { [Node { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_node(at: u64) -> Vec<Node> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Node> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node { id: Godot.object_at(at, i) }) }
+    out
+}
 
 @derive(Copy)
 pub struct Node { priv id: u64 }

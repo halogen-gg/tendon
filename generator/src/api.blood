@@ -268,7 +268,7 @@ priv fn emit_item(ty: Ty, mut out: str) {
     }
     out.push("\npriv fn pack_$name(list: Vec<${ty.blood}>) -> Vec<Variant> { [$into for x in list] }\n")
     if ty.kind is .Object {
-        out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } { [${ty.blood} { id: x } for x in Godot.get_objects(at)] }\n")
+        out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } {\n    let count = Godot.count_objects(at)\n    let out: Vec<${ty.blood}> = Vec.with_capacity(count)\n    for i in 0..count { out.push(${ty.blood} { id: Godot.object_at(at, i) }) }\n    out\n}\n")
         return
     }
     out.push("priv fn unpack_$name(at: u64) -> Vec<${ty.blood}> needs { Godot } {\n    let out: Vec<${ty.blood}> = []\n    for x in Godot.get_array(at) {\n")

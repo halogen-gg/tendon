@@ -158,7 +158,8 @@ pub service Godot {
     priv fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>);
     priv fn get_array(at: u64) -> Vec<Variant>;
     /// The ids in an array of objects. One that is missing is 0.
-    priv fn get_objects(at: u64) -> Vec<u64>;
+    priv fn count_objects(at: u64) -> u64;
+    priv fn object_at(at: u64, index: u64) -> u64;
     priv fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary);
     priv fn get_dictionary(at: u64) -> Dictionary;
     // Of the Variant at `at`, without reading the rest of it.
@@ -466,17 +467,12 @@ priv fn class_name(base: u64, number: u64, class: std.ffi.CStr) -> u64 needs { s
     at.raw()
 }
 
-/// The ids of the objects in the array at `at`.
-priv fn read_objects(base: u64, at: u64) -> Vec<u64> needs { std.Unsafe, raw.Calls } {
-    let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+/// The id of one object in the array at `at`.
+priv fn read_object(base: u64, at: u64, index: u64) -> u64 needs { std.Unsafe, raw.Calls } {
     let t = context(base).table
-    let out: Vec<u64> = Vec.with_capacity(count)
-    for i in 0..count {
-        let id = t.variant_get_object_instance_id(t.array_operator_index_const(at, i.to_i64()))
-        // A reference-counted one has to be held, like any other result.
-        out.push(if is_counted(id) { adopt(base, t.object_get_instance_from_id(id), false) } else { id })
-    }
-    out
+    let id = t.variant_get_object_instance_id(t.array_operator_index_const(at, index.to_i64()))
+    // A reference-counted one has to be held, like any other result.
+    if is_counted(id) { adopt(base, t.object_get_instance_from_id(id), false) } else { id }
 }
 
 priv fn release(base: u64, id: u64) needs { std.Unsafe, raw.Calls } {
@@ -959,7 +955,8 @@ pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
     fn end_container(at: u64, kind: i32) { end(base, at, kind) }
     fn put_array(frame: u64, slot: u64, at: u64, value: Vec<Variant>) { point(frame, slot, at); write_array(base, frame + at, value) }
     fn get_array(at: u64) -> Vec<Variant> { read_array(base, at, 0) }
-    fn get_objects(at: u64) -> Vec<u64> { read_objects(base, at) }
+    fn count_objects(at: u64) -> u64 { length(base, raw.VARIANT_TYPE_ARRAY, at) }
+    fn object_at(at: u64, index: u64) -> u64 { read_object(base, at, index) }
     fn put_dictionary(frame: u64, slot: u64, at: u64, value: Dictionary) { point(frame, slot, at); write_dictionary(base, frame + at, value) }
     fn get_dictionary(at: u64) -> Dictionary { read_dictionary(base, at, 0) }
     fn len_of(at: u64) -> u64 { read_length(base, at) }
@@ -10449,16 +10446,36 @@ priv fn unpack_stringname(at: u64) -> Vec<str> needs { Godot } {
 }
 
 priv fn pack_node2d(list: Vec<Node2D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_node2d(at: u64) -> Vec<Node2D> needs { Godot } { [Node2D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_node2d(at: u64) -> Vec<Node2D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Node2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node2D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_area2d(list: Vec<Area2D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_area2d(at: u64) -> Vec<Area2D> needs { Godot } { [Area2D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_area2d(at: u64) -> Vec<Area2D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Area2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Area2D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_node3d(list: Vec<Node3D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_node3d(at: u64) -> Vec<Node3D> needs { Godot } { [Node3D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_node3d(at: u64) -> Vec<Node3D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Node3D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node3D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_area3d(list: Vec<Area3D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_area3d(at: u64) -> Vec<Area3D> needs { Godot } { [Area3D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_area3d(at: u64) -> Vec<Area3D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Area3D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Area3D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_array(list: Vec<Vec<Variant>>) -> Vec<Variant> { [Variant.Array { value: x.clone() } for x in list] }
 priv fn unpack_array(at: u64) -> Vec<Vec<Variant>> needs { Godot } {
@@ -10485,7 +10502,12 @@ priv fn unpack_packedvector2array(at: u64) -> Vec<Vec<Vector2>> needs { Godot } 
 }
 
 priv fn pack_basebutton(list: Vec<BaseButton>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_basebutton(at: u64) -> Vec<BaseButton> needs { Godot } { [BaseButton { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_basebutton(at: u64) -> Vec<BaseButton> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<BaseButton> = Vec.with_capacity(count)
+    for i in 0..count { out.push(BaseButton { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_plane(list: Vec<Plane>) -> Vec<Variant> { [Variant.Plane { value: x } for x in list] }
 priv fn unpack_plane(at: u64) -> Vec<Plane> needs { Godot } {
@@ -10500,7 +10522,12 @@ priv fn unpack_plane(at: u64) -> Vec<Plane> needs { Godot } {
 }
 
 priv fn pack_camerafeed(list: Vec<CameraFeed>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_camerafeed(at: u64) -> Vec<CameraFeed> needs { Godot } { [CameraFeed { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_camerafeed(at: u64) -> Vec<CameraFeed> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<CameraFeed> = Vec.with_capacity(count)
+    for i in 0..count { out.push(CameraFeed { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_string(list: Vec<str>) -> Vec<Variant> { [Variant.Text { value: x.clone() } for x in list] }
 priv fn unpack_string(at: u64) -> Vec<str> needs { Godot } {
@@ -10527,7 +10554,12 @@ priv fn unpack_int(at: u64) -> Vec<i64> needs { Godot } {
 }
 
 priv fn pack_compositoreffect(list: Vec<CompositorEffect>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_compositoreffect(at: u64) -> Vec<CompositorEffect> needs { Godot } { [CompositorEffect { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_compositoreffect(at: u64) -> Vec<CompositorEffect> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<CompositorEffect> = Vec.with_capacity(count)
+    for i in 0..count { out.push(CompositorEffect { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_nodepath(list: Vec<str>) -> Vec<Variant> { [Variant.Text { value: x.clone() } for x in list] }
 priv fn unpack_nodepath(at: u64) -> Vec<str> needs { Godot } {
@@ -10554,31 +10586,76 @@ priv fn unpack_rect2(at: u64) -> Vec<Rect2> needs { Godot } {
 }
 
 priv fn pack_texture2d(list: Vec<Texture2D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_texture2d(at: u64) -> Vec<Texture2D> needs { Godot } { [Texture2D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_texture2d(at: u64) -> Vec<Texture2D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Texture2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Texture2D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_drawabletexture2d(list: Vec<DrawableTexture2D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_drawabletexture2d(at: u64) -> Vec<DrawableTexture2D> needs { Godot } { [DrawableTexture2D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_drawabletexture2d(at: u64) -> Vec<DrawableTexture2D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<DrawableTexture2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(DrawableTexture2D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_enetpacketpeer(list: Vec<ENetPacketPeer>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_enetpacketpeer(at: u64) -> Vec<ENetPacketPeer> needs { Godot } { [ENetPacketPeer { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_enetpacketpeer(at: u64) -> Vec<ENetPacketPeer> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<ENetPacketPeer> = Vec.with_capacity(count)
+    for i in 0..count { out.push(ENetPacketPeer { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_mesh(list: Vec<Mesh>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_mesh(at: u64) -> Vec<Mesh> needs { Godot } { [Mesh { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_mesh(at: u64) -> Vec<Mesh> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Mesh> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Mesh { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_node(list: Vec<Node>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_node(at: u64) -> Vec<Node> needs { Godot } { [Node { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_node(at: u64) -> Vec<Node> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Node> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_inputevent(list: Vec<InputEvent>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_inputevent(at: u64) -> Vec<InputEvent> needs { Godot } { [InputEvent { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_inputevent(at: u64) -> Vec<InputEvent> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<InputEvent> = Vec.with_capacity(count)
+    for i in 0..count { out.push(InputEvent { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_scriptbacktrace(list: Vec<ScriptBacktrace>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_scriptbacktrace(at: u64) -> Vec<ScriptBacktrace> needs { Godot } { [ScriptBacktrace { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_scriptbacktrace(at: u64) -> Vec<ScriptBacktrace> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<ScriptBacktrace> = Vec.with_capacity(count)
+    for i in 0..count { out.push(ScriptBacktrace { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_foldablecontainer(list: Vec<FoldableContainer>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_foldablecontainer(at: u64) -> Vec<FoldableContainer> needs { Godot } { [FoldableContainer { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_foldablecontainer(at: u64) -> Vec<FoldableContainer> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<FoldableContainer> = Vec.with_capacity(count)
+    for i in 0..count { out.push(FoldableContainer { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_font(list: Vec<Font>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_font(at: u64) -> Vec<Font> needs { Godot } { [Font { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_font(at: u64) -> Vec<Font> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Font> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Font { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rid(list: Vec<RID>) -> Vec<Variant> { [Variant.RID { value: x } for x in list] }
 priv fn unpack_rid(at: u64) -> Vec<RID> needs { Godot } {
@@ -10593,13 +10670,28 @@ priv fn unpack_rid(at: u64) -> Vec<RID> needs { Godot } {
 }
 
 priv fn pack_rdframebufferpass(list: Vec<RDFramebufferPass>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdframebufferpass(at: u64) -> Vec<RDFramebufferPass> needs { Godot } { [RDFramebufferPass { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdframebufferpass(at: u64) -> Vec<RDFramebufferPass> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDFramebufferPass> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDFramebufferPass { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_fuzzysearchmatch(list: Vec<FuzzySearchMatch>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_fuzzysearchmatch(at: u64) -> Vec<FuzzySearchMatch> needs { Godot } { [FuzzySearchMatch { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_fuzzysearchmatch(at: u64) -> Vec<FuzzySearchMatch> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<FuzzySearchMatch> = Vec.with_capacity(count)
+    for i in 0..count { out.push(FuzzySearchMatch { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_material(list: Vec<Material>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_material(at: u64) -> Vec<Material> needs { Godot } { [Material { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_material(at: u64) -> Vec<Material> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Material> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Material { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_packedstringarray(list: Vec<Vec<str>>) -> Vec<Variant> { [Variant.PackedStringArray { value: x.clone() } for x in list] }
 priv fn unpack_packedstringarray(at: u64) -> Vec<Vec<str>> needs { Godot } {
@@ -10626,7 +10718,12 @@ priv fn unpack_transform3d(at: u64) -> Vec<Transform3D> needs { Godot } {
 }
 
 priv fn pack_gltfnode(list: Vec<GLTFNode>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfnode(at: u64) -> Vec<GLTFNode> needs { Godot } { [GLTFNode { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfnode(at: u64) -> Vec<GLTFNode> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFNode> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFNode { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_packedbytearray(list: Vec<Vec<u8>>) -> Vec<Variant> { [Variant.PackedByteArray { value: x.clone() } for x in list] }
 priv fn unpack_packedbytearray(at: u64) -> Vec<Vec<u8>> needs { Godot } {
@@ -10641,34 +10738,84 @@ priv fn unpack_packedbytearray(at: u64) -> Vec<Vec<u8>> needs { Godot } {
 }
 
 priv fn pack_gltfbufferview(list: Vec<GLTFBufferView>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfbufferview(at: u64) -> Vec<GLTFBufferView> needs { Godot } { [GLTFBufferView { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfbufferview(at: u64) -> Vec<GLTFBufferView> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFBufferView> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFBufferView { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfaccessor(list: Vec<GLTFAccessor>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfaccessor(at: u64) -> Vec<GLTFAccessor> needs { Godot } { [GLTFAccessor { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfaccessor(at: u64) -> Vec<GLTFAccessor> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFAccessor> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFAccessor { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfmesh(list: Vec<GLTFMesh>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfmesh(at: u64) -> Vec<GLTFMesh> needs { Godot } { [GLTFMesh { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfmesh(at: u64) -> Vec<GLTFMesh> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFMesh> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFMesh { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltftexture(list: Vec<GLTFTexture>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltftexture(at: u64) -> Vec<GLTFTexture> needs { Godot } { [GLTFTexture { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltftexture(at: u64) -> Vec<GLTFTexture> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFTexture> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFTexture { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltftexturesampler(list: Vec<GLTFTextureSampler>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltftexturesampler(at: u64) -> Vec<GLTFTextureSampler> needs { Godot } { [GLTFTextureSampler { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltftexturesampler(at: u64) -> Vec<GLTFTextureSampler> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFTextureSampler> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFTextureSampler { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfskin(list: Vec<GLTFSkin>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfskin(at: u64) -> Vec<GLTFSkin> needs { Godot } { [GLTFSkin { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfskin(at: u64) -> Vec<GLTFSkin> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFSkin> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFSkin { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfcamera(list: Vec<GLTFCamera>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfcamera(at: u64) -> Vec<GLTFCamera> needs { Godot } { [GLTFCamera { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfcamera(at: u64) -> Vec<GLTFCamera> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFCamera> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFCamera { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltflight(list: Vec<GLTFLight>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltflight(at: u64) -> Vec<GLTFLight> needs { Godot } { [GLTFLight { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltflight(at: u64) -> Vec<GLTFLight> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFLight> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFLight { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfskeleton(list: Vec<GLTFSkeleton>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfskeleton(at: u64) -> Vec<GLTFSkeleton> needs { Godot } { [GLTFSkeleton { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfskeleton(at: u64) -> Vec<GLTFSkeleton> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFSkeleton> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFSkeleton { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_gltfanimation(list: Vec<GLTFAnimation>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_gltfanimation(at: u64) -> Vec<GLTFAnimation> needs { Godot } { [GLTFAnimation { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_gltfanimation(at: u64) -> Vec<GLTFAnimation> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<GLTFAnimation> = Vec.with_capacity(count)
+    for i in 0..count { out.push(GLTFAnimation { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_vector3i(list: Vec<Vector3i>) -> Vec<Variant> { [Variant.Vector3i { value: x } for x in list] }
 priv fn unpack_vector3i(at: u64) -> Vec<Vector3i> needs { Godot } {
@@ -10683,28 +10830,68 @@ priv fn unpack_vector3i(at: u64) -> Vec<Vector3i> needs { Godot } {
 }
 
 priv fn pack_image(list: Vec<Image>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_image(at: u64) -> Vec<Image> needs { Godot } { [Image { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_image(at: u64) -> Vec<Image> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Image> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Image { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_importermesh(list: Vec<ImporterMesh>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_importermesh(at: u64) -> Vec<ImporterMesh> needs { Godot } { [ImporterMesh { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_importermesh(at: u64) -> Vec<ImporterMesh> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<ImporterMesh> = Vec.with_capacity(count)
+    for i in 0..count { out.push(ImporterMesh { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_texturelayered(list: Vec<TextureLayered>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_texturelayered(at: u64) -> Vec<TextureLayered> needs { Godot } { [TextureLayered { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_texturelayered(at: u64) -> Vec<TextureLayered> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<TextureLayered> = Vec.with_capacity(count)
+    for i in 0..count { out.push(TextureLayered { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_node3dgizmo(list: Vec<Node3DGizmo>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_node3dgizmo(at: u64) -> Vec<Node3DGizmo> needs { Godot } { [Node3DGizmo { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_node3dgizmo(at: u64) -> Vec<Node3DGizmo> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Node3DGizmo> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Node3DGizmo { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_openxrspatialcomponentdata(list: Vec<OpenXRSpatialComponentData>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_openxrspatialcomponentdata(at: u64) -> Vec<OpenXRSpatialComponentData> needs { Godot } { [OpenXRSpatialComponentData { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_openxrspatialcomponentdata(at: u64) -> Vec<OpenXRSpatialComponentData> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<OpenXRSpatialComponentData> = Vec.with_capacity(count)
+    for i in 0..count { out.push(OpenXRSpatialComponentData { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_openxrspatialcapabilityconfigurationbaseheader(list: Vec<OpenXRSpatialCapabilityConfigurationBaseHeader>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_openxrspatialcapabilityconfigurationbaseheader(at: u64) -> Vec<OpenXRSpatialCapabilityConfigurationBaseHeader> needs { Godot } { [OpenXRSpatialCapabilityConfigurationBaseHeader { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_openxrspatialcapabilityconfigurationbaseheader(at: u64) -> Vec<OpenXRSpatialCapabilityConfigurationBaseHeader> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<OpenXRSpatialCapabilityConfigurationBaseHeader> = Vec.with_capacity(count)
+    for i in 0..count { out.push(OpenXRSpatialCapabilityConfigurationBaseHeader { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_physicsbody2d(list: Vec<PhysicsBody2D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_physicsbody2d(at: u64) -> Vec<PhysicsBody2D> needs { Godot } { [PhysicsBody2D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_physicsbody2d(at: u64) -> Vec<PhysicsBody2D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<PhysicsBody2D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(PhysicsBody2D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_physicsbody3d(list: Vec<PhysicsBody3D>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_physicsbody3d(at: u64) -> Vec<PhysicsBody3D> needs { Godot } { [PhysicsBody3D { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_physicsbody3d(at: u64) -> Vec<PhysicsBody3D> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<PhysicsBody3D> = Vec.with_capacity(count)
+    for i in 0..count { out.push(PhysicsBody3D { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_vector2(list: Vec<Vector2>) -> Vec<Variant> { [Variant.Vector2 { value: x } for x in list] }
 priv fn unpack_vector2(at: u64) -> Vec<Vector2> needs { Godot } {
@@ -10731,34 +10918,84 @@ priv fn unpack_vector3(at: u64) -> Vec<Vector3> needs { Godot } {
 }
 
 priv fn pack_rdpipelinecolorblendstateattachment(list: Vec<RDPipelineColorBlendStateAttachment>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdpipelinecolorblendstateattachment(at: u64) -> Vec<RDPipelineColorBlendStateAttachment> needs { Godot } { [RDPipelineColorBlendStateAttachment { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdpipelinecolorblendstateattachment(at: u64) -> Vec<RDPipelineColorBlendStateAttachment> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDPipelineColorBlendStateAttachment> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDPipelineColorBlendStateAttachment { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdpipelinespecializationconstant(list: Vec<RDPipelineSpecializationConstant>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdpipelinespecializationconstant(at: u64) -> Vec<RDPipelineSpecializationConstant> needs { Godot } { [RDPipelineSpecializationConstant { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdpipelinespecializationconstant(at: u64) -> Vec<RDPipelineSpecializationConstant> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDPipelineSpecializationConstant> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDPipelineSpecializationConstant { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_regexmatch(list: Vec<RegExMatch>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_regexmatch(at: u64) -> Vec<RegExMatch> needs { Godot } { [RegExMatch { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_regexmatch(at: u64) -> Vec<RegExMatch> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RegExMatch> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RegExMatch { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdattachmentformat(list: Vec<RDAttachmentFormat>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdattachmentformat(at: u64) -> Vec<RDAttachmentFormat> needs { Godot } { [RDAttachmentFormat { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdattachmentformat(at: u64) -> Vec<RDAttachmentFormat> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDAttachmentFormat> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDAttachmentFormat { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdvertexattribute(list: Vec<RDVertexAttribute>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdvertexattribute(at: u64) -> Vec<RDVertexAttribute> needs { Godot } { [RDVertexAttribute { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdvertexattribute(at: u64) -> Vec<RDVertexAttribute> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDVertexAttribute> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDVertexAttribute { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rduniform(list: Vec<RDUniform>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rduniform(at: u64) -> Vec<RDUniform> needs { Godot } { [RDUniform { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rduniform(at: u64) -> Vec<RDUniform> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDUniform> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDUniform { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdpipelineshader(list: Vec<RDPipelineShader>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdpipelineshader(at: u64) -> Vec<RDPipelineShader> needs { Godot } { [RDPipelineShader { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdpipelineshader(at: u64) -> Vec<RDPipelineShader> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDPipelineShader> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDPipelineShader { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdhitgroup(list: Vec<RDHitGroup>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdhitgroup(at: u64) -> Vec<RDHitGroup> needs { Godot } { [RDHitGroup { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdhitgroup(at: u64) -> Vec<RDHitGroup> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDHitGroup> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDHitGroup { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdaccelerationstructuregeometry(list: Vec<RDAccelerationStructureGeometry>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdaccelerationstructuregeometry(at: u64) -> Vec<RDAccelerationStructureGeometry> needs { Godot } { [RDAccelerationStructureGeometry { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdaccelerationstructuregeometry(at: u64) -> Vec<RDAccelerationStructureGeometry> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDAccelerationStructureGeometry> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDAccelerationStructureGeometry { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_rdaccelerationstructureinstance(list: Vec<RDAccelerationStructureInstance>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_rdaccelerationstructureinstance(at: u64) -> Vec<RDAccelerationStructureInstance> needs { Godot } { [RDAccelerationStructureInstance { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_rdaccelerationstructureinstance(at: u64) -> Vec<RDAccelerationStructureInstance> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<RDAccelerationStructureInstance> = Vec.with_capacity(count)
+    for i in 0..count { out.push(RDAccelerationStructureInstance { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_projection(list: Vec<Projection>) -> Vec<Variant> { [Variant.Projection { value: x } for x in list] }
 priv fn unpack_projection(at: u64) -> Vec<Projection> needs { Godot } {
@@ -10773,25 +11010,60 @@ priv fn unpack_projection(at: u64) -> Vec<Projection> needs { Godot } {
 }
 
 priv fn pack_tween(list: Vec<Tween>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_tween(at: u64) -> Vec<Tween> needs { Godot } { [Tween { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_tween(at: u64) -> Vec<Tween> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Tween> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Tween { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_scripteditorbase(list: Vec<ScriptEditorBase>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_scripteditorbase(at: u64) -> Vec<ScriptEditorBase> needs { Godot } { [ScriptEditorBase { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_scripteditorbase(at: u64) -> Vec<ScriptEditorBase> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<ScriptEditorBase> = Vec.with_capacity(count)
+    for i in 0..count { out.push(ScriptEditorBase { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_script(list: Vec<Script>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_script(at: u64) -> Vec<Script> needs { Godot } { [Script { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_script(at: u64) -> Vec<Script> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Script> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Script { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_control(list: Vec<Control>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_control(at: u64) -> Vec<Control> needs { Godot } { [Control { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_control(at: u64) -> Vec<Control> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Control> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Control { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_translation(list: Vec<Translation>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_translation(at: u64) -> Vec<Translation> needs { Godot } { [Translation { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_translation(at: u64) -> Vec<Translation> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Translation> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Translation { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_treeitem(list: Vec<TreeItem>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_treeitem(at: u64) -> Vec<TreeItem> needs { Godot } { [TreeItem { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_treeitem(at: u64) -> Vec<TreeItem> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<TreeItem> = Vec.with_capacity(count)
+    for i in 0..count { out.push(TreeItem { id: Godot.object_at(at, i) }) }
+    out
+}
 
 priv fn pack_window(list: Vec<Window>) -> Vec<Variant> { [Variant.Object { value: Object { id: x.id } } for x in list] }
-priv fn unpack_window(at: u64) -> Vec<Window> needs { Godot } { [Window { id: x } for x in Godot.get_objects(at)] }
+priv fn unpack_window(at: u64) -> Vec<Window> needs { Godot } {
+    let count = Godot.count_objects(at)
+    let out: Vec<Window> = Vec.with_capacity(count)
+    for i in 0..count { out.push(Window { id: Godot.object_at(at, i) }) }
+    out
+}
 
 @derive(Copy)
 pub struct AESContext { priv id: u64 }

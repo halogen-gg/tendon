@@ -2,6 +2,11 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Methods that return a list of objects, such as `get_children`, are faster: 37% on Windows and 13% on Linux for 10,000
+  nodes
+
 ## 1.4.2
 
 **Please update from any older version: loops in your game can compute wrong results without an error.** It needs Blood

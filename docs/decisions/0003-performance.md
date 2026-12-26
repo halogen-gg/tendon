@@ -212,10 +212,29 @@ one with a single call on Windows, and 5 (1.4.1) or 11 (1.4.2) on Linux. That in
 20 to 30 ns more.
 [Method calls](#method-calls-once-more) have the same guard and checks.
 
-- The second list can go without changing anything for games.
+- The second list can go without changing anything for games. Done, see below.
 - `object_cast_to` might be a faster cast, but Godot deprecated it in 4.7 and says to use `is_class`, as we do.
 - Without looking for the nodes, a single call would take about 104 ns on Windows and 28 on Linux. That is a subtraction,
   not a measurement, and still behind C.
+
+## Lists of nodes are read once
+
+Date: 2026-12-25
+
+A method that returns a list of objects, such as `get_children`, read all ids into one list and copied them into another. It
+now fills the second one directly. Ns per node, old and new in turns:
+
+| | Windows | Linux |
+|---|---|---|
+| `get_children` for 10,000 nodes | 20.5 to 12.9 | 10.4 to 9.0, from the steps above |
+| One call per frame that moves every node, 9 runs each | 136 to 131 | 48.7 to 47.3 |
+
+In the same runs, the arithmetic alone took 8.8 instead of 6.8 ns on Windows, though its code is the same. It isn't slower:
+run on its own, or before the others, it takes the same time with both versions (9.1 and 9.4, 8.7 and 8.4). Windows takes
+large blocks back when they are freed, and the next list then pays for new pages. Before, the additional list happened to
+leave enough memory behind for what ran after it. We counted 135 page faults per frame before and 82 now when moving
+every node, and 29 and 44 for the arithmetic after it. So the benchmark will show a slower line that no game has to fear, and
+large lists cost more on Windows than on Linux in general.
 
 ## Linux libraries built on Windows
 
