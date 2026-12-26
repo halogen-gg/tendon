@@ -1,0 +1,11 @@
+/// Classes that use each other with the functions that `"functions": true` in nodes.json asks for.
+Package {
+    name: "herd"
+    src: "src"
+    caps: []
+    deps: [
+        Dep { name: "godot", allow_ffi: true }
+        Dep { name: "godot_runtime", allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect", "tendon_*"] }
+}

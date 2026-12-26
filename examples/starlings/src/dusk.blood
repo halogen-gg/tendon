@@ -15,47 +15,44 @@ pub struct Dusk {
 pub fn Dusk.new() -> Dusk { Dusk { } }
 
 pub fn Dusk.ready(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
-    if child(me, "Flock") is .Some(flock) { let _ = flock.connect("counted", me.as_object().callable("on_counted")) }
+    if child(me, "Flock") is .Some(flock) { let _ = flock.as_object().connect("counted", me.as_object().callable("on_counted")) }
     Dusk.set_records(me, load_records(Dusk.save_to(me)))
     Dusk.set_evening(me, godot.ResourceLoader.singleton().load(Dusk.first(me)))
     begin(mut d, me)
 }
 
-priv fn child(me: godot.Node2D, name: str) -> Option<godot.Object> needs { godot.Godot } {
-    match me.as_node().get_node(name) { .Some(n) => .Some(n.as_object()), .None => .None }
+priv fn child(me: godot.Node2D, name: str) -> Option<godot.Node2D> needs { godot.Godot } {
+    match me.as_node().get_node(name) { .Some(n) => godot.Node2D.cast(n.as_object()), .None => .None }
 }
 
 priv fn write(me: godot.Node2D, label: str, text: str) needs { godot.Godot } {
-    let .Some(node) = child(me, label) else { return }
-    if godot.Label.cast(node) is .Some(l) {
+    let .Some(node) = me.as_node().get_node(label) else { return }
+    if godot.Label.cast(node.as_object()) is .Some(l) {
         l.set_text(text)
         l.as_canvas_item().set_visible(text != "")
     }
 }
-
-priv fn number(from: godot.Object, name: str) -> i64 needs { godot.Godot } { match from.get(name) { .Int { value } => value, _ => 0 } }
-priv fn place(from: godot.Object, name: str) -> godot.Vector2 needs { godot.Godot } { match from.get(name) { .Vector2 { value } => value, _ => godot.Vector2.zero() } }
 
 priv fn begin(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
     let .Some(evening) = Dusk.evening(me) else {
         write(me, "Message", "This evening could not be loaded")
         return
     }
-    let e = evening.as_object()
-    let seconds = number(e, "seconds").to_f64()
+    let seconds = Evening.seconds(evening).to_f64()
     d = Dusk { left: seconds, shown: seconds, playing: true }
     if child(me, "Flock") is .Some(flock) {
-        flock.set("roost", e.get("roost"))
-        flock.set("wind", e.get("wind"))
-        let _ = flock.call("fill", [e.get("birds"), godot.Variant.Int { value: number(e, "birds") + number(e, "seconds") }])
+        let birds = Evening.birds(evening)
+        Flock.set_roost(flock, Evening.roost(evening))
+        Flock.set_wind(flock, Evening.wind(evening))
+        Flock.call_fill(flock, birds, birds + Evening.seconds(evening))
     }
     if child(me, "Guide") is .Some(guide) {
-        guide.set("position", godot.Variant.Vector2 { value: godot.Vector2.new(WIDTH / 2.0, HEIGHT / 2.0) })
-        guide.set("flying", godot.Variant.Bool { value: true })
+        guide.set_position(godot.Vector2.new(WIDTH / 2.0, HEIGHT / 2.0))
+        Guide.set_flying(guide, true)
     }
     if child(me, "Hawk") is .Some(hawk) {
-        hawk.set("position", godot.Variant.Vector2 { value: godot.Vector2.new(WIDTH / 2.0, -60.0) })
-        hawk.set("speed", e.get("hawk_speed"))
+        hawk.set_position(godot.Vector2.new(WIDTH / 2.0, -60.0))
+        Hawk.set_speed(hawk, Evening.hawk_speed(evening))
     }
     if player(me) is .Some(sound) { if !sound.is_playing() { sound.play() } }
     write(me, "Message", "")
@@ -65,11 +62,11 @@ priv fn begin(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
 }
 
 priv fn player(me: godot.Node2D) -> Option<godot.AudioStreamPlayer> needs { godot.Godot } {
-    match child(me, "Sound") { .Some(s) => godot.AudioStreamPlayer.cast(s), .None => .None }
+    match me.as_node().get_node("Sound") { .Some(s) => godot.AudioStreamPlayer.cast(s.as_object()), .None => .None }
 }
 
 priv fn wanted(evening: godot.Resource) -> i64 needs { godot.Godot } {
-    (number(evening.as_object(), "birds") * number(evening.as_object(), "needed") + 99) / 100
+    (Evening.birds(evening) * Evening.needed(evening) + 99) / 100
 }
 
 priv fn count(d: Dusk, me: godot.Node2D) needs { godot.Godot } {
@@ -85,7 +82,7 @@ pub fn Dusk.on_counted(mut d: Dusk, me: godot.Node2D, home: i64, lost: i64) need
     d.lost = lost
     count(d, me)
     let .Some(evening) = Dusk.evening(me) else { return }
-    if home + lost >= number(evening.as_object(), "birds") { end(mut d, me, "All birds are down") }
+    if home + lost >= Evening.birds(evening) { end(mut d, me, "All birds are down") }
 }
 
 pub fn Dusk.process(mut d: Dusk, me: godot.Node2D, delta: f64) needs { godot.Godot } {
@@ -106,17 +103,17 @@ pub fn Dusk.process(mut d: Dusk, me: godot.Node2D, delta: f64) needs { godot.God
 /// The more birds follow, the louder their wings.
 priv fn listen(me: godot.Node2D) needs { godot.Godot } {
     let (.Some(sound), .Some(flock)) = (player(me), child(me, "Flock")) else { return }
-    let crowd = std.num.min(number(flock, "following").to_f64() / 1000.0, 1.0)
-    if sound.get_stream_playback() is .Some(p) { p.as_object().set("crowd", godot.Variant.Float { value: std.f64.sqrt(crowd) }) }
+    let crowd = std.num.min(Flock.following(flock).to_f64() / 1000.0, 1.0)
+    if sound.get_stream_playback() is .Some(p) { WingsPlayback.set_crowd(p, std.f64.sqrt(crowd)) }
 }
 
 priv fn end(mut d: Dusk, me: godot.Node2D, why: str) needs { godot.Godot } {
     let .Some(evening) = Dusk.evening(me) else { return }
     d.playing = false
     d.won = d.home >= wanted(evening)
-    if child(me, "Flock") is .Some(flock) { let _ = flock.call_deferred("stop") }
-    if child(me, "Guide") is .Some(guide) { guide.set("flying", godot.Variant.Bool { value: false }) }
-    if child(me, "Hawk") is .Some(hawk) { hawk.set("speed", godot.Variant.Float { value: 0.0 }) }
+    if child(me, "Flock") is .Some(flock) { let _ = flock.as_object().call_deferred("stop") }
+    if child(me, "Guide") is .Some(guide) { Guide.set_flying(guide, false) }
+    if child(me, "Hawk") is .Some(hawk) { Hawk.set_speed(hawk, 0.0) }
     if player(me) is .Some(sound) { sound.stop() }
     let best = d.home
     if Dusk.records(me) is .Some(records) {
@@ -149,7 +146,7 @@ priv fn color(r: f32, g: f32, b: f32) -> godot.Color { godot.Color { r, g, b, a:
 pub fn Dusk.draw(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
     let .Some(evening) = Dusk.evening(me) else { return }
     let c = me.as_canvas_item()
-    let seconds = std.num.max(number(evening.as_object(), "seconds"), 1).to_f64()
+    let seconds = std.num.max(Evening.seconds(evening), 1).to_f64()
     let late = std.num.clamp(1.0 - d.left / seconds, 0.0, 1.0).to_f32()
     let top = mix(color(0.47, 0.6, 0.78), color(0.17, 0.18, 0.36), late)
     let low = mix(color(0.99, 0.79, 0.55), color(0.72, 0.36, 0.36), late)
@@ -157,7 +154,7 @@ pub fn Dusk.draw(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
     c.draw_circle(godot.Vector2.new(330.0, 480.0 + 220.0 * late), 58.0, mix(color(1.0, 0.95, 0.76), color(0.98, 0.55, 0.36), late), true, -1.0, true)
     hills(c, 610.0, 26.0, 0.008, mix(color(0.62, 0.5, 0.52), color(0.32, 0.22, 0.33), late))
     hills(c, 662.0, 18.0, 0.013, mix(color(0.4, 0.33, 0.4), color(0.18, 0.13, 0.22), late))
-    let roost = place(evening.as_object(), "roost")
+    let roost = Evening.roost(evening)
     let bark = mix(color(0.3, 0.23, 0.27), color(0.13, 0.09, 0.15), late)
     c.draw_line(roost, godot.Vector2.new(roost.x, HEIGHT), bark, 22.0)
     let leaves = mix(color(0.36, 0.45, 0.33), color(0.17, 0.2, 0.23), late)

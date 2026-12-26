@@ -44,8 +44,8 @@ pub fn Hawk.process(mut h: Hawk, me: godot.Node2D, delta: f64) needs { godot.God
     if h.speed <= 0.0 { return }
     let at = me.get_position()
     let target = at
-    if me.as_node().get_node("../Flock") is .Some(flock) {
-        if flock.as_object().get("middle") is .Vector2 { value } { target = value }
+    if me.as_node().get_node("../Flock") is .Some(node) {
+        if godot.Node2D.cast(node.as_object()) is .Some(flock) { target = Flock.middle(flock) }
     }
     h.clock = h.clock + delta
     if h.diving && h.clock > DIVES {

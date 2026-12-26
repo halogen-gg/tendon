@@ -21,10 +21,7 @@ priv fn load_scores(path: str) -> Option<godot.Resource> needs { godot.Godot } {
             if found.as_object().is_class("Scores") { return .Some(found) }
         }
     }
-    match godot.ClassDB.singleton().instantiate("Scores") {
-        .Object { value } => godot.Resource.cast(value),
-        _ => .None,
-    }
+    .Some(Scores.make())
 }
 
 priv fn best_of(scores: godot.Resource, title: str) -> Option<i64> needs { godot.Godot } {

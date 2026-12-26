@@ -1,0 +1,194 @@
+/// Classes that use each other with the functions in `properties.blood`. `main.gd` checks them.
+namespace herd
+
+@derive(Copy)
+pub struct Beast {
+    tame: bool = false
+    age: i64 = 3
+    speed: f64 = 1.5
+    den: godot.Vector2 = godot.Vector2 { x: 1.0, y: 2.0 }
+    turn: godot.Transform3D
+}
+pub fn Beast.new() -> Beast { Beast { turn: still() } }
+pub fn Beast.ready(mut b: Beast, me: godot.Node2D) { b.age = 4 }
+pub fn Beast.same_bool(mut b: Beast, me: godot.Node2D, it: bool) -> bool { it }
+pub fn Beast.same_whole(mut b: Beast, me: godot.Node2D, it: i64) -> i64 { it }
+pub fn Beast.same_part(mut b: Beast, me: godot.Node2D, it: f64) -> f64 { it }
+pub fn Beast.same_text(mut b: Beast, me: godot.Node2D, it: str) -> str { it.clone() }
+pub fn Beast.same_place(mut b: Beast, me: godot.Node2D, it: godot.Vector2) -> godot.Vector2 { it }
+pub fn Beast.same_cell(mut b: Beast, me: godot.Node2D, it: godot.Vector2i) -> godot.Vector2i { it }
+pub fn Beast.same_color(mut b: Beast, me: godot.Node2D, it: godot.Color) -> godot.Color { it }
+pub fn Beast.same_turn(mut b: Beast, me: godot.Node2D, it: godot.Transform3D) -> godot.Transform3D { it }
+pub fn Beast.same_list(mut b: Beast, me: godot.Node2D, it: Vec<godot.Variant>) -> Vec<godot.Variant> { it.clone() }
+pub fn Beast.same_book(mut b: Beast, me: godot.Node2D, it: godot.Dictionary) -> godot.Dictionary { it.clone() }
+pub fn Beast.same_numbers(mut b: Beast, me: godot.Node2D, it: Vec<i64>) -> Vec<i64> { it.clone() }
+pub fn Beast.same_points(mut b: Beast, me: godot.Node2D, it: Vec<godot.Vector2>) -> Vec<godot.Vector2> { it.clone() }
+pub fn Beast.same_names(mut b: Beast, me: godot.Node2D, it: Vec<str>) -> Vec<str> { it.clone() }
+pub fn Beast.same_any(mut b: Beast, me: godot.Node2D, it: godot.Variant) -> godot.Variant { it.clone() }
+pub fn Beast.same_friend(mut b: Beast, me: godot.Node2D, it: Option<godot.Node2D>) -> Option<godot.Node2D> { it }
+pub fn Beast.same_thing(mut b: Beast, me: godot.Node2D, it: Option<godot.Object>) -> Option<godot.Object> { it }
+pub fn Beast.sound(mut b: Beast, me: godot.Node2D) -> str { "growl" }
+pub fn Beast.grow(mut b: Beast, me: godot.Node2D, node: i64) { b.age += node }
+pub fn Beast.eight(mut b: Beast, me: godot.Node2D, a0: bool, a1: i64, a2: f64, a3: str, a4: godot.Vector2, a5: godot.Vector2i, a6: godot.Color, a7: godot.Transform3D) -> str {
+    "$a0 $a1 $a2 $a3 ${a4.x} ${a5.y} ${a6.r} ${a7.origin.z}"
+}
+/// Asks the keeper, whose own code may be waiting for this.
+pub fn Beast.ask_back(mut b: Beast, me: godot.Node2D, keeper: Option<godot.Node>) -> i64 needs { godot.Godot } {
+    b.age = 1000
+    match keeper { .Some(k) => Keeper.steps(k), .None => 0 }
+}
+pub fn Beast.fail(mut b: Beast, me: godot.Node2D) -> i64 {
+    b.age = 1000
+    assert b.age == 0
+    5
+}
+pub fn Beast.fail_quietly(mut b: Beast, me: godot.Node2D) {
+    b.age = 1000
+    assert b.age == 0
+}
+
+@derive(Copy)
+pub struct Cat { base: Beast, lives: i64 = 9 }
+pub fn Cat.new() -> Cat { Cat { base: Beast { age: 1, turn: still() } } }
+pub fn Cat.sound(mut c: Cat, me: godot.Node2D) -> str { "meow" }
+
+@derive(Copy)
+pub struct Thing { count: i64 = 0 }
+pub fn Thing.new() -> Thing { Thing { } }
+pub fn Thing.next(mut t: Thing, me: godot.Object) -> i64 { t.count += 1; t.count }
+
+@derive(Copy)
+pub struct Tally { count: i64 = 0 }
+pub fn Tally.new() -> Tally { Tally { } }
+pub fn Tally.next(mut t: Tally, me: godot.RefCounted) -> i64 { t.count += 1; t.count }
+
+/// Godot's sound thread runs this, so its functions get no node. Others use it all the same.
+@derive(Copy)
+pub struct Hum { loud: f64 = 0.0 }
+pub fn Hum.new() -> Hum { Hum { } }
+pub fn Hum.mix(mut h: Hum, scale: f64, frames: i64) -> Vec<godot.AudioFrame> { [] }
+pub fn Hum.louder(mut h: Hum, by: f64) -> f64 { h.loud = h.loud + by; h.loud }
+
+/// Leaves everything where it is.
+priv fn still() -> godot.Transform3D {
+    let (x, y, z) = (godot.Vector3.new(1.0, 0.0, 0.0), godot.Vector3.new(0.0, 1.0, 0.0), godot.Vector3.new(0.0, 0.0, 1.0))
+    godot.Transform3D { basis: godot.Basis.from_axes(x, y, z), origin: godot.Vector3.new(0.0, 0.0, 0.0) }
+}
+
+/// Can't be made.
+@derive(Copy)
+pub struct Moody { }
+pub fn Moody.new() -> Moody { assert false; Moody { } }
+
+@derive(Copy)
+pub struct Keeper { steps: i64 = 0 }
+pub fn Keeper.new() -> Keeper { Keeper { } }
+
+priv fn text(value: str) -> godot.Variant { godot.Variant.Text { value: value.clone() } }
+priv fn whole(value: i64) -> godot.Variant { godot.Variant.Int { value } }
+
+/// Properties of a new beast, before and after setting each.
+pub fn Keeper.values(mut k: Keeper, me: godot.Node) -> Vec<godot.Variant> needs { godot.Godot } {
+    let b = Beast.make()
+    let out: Vec<godot.Variant> = [text("${Beast.tame(b)} ${Beast.age(b)} ${Beast.speed(b)} ${Beast.den(b).y} ${Beast.turn(b).basis.row_x.x}")]
+    Beast.set_tame(b, true)
+    Beast.set_age(b, -9223372036854775807)
+    Beast.set_speed(b, 0.1)
+    Beast.set_den(b, godot.Vector2 { x: 5.0, y: 6.5 })
+    let turn = Beast.turn(b)
+    turn.origin.z = 7.0
+    Beast.set_turn(b, turn)
+    Beast.set_title(b, "Bo")
+    out.push(text("${Beast.tame(b)} ${Beast.age(b)} ${Beast.speed(b)} ${Beast.den(b).y} ${Beast.turn(b).origin.z} ${Beast.title(b)}"))
+    let _ = b.as_object().call("free")
+    out
+}
+
+/// Sends a value of each type there and back.
+pub fn Keeper.same(mut k: Keeper, me: godot.Node, beast: Option<godot.Node2D>) -> Vec<godot.Variant> needs { godot.Godot } {
+    let .Some(b) = beast else { return [] }
+    let book = godot.Dictionary.new()
+    book.set("a", whole(1))
+    let turn = still()
+    turn.origin.z = 3.0
+    let friend = match Beast.call_same_friend(b, .Some(b)) { .Some(f) => f.instance_id() == b.instance_id(), .None => false }
+    let thing = match Beast.call_same_thing(b, .Some(me.as_object())) { .Some(o) => o.instance_id() == me.instance_id(), .None => false }
+    [
+        godot.Variant.Bool { value: Beast.call_same_bool(b, true) },
+        whole(Beast.call_same_whole(b, -7)),
+        godot.Variant.Float { value: Beast.call_same_part(b, 0.1) },
+        text(Beast.call_same_text(b, "grüß dich")),
+        godot.Variant.Vector2 { value: Beast.call_same_place(b, godot.Vector2 { x: 1.5, y: -2.0 }) },
+        godot.Variant.Vector2i { value: Beast.call_same_cell(b, godot.Vector2i { x: 3, y: -4 }) },
+        godot.Variant.Color { value: Beast.call_same_color(b, godot.Color { r: 0.5, g: 0.25, b: 1.0, a: 0.75 }) },
+        godot.Variant.Transform3D { value: Beast.call_same_turn(b, turn) },
+        godot.Variant.Array { value: Beast.call_same_list(b, [whole(1), text("two")]) },
+        godot.Variant.Dictionary { value: Beast.call_same_book(b, book) },
+        godot.Variant.PackedInt64Array { value: Beast.call_same_numbers(b, [1, -2]) },
+        godot.Variant.PackedVector2Array { value: Beast.call_same_points(b, [godot.Vector2 { x: 1.0, y: 2.0 }]) },
+        godot.Variant.PackedStringArray { value: Beast.call_same_names(b, ["a", ""]) },
+        Beast.call_same_any(b, whole(5)),
+        Beast.call_same_any(b, godot.Variant.Nil),
+        godot.Variant.Bool { value: friend && thing },
+        godot.Variant.Bool { value: Beast.call_same_friend(b, .None) is .None && Beast.call_same_thing(b, .None) is .None },
+        text(Beast.call_eight(b, true, 2, 3.5, "four", godot.Vector2 { x: 5.0, y: 0.0 }, godot.Vector2i { x: 0, y: 6 }, godot.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }, turn)),
+    ]
+}
+
+/// A cat is a beast too, and answers with its own version of a method.
+pub fn Keeper.family(mut k: Keeper, me: godot.Node) -> Vec<godot.Variant> needs { godot.Godot } {
+    let (b, c) = (Beast.make(), Cat.make())
+    Beast.call_grow(c, 5)
+    Cat.set_lives(c, 8)
+    let out = [text(Beast.call_sound(b)), text(Beast.call_sound(c)), text(Cat.call_sound(c)), whole(Beast.age(c)), whole(Cat.lives(c))]
+    let _ = b.as_object().call("free")
+    let _ = c.as_object().call("free")
+    [x.clone() for x in out]
+}
+
+/// Classes that aren't nodes.
+pub fn Keeper.others(mut k: Keeper, me: godot.Node) -> Vec<godot.Variant> needs { godot.Godot } {
+    let (thing, tally, hum) = (Thing.make(), Tally.make(), Hum.make())
+    Thing.set_count(thing, 5)
+    Tally.set_count(tally, 7)
+    Hum.set_loud(hum, 0.5)
+    let out = [whole(Thing.call_next(thing)), whole(Thing.count(thing)), whole(Tally.call_next(tally)), whole(Tally.count(tally)), godot.Variant.Float { value: Hum.call_louder(hum, 0.25) }, godot.Variant.Float { value: Hum.loud(hum) }]
+    let _ = thing.call("free")
+    [x.clone() for x in out]
+}
+
+// Each of these has to end at the mistake, and undo the step before it.
+priv fn one(node: Option<godot.Node2D>) -> godot.Node2D { match node { .Some(n) => n, .None => godot.never<godot.Node2D>() } }
+pub fn Keeper.read_wrong(mut k: Keeper, me: godot.Node, other: Option<godot.Node2D>) needs { godot.Godot } { k.steps += 1; let _ = Beast.age(one(other)); k.steps += 1 }
+pub fn Keeper.write_wrong(mut k: Keeper, me: godot.Node, other: Option<godot.Node2D>) needs { godot.Godot } { k.steps += 1; Beast.set_age(one(other), 1); k.steps += 1 }
+pub fn Keeper.call_wrong(mut k: Keeper, me: godot.Node, other: Option<godot.Node2D>) needs { godot.Godot } { k.steps += 1; Beast.call_grow(one(other), 1); k.steps += 1 }
+pub fn Keeper.cat_wrong(mut k: Keeper, me: godot.Node, other: Option<godot.Node2D>) needs { godot.Godot } { k.steps += 1; let _ = Cat.call_sound(one(other)); k.steps += 1 }
+pub fn Keeper.read_self(mut k: Keeper, me: godot.Node) needs { godot.Godot } { k.steps += 1; let _ = Keeper.steps(me); k.steps += 1 }
+pub fn Keeper.write_self(mut k: Keeper, me: godot.Node) needs { godot.Godot } { k.steps += 1; Keeper.set_steps(me, 50); k.steps += 1 }
+pub fn Keeper.call_self(mut k: Keeper, me: godot.Node) needs { godot.Godot } { k.steps += 1; let _ = Keeper.call_steps_twice(me); k.steps += 1 }
+pub fn Keeper.steps_twice(mut k: Keeper, me: godot.Node) -> i64 { k.steps * 2 }
+pub fn Keeper.visit(mut k: Keeper, me: godot.Node, beast: Option<godot.Node2D>) -> i64 needs { godot.Godot } {
+    k.steps += 1
+    let got = Beast.call_ask_back(one(beast), .Some(me))
+    k.steps += 1
+    got
+}
+pub fn Keeper.make_moody(mut k: Keeper, me: godot.Node) needs { godot.Godot } { k.steps += 1; let _ = Moody.make(); k.steps += 1 }
+pub fn Keeper.call_failing(mut k: Keeper, me: godot.Node, beast: Option<godot.Node2D>) -> i64 needs { godot.Godot } {
+    k.steps += 1
+    let got = Beast.call_fail(one(beast))
+    k.steps += 1
+    got
+}
+pub fn Keeper.read_gone(mut k: Keeper, me: godot.Node, beast: Option<godot.Node2D>) needs { godot.Godot } {
+    k.steps += 1
+    let b = one(beast)
+    let _ = b.as_object().call("free")
+    let _ = Beast.age(b)
+    k.steps += 1
+}
+pub fn Keeper.call_failing_quietly(mut k: Keeper, me: godot.Node, beast: Option<godot.Node2D>) needs { godot.Godot } {
+    k.steps += 1
+    Beast.call_fail_quietly(one(beast))
+    k.steps += 1
+}

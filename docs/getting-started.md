@@ -90,6 +90,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 | `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. For text, lists and objects see below. Numbers can have a `range` |
 | `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, `Dictionary`, packed arrays, `Variant` for any value, and a class name for objects |
 | `lists` | Lists of nodes to remember, with `name` and `type`. See below |
+| `functions` | Not in a class, but next to `classes`. See [Using your other classes](#using-your-other-classes) |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
 
 ### Text, lists and objects as properties
@@ -160,6 +161,34 @@ frame.
 - Godot and scripts don't see the list, and it isn't saved. It starts empty, also in a duplicate of the node.
 - A node in it can be freed. It stays in the list, and `is_alive()` is false then.
 - You get a copy. Change it, then set it back. If a callback fails, a list that it has set stays.
+
+### Using your other classes
+
+With `"functions": true` at the top of nodes.json, before `"classes"`, `build` also writes functions with which your classes
+use each other. From [the bird game](../examples/starlings):
+
+```blood
+        let birds = Evening.birds(evening)
+        Flock.set_roost(flock, Evening.roost(evening))
+        Flock.set_wind(flock, Evening.wind(evening))
+        Flock.call_fill(flock, birds, birds + Evening.seconds(evening))
+```
+
+| | |
+|---|---|
+| `Flock.wind(flock)`, `Flock.set_wind(flock, wind)` | A property that is a number, `bool` or value type. For text, lists and objects you have these anyway |
+| `Starling.make()` | A new node, resource or other object, as the class of Godot's that it extends. Add a node to the scene, or free it |
+| `Flock.call_fill(flock, 600, 7)` | Calls the method `fill` of that node. `Flock.fill` is the function you wrote |
+
+- They take what `cast` gives you: a `godot.Node2D` for a class that extends `Node2D`. `Flock.wind` then checks that it is a
+  `Flock`, or a class that extends it.
+- Inside a class, use the field for its own values: `f.wind`, not `Flock.wind(me)`. A node can't call itself while it runs.
+- After a mistake, your callback stops, Godot logs why, and its changes to the struct are undone. Mistakes are another class, a
+  freed node, a node that is already running, a method that fails, and a class that can't be made.
+- For later, there is still `flock.as_object().call_deferred("stop")`. Use that if the other node may be the one that called you.
+- A child is used with the functions of its parent, such as `Creature.health(dragon)`. `Creature.call_power(dragon)` reaches the
+  child's own version of `power`.
+- All states have to be in one namespace. A game that already has a function with one of these names gets an error when it is built.
 
 ### Resources
 
@@ -396,7 +425,7 @@ calling Godot less: arithmetic alone takes 5 to 8 ns per node, and a node that m
 - If a callback fails, for example by reading past the end of a list, it stops, Godot logs why, and the
   node is as it was before the callback. In the editor, the script function that made the call stops too. In
   an exported game it goes on, and the call gives `null` or an empty value.
-- While a node is running, nobody can call it, itself included. Use `call_deferred` for that.
+- While a node is running, nobody can call it or read its struct, itself included. Use `call_deferred` for that.
 - Arrays and dictionaries are copies. Change one, then set it back, as with
   `let p = line.get_points()` and `line.set_points(p)`.
 - The axes of a `Basis` are `b.axis_x()`, `axis_y()` and `axis_z()`, and `Basis.from_axes(x, y, z)` makes one.

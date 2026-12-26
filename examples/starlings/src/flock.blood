@@ -77,9 +77,8 @@ pub fn Flock.fill(mut f: Flock, me: godot.Node2D, count: i64, seed: i64) needs {
         n = next(far)
         let at = groups[(i % 6).to_u64()].plus(godot.Vector2.from_angle(part(angle) * 6.2832).times(std.f32.sqrt(part(far)) * 85.0))
         let speed = godot.Vector2.from_angle(part(n) * 6.2832).times(60.0)
-        let .Object { value } = godot.ClassDB.singleton().instantiate("Starling") else { return }
-        let .Some(bird) = godot.Node2D.cast(value) else { return }
-        value.set("tone", godot.Variant.Float { value: part(far).to_f64() })
+        let bird = Starling.make()
+        Starling.set_tone(bird, part(far).to_f64())
         bird.set_position(at)
         me.as_node().add_child(bird.as_node())
         birds.push(bird)

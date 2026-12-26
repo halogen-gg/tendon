@@ -57,6 +57,7 @@ RESOURCE_CHECKS = 38
 JOB_CHECKS = 30
 ANYWHERE_CHECKS = 61
 FAMILY_CHECKS = 78
+HERD_CHECKS = 37
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -77,7 +78,7 @@ PLUGIN_NOTES = frozenset((
     "exporter supports_platform", "importer get_import_options", "importer import Hello true", "inspector can_handle", "inspector parse_begin", "inspector parse_category", "inspector parse_end",
     "inspector parse_group", "inspector parse_property", "plugin edit Node2D", "plugin enter_tree", "plugin exit_tree", "plugin get_plugin_name", "plugin get_window_layout", "plugin handles",
     "plugin has_main_screen", "plugin make_visible true", "plugin process", "plugin set_window_layout"))
-NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry", "probes/plugin"), ("crowd", "crowd.entry", "probes/crowd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
+NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry", "probes/plugin"), ("crowd", "crowd.entry", "probes/crowd"), ("herd", "herd.entry", "probes/herd"), ("hello", "hello.entry", "examples/hello"), ("sparks", "sparks.entry", "examples/sparks"),
               ("lanterns", "lanterns.entry", "examples/lanterns"),
               ("switchboard", "switchboard.entry", "examples/switchboard"), ("starlings", "starlings.entry", "examples/starlings"))
 # Where Windows starts the games it made for Linux.
@@ -669,6 +670,22 @@ class Gate:
             require(f"Godot itself calls {len(listed)} of them in our tests" in (REPO / "docs" / "support.md").read_text(encoding="utf-8"), f"docs/support.md doesn't say that Godot calls {len(listed)} callbacks")
         return f"{NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks in Godot and exported, {len(FUZZ_SEEDS) * 4 * 21000} random calls"
 
+    def herd(self):
+        """Classes that use each other with the functions of `"functions": true`, and what happens after a mistake."""
+        project = self.work / "probes" / "herd" / "project"
+        self.blood_library("herd", project / "bin", header=False)
+        text = self.play("herd", *tendon.FIRST_SCAN, project=project)
+        # TendonMoody can't be made, and the editor tries.
+        errors = [line for line in text.splitlines() if "ERROR" in line and "p_image.is_null()" not in line and "While attempting to print an error" not in line]
+        require(len(errors) == 1 and "herd.Moody.new" in errors[0], "the editor reported an error, or not the one from TendonMoody")
+        for text in (self.play("herd", "--quit-after", "600", project=project), self.scene_of("herd", self.exported("herd", project), "main")):
+            self.checks(text, HERD_CHECKS)
+            require(fine_at_first(text) and not left_behind(text), "Godot reported an error before the mistakes, or something was left behind")
+            for message in ("This object isn't of the class that the function is for", "Godot could not make an object of this class", "already running", "Method called on a freed object",
+                            "at: Beast.age", "at: Beast.set_age", "at: Beast.call_grow", "at: Cat.call_sound", "at: Moody.make"):
+                require(message in text, f"not reported: {message}")
+        return f"{HERD_CHECKS} checks, in the editor's Godot and exported"
+
     def every(self):
         """Every method a class can override, called with Godot's own values the way Godot does it."""
         # In a workspace of its own, since all of its code is written here.
@@ -1210,7 +1227,7 @@ class Gate:
             groups[1] += [("generator", "generate"), ("struct layout", "layout"), ("C comparator", "comparator")]
             groups.append([("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse"), ("launches", "launches")])
         if phase in ("P1", "P2", "P3"):
-            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("every method", "every")], [("editor plugin", "plugin")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("flock game", "game_flock")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
+            groups += [[("swarm", "swarm"), ("puzzle game", "game_ui")], [("nodes", "nodes"), ("shutdown", "shutdown")], [("every method", "every")], [("editor plugin", "plugin"), ("herd", "herd")], [("reload", "reload")], [("package", "package"), ("game", "game")], [("3D game", "game_3d")], [("flock game", "game_flock")], [("docs", "docs"), ("changed API", "changed_api"), ("fuzz", "fuzz")]]
         if phase in ("P2", "P3"):
             first.append(("benchmarks", "benchmarks"))
             groups.append([("release", "release")])
@@ -1223,7 +1240,7 @@ class Gate:
                 first += [(f"{minor}: Godot", "godot_editor"), (f"{minor}: API dumps", "api_dumps"), (f"{minor}: bindings", "older_bindings")]
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
-                    [("nodes", "nodes")], [("every method", "every")], [("editor plugin", "plugin")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
+                    [("nodes", "nodes")], [("every method", "every")], [("editor plugin", "plugin"), ("herd", "herd")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
                     [("3D game", "game_3d")], [("puzzle game", "game_ui")], [("flock game", "game_flock")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
         return first, groups
 

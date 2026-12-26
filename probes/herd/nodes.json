@@ -1,0 +1,476 @@
+{
+ "functions": true,
+ "classes": [
+  {
+   "name": "TendonBeast",
+   "parent": "Node2D",
+   "state": "herd.Beast",
+   "callbacks": [
+    "ready"
+   ],
+   "properties": [
+    {
+     "name": "tame",
+     "type": "bool"
+    },
+    {
+     "name": "age",
+     "type": "int"
+    },
+    {
+     "name": "speed",
+     "type": "float"
+    },
+    {
+     "name": "den",
+     "type": "Vector2"
+    },
+    {
+     "name": "turn",
+     "type": "Transform3D"
+    },
+    {
+     "name": "title",
+     "type": "String"
+    }
+   ],
+   "methods": [
+    {
+     "name": "same_bool",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "bool"
+      }
+     ],
+     "returns": "bool"
+    },
+    {
+     "name": "same_whole",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "int"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "same_part",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "float"
+      }
+     ],
+     "returns": "float"
+    },
+    {
+     "name": "same_text",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "String"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "same_place",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Vector2"
+      }
+     ],
+     "returns": "Vector2"
+    },
+    {
+     "name": "same_cell",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Vector2i"
+      }
+     ],
+     "returns": "Vector2i"
+    },
+    {
+     "name": "same_color",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Color"
+      }
+     ],
+     "returns": "Color"
+    },
+    {
+     "name": "same_turn",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Transform3D"
+      }
+     ],
+     "returns": "Transform3D"
+    },
+    {
+     "name": "same_list",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array"
+      }
+     ],
+     "returns": "Array"
+    },
+    {
+     "name": "same_book",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary"
+      }
+     ],
+     "returns": "Dictionary"
+    },
+    {
+     "name": "same_numbers",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "PackedInt64Array"
+      }
+     ],
+     "returns": "PackedInt64Array"
+    },
+    {
+     "name": "same_points",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "PackedVector2Array"
+      }
+     ],
+     "returns": "PackedVector2Array"
+    },
+    {
+     "name": "same_names",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "PackedStringArray"
+      }
+     ],
+     "returns": "PackedStringArray"
+    },
+    {
+     "name": "same_any",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Variant"
+      }
+     ],
+     "returns": "Variant"
+    },
+    {
+     "name": "same_friend",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "Node2D"
+    },
+    {
+     "name": "same_thing",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Object"
+      }
+     ],
+     "returns": "Object"
+    },
+    {
+     "name": "sound",
+     "returns": "String"
+    },
+    {
+     "name": "grow",
+     "arguments": [
+      {
+       "name": "node",
+       "type": "int"
+      }
+     ]
+    },
+    {
+     "name": "eight",
+     "arguments": [
+      {
+       "name": "a0",
+       "type": "bool"
+      },
+      {
+       "name": "a1",
+       "type": "int"
+      },
+      {
+       "name": "a2",
+       "type": "float"
+      },
+      {
+       "name": "a3",
+       "type": "String"
+      },
+      {
+       "name": "a4",
+       "type": "Vector2"
+      },
+      {
+       "name": "a5",
+       "type": "Vector2i"
+      },
+      {
+       "name": "a6",
+       "type": "Color"
+      },
+      {
+       "name": "a7",
+       "type": "Transform3D"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "ask_back",
+     "arguments": [
+      {
+       "name": "keeper",
+       "type": "Node"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "fail",
+     "returns": "int"
+    },
+    {
+     "name": "fail_quietly"
+    }
+   ]
+  },
+  {
+   "name": "TendonCat",
+   "parent": "TendonBeast",
+   "state": "herd.Cat",
+   "properties": [
+    {
+     "name": "lives",
+     "type": "int"
+    }
+   ],
+   "methods": [
+    {
+     "name": "sound",
+     "returns": "String"
+    }
+   ]
+  },
+  {
+   "name": "TendonThing",
+   "parent": "Object",
+   "state": "herd.Thing",
+   "properties": [
+    {
+     "name": "count",
+     "type": "int"
+    }
+   ],
+   "methods": [
+    {
+     "name": "next",
+     "returns": "int"
+    }
+   ]
+  },
+  {
+   "name": "TendonTally",
+   "parent": "RefCounted",
+   "state": "herd.Tally",
+   "properties": [
+    {
+     "name": "count",
+     "type": "int"
+    }
+   ],
+   "methods": [
+    {
+     "name": "next",
+     "returns": "int"
+    }
+   ]
+  },
+  {
+   "name": "TendonHum",
+   "parent": "AudioStreamPlayback",
+   "state": "herd.Hum",
+   "callbacks": [
+    "mix"
+   ],
+   "properties": [
+    {
+     "name": "loud",
+     "type": "float"
+    }
+   ],
+   "methods": [
+    {
+     "name": "louder",
+     "arguments": [
+      {
+       "name": "by",
+       "type": "float"
+      }
+     ],
+     "returns": "float"
+    }
+   ]
+  },
+  {
+   "name": "TendonMoody",
+   "parent": "Node",
+   "state": "herd.Moody"
+  },
+  {
+   "name": "TendonKeeper",
+   "parent": "Node",
+   "state": "herd.Keeper",
+   "properties": [
+    {
+     "name": "steps",
+     "type": "int"
+    }
+   ],
+   "methods": [
+    {
+     "name": "values",
+     "returns": "Array"
+    },
+    {
+     "name": "same",
+     "arguments": [
+      {
+       "name": "beast",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "Array"
+    },
+    {
+     "name": "family",
+     "returns": "Array"
+    },
+    {
+     "name": "others",
+     "returns": "Array"
+    },
+    {
+     "name": "read_wrong",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "write_wrong",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "call_wrong",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "cat_wrong",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "read_self"
+    },
+    {
+     "name": "write_self"
+    },
+    {
+     "name": "call_self"
+    },
+    {
+     "name": "steps_twice",
+     "returns": "int"
+    },
+    {
+     "name": "visit",
+     "arguments": [
+      {
+       "name": "beast",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "make_moody"
+    },
+    {
+     "name": "call_failing",
+     "arguments": [
+      {
+       "name": "beast",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "read_gone",
+     "arguments": [
+      {
+       "name": "beast",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "call_failing_quietly",
+     "arguments": [
+      {
+       "name": "beast",
+       "type": "Node2D"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

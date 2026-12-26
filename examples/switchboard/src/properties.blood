@@ -22,12 +22,27 @@ pub fn Puzzle.set_next(me: godot.Resource, value: Option<godot.Resource>) needs 
     me.as_object().set("next", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
+/// Makes a `Puzzle`.
+pub fn Puzzle.make() -> godot.Resource needs { godot.Godot } { godot.Resource.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Puzzle"), c"Puzzle.make")) ?? godot.never<godot.Resource>() }
+
+pub fn Puzzle.par(node: godot.Resource) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Puzzle", c"Puzzle.par")
+    match move node.as_object().call("get_par") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Puzzle.set_par(node: godot.Resource, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Puzzle", c"Puzzle.set_par")
+    let _ = node.as_object().call("set_par", [godot.Variant.Int { value: value }])
+}
+
 pub fn Scores.best(me: godot.Resource) -> godot.Dictionary needs { godot.Godot } {
     match move me.as_object().get("best") { .Dictionary { value } => value, _ => godot.Dictionary.new() }
 }
 pub fn Scores.set_best(me: godot.Resource, value: godot.Dictionary) needs { godot.Godot } {
     me.as_object().set("best", godot.Variant.Dictionary { value: value.clone() })
 }
+
+/// Makes a `Scores`.
+pub fn Scores.make() -> godot.Resource needs { godot.Godot } { godot.Resource.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Scores"), c"Scores.make")) ?? godot.never<godot.Resource>() }
 
 pub fn Lamp.lit_look(me: godot.Button) -> Option<godot.StyleBox> needs { godot.Godot } {
     match me.as_object().get("lit_look") { .Object { value } => if value.is_alive() { godot.StyleBox.cast(value) } else { .None }, _ => .None }
@@ -41,6 +56,33 @@ pub fn Lamp.dark_look(me: godot.Button) -> Option<godot.StyleBox> needs { godot.
 }
 pub fn Lamp.set_dark_look(me: godot.Button, value: Option<godot.StyleBox>) needs { godot.Godot } {
     me.as_object().set("dark_look", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
+}
+
+/// Makes a `Lamp`.
+pub fn Lamp.make() -> godot.Button needs { godot.Godot } { godot.Button.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Lamp"), c"Lamp.make")) ?? godot.never<godot.Button>() }
+
+pub fn Lamp.lit(node: godot.Button) -> bool needs { godot.Godot } {
+    node.as_object().must_be("Lamp", c"Lamp.lit")
+    match move node.as_object().call("get_lit") { .Bool { value } => value, _ => godot.never<bool>() }
+}
+pub fn Lamp.set_lit(node: godot.Button, value: bool) needs { godot.Godot } {
+    node.as_object().must_be("Lamp", c"Lamp.set_lit")
+    let _ = node.as_object().call("set_lit", [godot.Variant.Bool { value: value }])
+}
+
+pub fn Lamp.place(node: godot.Button) -> godot.Vector2i needs { godot.Godot } {
+    node.as_object().must_be("Lamp", c"Lamp.place")
+    match move node.as_object().call("get_place") { .Vector2i { value } => value, _ => godot.never<godot.Vector2i>() }
+}
+pub fn Lamp.set_place(node: godot.Button, value: godot.Vector2i) needs { godot.Godot } {
+    node.as_object().must_be("Lamp", c"Lamp.set_place")
+    let _ = node.as_object().call("set_place", [godot.Variant.Vector2i { value: value }])
+}
+
+/// Calls `turn` of another node.
+pub fn Lamp.call_turn(node: godot.Button, on: bool) needs { godot.Godot } {
+    node.as_object().must_be("Lamp", c"Lamp.call_turn")
+    let _ = node.as_object().call("turn", [godot.Variant.Bool { value: on }])
 }
 
 pub fn Board.first(me: godot.Control) -> str needs { godot.Godot } {
@@ -76,4 +118,40 @@ pub fn Board.scores(me: godot.Control) -> Option<godot.Resource> needs { godot.G
 }
 pub fn Board.set_scores(me: godot.Control, value: Option<godot.Resource>) needs { godot.Godot } {
     me.as_object().set("scores", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
+}
+
+/// Makes a `Switchboard`.
+pub fn Board.make() -> godot.Control needs { godot.Godot } { godot.Control.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Switchboard"), c"Board.make")) ?? godot.never<godot.Control>() }
+
+pub fn Board.moves(node: godot.Control) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.moves")
+    match move node.as_object().call("get_moves") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Board.set_moves(node: godot.Control, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.set_moves")
+    let _ = node.as_object().call("set_moves", [godot.Variant.Int { value: value }])
+}
+
+/// Calls `on_switched` of another node.
+pub fn Board.call_on_switched(node: godot.Control, place: godot.Vector2i) needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.call_on_switched")
+    let _ = node.as_object().call("on_switched", [godot.Variant.Vector2i { value: place }])
+}
+
+/// Calls `on_restart` of another node.
+pub fn Board.call_on_restart(node: godot.Control) needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.call_on_restart")
+    let _ = node.as_object().call("on_restart")
+}
+
+/// Calls `on_next` of another node.
+pub fn Board.call_on_next(node: godot.Control) needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.call_on_next")
+    let _ = node.as_object().call("on_next")
+}
+
+/// Calls `is_solved` of another node.
+pub fn Board.call_is_solved(node: godot.Control) -> bool needs { godot.Godot } {
+    node.as_object().must_be("Switchboard", c"Board.call_is_solved")
+    match move node.as_object().call("is_solved") { .Bool { value } => value, _ => godot.never<bool>() }
 }

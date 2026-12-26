@@ -2,6 +2,12 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Your classes can [use each other with typed functions](docs/getting-started.md#using-your-other-classes): `Flock.wind(flock)`,
+  `Flock.set_wind(flock, wind)`, `Starling.make()` and `Flock.call_fill(flock, 600, 7)`. Ask for them with `"functions": true` at the top of
+  nodes.json. Without it, nothing changes. The example games use them
+
 ## 1.6.0
 
 Works with the same Godot and Blood versions as 1.5.0. [Get the new version](docs/support.md#upgrading) and build your game again.

@@ -20,7 +20,7 @@ from pathlib import Path
 import tendon
 
 REPO = Path(__file__).resolve().parent.parent
-GAMES = ("probes/nodes", "probes/crowd", "examples/lanterns", "examples/switchboard")
+GAMES = ("probes/nodes", "probes/crowd", "probes/herd", "examples/lanterns", "examples/switchboard")
 TEXTS = ("", " ", "a b", "1x", "self", "fn", "Ünï", 'a"b', "$x", "${x}", "\\", "\n", 'a"); evil(', "x" * 5000, "a.b", "a.b.c",
          "match", "in", "is", "as", "pub", "type", "needs", "fails", "service", "unsafe", "use", "extern", "where", "None", "x" * 101, "x" * 100, "nodes.match", "is.Is", "in.x",
          "Node", "NoSuch", "int", "Array", "String", "Object", "ready", "process", "_ready", "1,2", "*.txt", "\0")

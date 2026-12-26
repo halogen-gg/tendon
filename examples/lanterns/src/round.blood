@@ -22,8 +22,11 @@ priv fn write(me: godot.Node3D, label: str, text: str) needs { godot.Godot } {
 }
 
 /// The lanterns are the children of one node, so a level can have any number.
-priv fn lanterns(me: godot.Node3D) -> Vec<godot.Node> needs { godot.Godot } {
-    match me.as_node().get_node("Lanterns") { .Some(all) => all.get_children(), .None => [] }
+priv fn lanterns(me: godot.Node3D) -> Vec<godot.Area3D> needs { godot.Godot } {
+    let out: Vec<godot.Area3D> = []
+    let .Some(all) = me.as_node().get_node("Lanterns") else { return out }
+    for n in all.get_children() { if godot.Area3D.cast(n.as_object()) is .Some(lantern) { out.push(lantern) } }
+    out
 }
 
 /// Whole seconds, so that the clock ends at 0 and not before.
@@ -41,10 +44,10 @@ pub fn Round.ready(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
 
 priv fn begin(mut r: Round, me: godot.Node3D) needs { godot.Godot } {
     r = Round { left: r.seconds.to_f64(), lit: 0, falls: 0, playing: true, ..r }
-    if me.as_node().get_node("Walker") is .Some(walker) {
-        let _ = walker.as_object().call("start", [godot.Variant.Vector3 { value: godot.Vector3.new(0.0, 0.7, 1.5) }])
+    if me.as_node().get_node("Walker") is .Some(node) {
+        if godot.CharacterBody3D.cast(node.as_object()) is .Some(walker) { Walker.call_start(walker, godot.Vector3.new(0.0, 0.7, 1.5)) }
     }
-    for lantern in lanterns(me) { let _ = lantern.as_object().call("put_out") }
+    for lantern in lanterns(me) { Lantern.call_put_out(lantern) }
     write(me, "Lit", "0 of ${lanterns(me).len()}")
     write(me, "Time", "${clock(r.left)}")
     write(me, "Message", "")

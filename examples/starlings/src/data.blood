@@ -28,10 +28,7 @@ priv fn load_records(path: str) -> Option<godot.Resource> needs { godot.Godot } 
             if found.as_object().is_class("Records") { return .Some(found) }
         }
     }
-    match godot.ClassDB.singleton().instantiate("Records") {
-        .Object { value } => godot.Resource.cast(value),
-        _ => .None,
-    }
+    .Some(Records.make())
 }
 
 priv fn best_of(records: godot.Resource, title: str) -> i64 needs { godot.Godot } {

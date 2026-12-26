@@ -129,6 +129,7 @@ pub const SUPPORT: str = """
         priv fn call(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, id: u64, frame: u64, out: u64);
         /// The object itself, for `call_on` and `call_container`. A freed one ends the callback.
         priv fn receiver(id: u64, name: std.ffi.CStr) -> u64;
+        priv fn stop(why: std.ffi.CStr, name: std.ffi.CStr);
         priv fn call_on(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64);
         priv fn call_static(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, frame: u64, out: u64);
         /// For a method that returns an array or dictionary of type `kind`.
@@ -1013,6 +1014,22 @@ pub const SUPPORT: str = """
         Variant.Nil
     }
 
+    // For the functions that `build` writes with `"functions": true` in nodes.json. `what` is the name of that function.
+
+    /// Ends the callback unless this is a `class`.
+    pub fn Object.must_be(this: Object, class: str, what: std.ffi.CStr) needs { Godot } {
+        if !this.is_class(class) { Godot.stop(c"This object isn't of the class that the function is for", what) }
+    }
+    /// The object that `ClassDB.instantiate` made. Ends the callback if there is none.
+    pub fn Object.made(from: Variant, what: std.ffi.CStr) -> Object needs { Godot } {
+        match from { .Object { value } => value, _ => { Godot.stop(c"Godot could not make an object of this class", what); Object { id: 0 } } }
+    }
+    /// Ends the callback, where a function still has to give something back.
+    pub fn never<T: std.Copy>() -> T {
+        let none: Vec<T> = []
+        none[0].clone()
+    }
+
     /// `base` is the address of a `Context`.
     pub layer Godot.At(base: u64): Godot needs { std.Unsafe, raw.Calls } {
         fn alive(id: u64) -> bool { id != 0 && context(base).table.object_get_instance_from_id(id) != 0 }
@@ -1025,6 +1042,7 @@ pub const SUPPORT: str = """
             send(base, bind(base, method, class, name, hash), object, frame, out)
         }
         fn receiver(id: u64, name: std.ffi.CStr) -> u64 { live(base, id, name) }
+        fn stop(why: std.ffi.CStr, name: std.ffi.CStr) { refuse(context(base).table, why, name) }
         fn call_on(method: u64, class: std.ffi.CStr, name: std.ffi.CStr, hash: i64, object: u64, frame: u64, out: u64) {
             if out != 0 { word(out).write(0) }
             send(base, bind(base, method, class, name, hash), object, frame, out)

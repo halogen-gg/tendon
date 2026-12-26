@@ -6,12 +6,7 @@ pub struct Wings { }
 
 pub fn Wings.new() -> Wings { Wings { } }
 
-pub fn Wings.instantiate_playback(mut w: Wings, me: godot.AudioStream) -> Option<godot.AudioStreamPlayback> needs { godot.Godot } {
-    match godot.ClassDB.singleton().instantiate("WingsPlayback") {
-        .Object { value } => godot.AudioStreamPlayback.cast(value),
-        _ => .None,
-    }
-}
+pub fn Wings.instantiate_playback(mut w: Wings, me: godot.AudioStream) -> Option<godot.AudioStreamPlayback> needs { godot.Godot } { .Some(WingsPlayback.make()) }
 /// It goes on until somebody stops it.
 pub fn Wings.get_length(mut w: Wings, me: godot.AudioStream) -> f64 { 0.0 }
 pub fn Wings.is_monophonic(mut w: Wings, me: godot.AudioStream) -> bool { true }

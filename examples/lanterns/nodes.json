@@ -1,4 +1,5 @@
 {
+  "functions": true,
   "classes": [
     {
       "name": "Walker",

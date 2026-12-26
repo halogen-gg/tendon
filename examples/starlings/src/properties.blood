@@ -15,11 +15,83 @@ pub fn Evening.set_next(me: godot.Resource, value: Option<godot.Resource>) needs
     me.as_object().set("next", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
+/// Makes a `Evening`.
+pub fn Evening.make() -> godot.Resource needs { godot.Godot } { godot.Resource.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Evening"), c"Evening.make")) ?? godot.never<godot.Resource>() }
+
+pub fn Evening.birds(node: godot.Resource) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.birds")
+    match move node.as_object().call("get_birds") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Evening.set_birds(node: godot.Resource, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_birds")
+    let _ = node.as_object().call("set_birds", [godot.Variant.Int { value: value }])
+}
+
+pub fn Evening.seconds(node: godot.Resource) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.seconds")
+    match move node.as_object().call("get_seconds") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Evening.set_seconds(node: godot.Resource, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_seconds")
+    let _ = node.as_object().call("set_seconds", [godot.Variant.Int { value: value }])
+}
+
+pub fn Evening.needed(node: godot.Resource) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.needed")
+    match move node.as_object().call("get_needed") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Evening.set_needed(node: godot.Resource, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_needed")
+    let _ = node.as_object().call("set_needed", [godot.Variant.Int { value: value }])
+}
+
+pub fn Evening.hawk_speed(node: godot.Resource) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.hawk_speed")
+    match move node.as_object().call("get_hawk_speed") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn Evening.set_hawk_speed(node: godot.Resource, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_hawk_speed")
+    let _ = node.as_object().call("set_hawk_speed", [godot.Variant.Float { value: value }])
+}
+
+pub fn Evening.wind(node: godot.Resource) -> godot.Vector2 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.wind")
+    match move node.as_object().call("get_wind") { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() }
+}
+pub fn Evening.set_wind(node: godot.Resource, value: godot.Vector2) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_wind")
+    let _ = node.as_object().call("set_wind", [godot.Variant.Vector2 { value: value }])
+}
+
+pub fn Evening.roost(node: godot.Resource) -> godot.Vector2 needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.roost")
+    match move node.as_object().call("get_roost") { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() }
+}
+pub fn Evening.set_roost(node: godot.Resource, value: godot.Vector2) needs { godot.Godot } {
+    node.as_object().must_be("Evening", c"Evening.set_roost")
+    let _ = node.as_object().call("set_roost", [godot.Variant.Vector2 { value: value }])
+}
+
 pub fn Records.best(me: godot.Resource) -> godot.Dictionary needs { godot.Godot } {
     match move me.as_object().get("best") { .Dictionary { value } => value, _ => godot.Dictionary.new() }
 }
 pub fn Records.set_best(me: godot.Resource, value: godot.Dictionary) needs { godot.Godot } {
     me.as_object().set("best", godot.Variant.Dictionary { value: value.clone() })
+}
+
+/// Makes a `Records`.
+pub fn Records.make() -> godot.Resource needs { godot.Godot } { godot.Resource.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Records"), c"Records.make")) ?? godot.never<godot.Resource>() }
+
+/// Makes a `Starling`.
+pub fn Starling.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Starling"), c"Starling.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Starling.tone(node: godot.Node2D) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("Starling", c"Starling.tone")
+    match move node.as_object().call("get_tone") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn Starling.set_tone(node: godot.Node2D, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("Starling", c"Starling.set_tone")
+    let _ = node.as_object().call("set_tone", [godot.Variant.Float { value: value }])
 }
 
 pub fn Flock.flying(me: godot.Node2D) -> Vec<godot.Vector4> needs { godot.Godot } {
@@ -35,6 +107,132 @@ pub fn Flock.set_birds(me: godot.Node2D, nodes: Vec<godot.Node2D>) needs { godot
 /// Runs `steer` on another thread. `steer_done` gets its result. `steer_failed` is called if either fails.
 pub fn Flock.start_steer(me: godot.Node2D, birds: Vec<godot.Vector4>, guide: godot.Vector2, hawk: godot.Vector2, wind: godot.Vector2, seconds: f64) needs { godot.Godot } {
     let _ = me.as_object().call("start_steer", [godot.Variant.PackedVector4Array { value: birds.clone() }, godot.Variant.Vector2 { value: guide }, godot.Variant.Vector2 { value: hawk }, godot.Variant.Vector2 { value: wind }, godot.Variant.Float { value: seconds }])
+}
+
+/// Makes a `Flock`.
+pub fn Flock.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Flock"), c"Flock.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Flock.roost(node: godot.Node2D) -> godot.Vector2 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.roost")
+    match move node.as_object().call("get_roost") { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() }
+}
+pub fn Flock.set_roost(node: godot.Node2D, value: godot.Vector2) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_roost")
+    let _ = node.as_object().call("set_roost", [godot.Variant.Vector2 { value: value }])
+}
+
+pub fn Flock.wind(node: godot.Node2D) -> godot.Vector2 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.wind")
+    match move node.as_object().call("get_wind") { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() }
+}
+pub fn Flock.set_wind(node: godot.Node2D, value: godot.Vector2) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_wind")
+    let _ = node.as_object().call("set_wind", [godot.Variant.Vector2 { value: value }])
+}
+
+pub fn Flock.middle(node: godot.Node2D) -> godot.Vector2 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.middle")
+    match move node.as_object().call("get_middle") { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() }
+}
+pub fn Flock.set_middle(node: godot.Node2D, value: godot.Vector2) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_middle")
+    let _ = node.as_object().call("set_middle", [godot.Variant.Vector2 { value: value }])
+}
+
+pub fn Flock.following(node: godot.Node2D) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.following")
+    match move node.as_object().call("get_following") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Flock.set_following(node: godot.Node2D, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_following")
+    let _ = node.as_object().call("set_following", [godot.Variant.Int { value: value }])
+}
+
+pub fn Flock.home(node: godot.Node2D) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.home")
+    match move node.as_object().call("get_home") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Flock.set_home(node: godot.Node2D, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_home")
+    let _ = node.as_object().call("set_home", [godot.Variant.Int { value: value }])
+}
+
+pub fn Flock.lost(node: godot.Node2D) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.lost")
+    match move node.as_object().call("get_lost") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Flock.set_lost(node: godot.Node2D, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.set_lost")
+    let _ = node.as_object().call("set_lost", [godot.Variant.Int { value: value }])
+}
+
+/// Calls `fill` of another node.
+pub fn Flock.call_fill(node: godot.Node2D, count: i64, seed: i64) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.call_fill")
+    let _ = node.as_object().call("fill", [godot.Variant.Int { value: count }, godot.Variant.Int { value: seed }])
+}
+
+/// Calls `stop` of another node.
+pub fn Flock.call_stop(node: godot.Node2D) needs { godot.Godot } {
+    node.as_object().must_be("Flock", c"Flock.call_stop")
+    let _ = node.as_object().call("stop")
+}
+
+/// Makes a `Guide`.
+pub fn Guide.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Guide"), c"Guide.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Guide.speed(node: godot.Node2D) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("Guide", c"Guide.speed")
+    match move node.as_object().call("get_speed") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn Guide.set_speed(node: godot.Node2D, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("Guide", c"Guide.set_speed")
+    let _ = node.as_object().call("set_speed", [godot.Variant.Float { value: value }])
+}
+
+pub fn Guide.flying(node: godot.Node2D) -> bool needs { godot.Godot } {
+    node.as_object().must_be("Guide", c"Guide.flying")
+    match move node.as_object().call("get_flying") { .Bool { value } => value, _ => godot.never<bool>() }
+}
+pub fn Guide.set_flying(node: godot.Node2D, value: bool) needs { godot.Godot } {
+    node.as_object().must_be("Guide", c"Guide.set_flying")
+    let _ = node.as_object().call("set_flying", [godot.Variant.Bool { value: value }])
+}
+
+/// Makes a `Hawk`.
+pub fn Hawk.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Hawk"), c"Hawk.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Hawk.speed(node: godot.Node2D) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("Hawk", c"Hawk.speed")
+    match move node.as_object().call("get_speed") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn Hawk.set_speed(node: godot.Node2D, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("Hawk", c"Hawk.set_speed")
+    let _ = node.as_object().call("set_speed", [godot.Variant.Float { value: value }])
+}
+
+pub fn Hawk.diving(node: godot.Node2D) -> bool needs { godot.Godot } {
+    node.as_object().must_be("Hawk", c"Hawk.diving")
+    match move node.as_object().call("get_diving") { .Bool { value } => value, _ => godot.never<bool>() }
+}
+pub fn Hawk.set_diving(node: godot.Node2D, value: bool) needs { godot.Godot } {
+    node.as_object().must_be("Hawk", c"Hawk.set_diving")
+    let _ = node.as_object().call("set_diving", [godot.Variant.Bool { value: value }])
+}
+
+/// Makes a `Wings`.
+pub fn Wings.make() -> godot.AudioStream needs { godot.Godot } { godot.AudioStream.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Wings"), c"Wings.make")) ?? godot.never<godot.AudioStream>() }
+
+/// Makes a `WingsPlayback`.
+pub fn WingsPlayback.make() -> godot.AudioStreamPlayback needs { godot.Godot } { godot.AudioStreamPlayback.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("WingsPlayback"), c"WingsPlayback.make")) ?? godot.never<godot.AudioStreamPlayback>() }
+
+pub fn WingsPlayback.crowd(node: godot.AudioStreamPlayback) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("WingsPlayback", c"WingsPlayback.crowd")
+    match move node.as_object().call("get_crowd") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn WingsPlayback.set_crowd(node: godot.AudioStreamPlayback, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("WingsPlayback", c"WingsPlayback.set_crowd")
+    let _ = node.as_object().call("set_crowd", [godot.Variant.Float { value: value }])
 }
 
 pub fn Dusk.first(me: godot.Node2D) -> str needs { godot.Godot } {
@@ -63,4 +261,28 @@ pub fn Dusk.records(me: godot.Node2D) -> Option<godot.Resource> needs { godot.Go
 }
 pub fn Dusk.set_records(me: godot.Node2D, value: Option<godot.Resource>) needs { godot.Godot } {
     me.as_object().set("records", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
+}
+
+/// Makes a `Dusk`.
+pub fn Dusk.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Dusk"), c"Dusk.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Dusk.left(node: godot.Node2D) -> f64 needs { godot.Godot } {
+    node.as_object().must_be("Dusk", c"Dusk.left")
+    match move node.as_object().call("get_left") { .Float { value } => value, _ => godot.never<f64>() }
+}
+pub fn Dusk.set_left(node: godot.Node2D, value: f64) needs { godot.Godot } {
+    node.as_object().must_be("Dusk", c"Dusk.set_left")
+    let _ = node.as_object().call("set_left", [godot.Variant.Float { value: value }])
+}
+
+/// Calls `on_counted` of another node.
+pub fn Dusk.call_on_counted(node: godot.Node2D, home: i64, lost: i64) needs { godot.Godot } {
+    node.as_object().must_be("Dusk", c"Dusk.call_on_counted")
+    let _ = node.as_object().call("on_counted", [godot.Variant.Int { value: home }, godot.Variant.Int { value: lost }])
+}
+
+/// Calls `is_playing` of another node.
+pub fn Dusk.call_is_playing(node: godot.Node2D) -> bool needs { godot.Godot } {
+    node.as_object().must_be("Dusk", c"Dusk.call_is_playing")
+    match move node.as_object().call("is_playing") { .Bool { value } => value, _ => godot.never<bool>() }
 }

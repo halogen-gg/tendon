@@ -58,12 +58,12 @@ priv fn lay_out(mut b: Board, me: godot.Control) needs { godot.Godot } {
     for y in 0..rows.len() {
         for x in 0..b.width.to_u64() {
             let .Some(node) = scene.instantiate() else { return }
-            let lamp = node.as_object()
-            lamp.set("place", godot.Variant.Vector2i { value: godot.Vector2i { x: x.to_i32(), y: y.to_i32() } })
+            let .Some(lamp) = godot.Button.cast(node.as_object()) else { return }
+            Lamp.set_place(lamp, godot.Vector2i { x: x.to_i32(), y: y.to_i32() })
             // A row that is too short has dark lamps at its end.
             let on = x < rows[y].len() && rows[y].byte(x) == 35
-            let _ = lamp.call("turn", [godot.Variant.Bool { value: on }])
-            let _ = lamp.connect("switched", own.callable("on_switched"), LATER)
+            Lamp.call_turn(lamp, on)
+            let _ = lamp.as_object().connect("switched", own.callable("on_switched"), LATER)
             all.as_node().add_child(node)
         }
     }
@@ -84,28 +84,32 @@ priv fn focus(all: godot.GridContainer, which: i32) needs { godot.Godot } {
 priv fn show_counts(b: Board, me: godot.Control) needs { godot.Godot } {
     let .Some(puzzle) = Board.puzzle(me) else { return }
     write(me, "Moves", "${b.moves}")
-    write(me, "Par", match puzzle.as_object().get("par") { .Int { value } => "$value", _ => "–" })
+    write(me, "Par", "${Puzzle.par(puzzle)}")
     let best: Option<i64> = match Board.scores(me) { .Some(s) => best_of(s, Puzzle.title(puzzle)), .None => .None }
     write(me, "Best", match best { .Some(value) => "$value", .None => "–" })
 }
 
-priv fn is_lit(lamp: godot.Node) -> bool needs { godot.Godot } { lamp.as_object().get("lit") is .Bool { value: true } }
+priv fn lamps(all: godot.GridContainer) -> Vec<godot.Button> needs { godot.Godot } {
+    let out: Vec<godot.Button> = []
+    for n in all.as_node().get_children() { if godot.Button.cast(n.as_object()) is .Some(lamp) { out.push(lamp) } }
+    out
+}
 
 /// A lamp was pressed: it changes, and so do those above, below and beside it.
 pub fn Board.on_switched(mut b: Board, me: godot.Control, place: godot.Vector2i) needs { godot.Godot } {
     if b.done { return }
     let .Some(all) = grid(me) else { return }
+    let every = lamps(all)
     let cross: [(i32, i32); 5] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
     for (dx, dy) in cross {
         let (x, y) = (place.x + dx, place.y + dy)
         if x < 0 || y < 0 || x >= b.width || y >= b.height { continue }
-        if all.as_node().get_child(y * b.width + x) is .Some(lamp) {
-            let _ = lamp.as_object().call("turn", [godot.Variant.Bool { value: !is_lit(lamp) }])
-        }
+        let lamp = every[(y * b.width + x).to_u64()]
+        Lamp.call_turn(lamp, !Lamp.lit(lamp))
     }
     b.moves += 1
     let left: i64 = 0
-    for lamp in all.as_node().get_children() { if is_lit(lamp) { left += 1 } }
+    for lamp in every { if Lamp.lit(lamp) { left += 1 } }
     if left == 0 { finish(mut b, me, all) }
     show_counts(b, me)
 }
@@ -114,9 +118,7 @@ priv fn finish(mut b: Board, me: godot.Control, all: godot.GridContainer) needs 
     b.done = true
     let .Some(puzzle) = Board.puzzle(me) else { return }
     if Board.scores(me) is .Some(scores) { keep_best(scores, Puzzle.title(puzzle), b.moves, Board.save_to(me)) }
-    for lamp in all.as_node().get_children() {
-        if godot.Button.cast(lamp.as_object()) is .Some(l) { l.as_base_button().set_disabled(true) }
-    }
+    for lamp in lamps(all) { lamp.as_base_button().set_disabled(true) }
     let last = Puzzle.next(puzzle) is .None
     write(me, "Message", if last { "That was the last one. Good night" } else { "All dark. Well done" })
     if button(me, "Next") is .Some(n) {
