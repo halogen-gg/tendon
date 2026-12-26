@@ -134,8 +134,42 @@ def memory():
     return status[1] / 2**30
 
 
-# The largest build, probes/nodes, takes 4.5 GB. More of them than fit make each one run into its timeout.
-BUILDS = threading.BoundedSemaphore(max(1, int(memory() // 5)))
+# The largest build, probes/nodes, takes 5.6 GB on Linux and 6.4 on Windows, the others about 1. More of them than fit make
+# each one run into its timeout. Other programs need some of the memory too.
+BUILDS = threading.BoundedSemaphore(max(1, int(memory() // 6)))
+LARGEST = threading.BoundedSemaphore(max(1, int(memory() // 14)))
+
+
+class Room:
+    """Lets commands run at the same time, but on a small machine the largest build only alone. Together with a few
+    Godots it doesn't fit in 6 GB, and then everything stands still for minutes."""
+
+    def __init__(self, small):
+        self.small, self.changed, self.running, self.alone = small, threading.Condition(), 0, False
+
+    @contextlib.contextmanager
+    def take(self, largest):
+        largest = largest and self.small
+        with self.changed:
+            # Whoever waits to be alone comes before new ones.
+            self.changed.wait_for(lambda: not self.alone)
+            if largest:
+                self.alone = True
+                self.changed.wait_for(lambda: self.running == 0)
+            else:
+                self.running += 1
+        try:
+            yield
+        finally:
+            with self.changed:
+                if largest:
+                    self.alone = False
+                else:
+                    self.running -= 1
+                self.changed.notify_all()
+
+
+ROOM = Room(memory() < 12)
 
 
 class Gate:
@@ -208,12 +242,14 @@ class Gate:
         print(f"{'PASS' if ok else 'FAIL'}  {name:<20} {seconds:6.2f}s  {detail}", flush=True)
         return ok
 
-    def run(self, log, *cmd, cwd=None, timeout=300, env={}):
-        """Runs a command and logs it. The caller judges the exit code."""
+    def run(self, log, *cmd, cwd=None, timeout=300, env={}, during_builds=False):
+        """Runs a command and logs it. The caller judges the exit code. With `during_builds`, the largest build doesn't
+        wait for it to end, for an editor that is itself waiting for that build."""
         cmd = [str(c) for c in cmd]
         builds = {"build", "export", "test", "check"} & set(cmd[1:3]) and (cmd[0] == str(self.blood) or cmd[1].endswith("tendon.py"))
+        largest = builds and any(Path(c).name == "nodes" for c in cmd[1:])
         # The time limit starts when it's this one's turn.
-        with BUILDS if builds else contextlib.nullcontext():
+        with LARGEST if largest else contextlib.nullcontext(), BUILDS if builds else contextlib.nullcontext(), contextlib.nullcontext() if during_builds else ROOM.take(largest):
             done = subprocess.run(cmd, cwd=cwd or self.work, env={**self.env, **env}, timeout=timeout,
                                   stdin=subprocess.DEVNULL, capture_output=True)
         out = done.stdout.decode("utf-8", "replace")
@@ -314,13 +350,13 @@ class Gate:
     def cc(self, log, *args):
         return self.ok(log, self.clang, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.api}", *args)
 
-    def play(self, log, *args, project=None, timeout=90):
+    def play(self, log, *args, project=None, timeout=90, **kw):
         """Runs the project without a window. Godot can exit 0 after failing to load an extension, so
         the whole load and unload sequence has to be in the output too."""
         project = project or self.project
         tendon.list_extensions(project)
         with tempfile.TemporaryDirectory(prefix="tendon-", ignore_cleanup_errors=True) as tmp:
-            code, out, err = self.run(log, self.engine.binary, "--headless", "--path", project, *args, timeout=timeout, env=tendon.own_temp(tmp))
+            code, out, err = self.run(log, self.engine.binary, "--headless", "--path", project, *args, timeout=timeout, env=tendon.own_temp(tmp), **kw)
         text = out + err
         require("tmpproject.binary" not in text, f"another export got in the way (see {log}.log)")
         require(code == 0, f"Godot exited with {code} (see {log}.log)")
@@ -701,7 +737,7 @@ class Gate:
         tools, listed = folder / "src" / "tools.blood", folder / "nodes.json"
         before = {p: p.read_bytes() for p in (tools, listed)}
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            editor = pool.submit(self.play, "reload", "--editor", "res://reload.tscn", project=project, timeout=900)  # Its builds may wait
+            editor = pool.submit(self.play, "reload", "--editor", "res://reload.tscn", project=project, timeout=900, during_builds=True)  # Its builds may wait
             try:
                 lines(1)
                 # Another field in front, another property, other code, and a class that is gone.
@@ -1090,7 +1126,7 @@ class Gate:
             return release.pack_games(root, "gate", root / "out")
         first = self.work / "release-1" / "out"
         try:
-            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            with ROOM.take(False), concurrent.futures.ThreadPoolExecutor(2) as pool:
                 made = list(pool.map(pack, (1, 2)))
         except tendon.Failed as e:
             raise Failed(f"packing failed: {str(e).splitlines()[-1]}")
