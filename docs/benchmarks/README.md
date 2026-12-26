@@ -3,6 +3,43 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.7.0: as fast as before
+
+`1.7.0` repeats both suites. For the first time each file also has 1.6.0, built again and measured in the same sitting, so the
+change is no longer mixed with that of the machine. Median (95th percentile), and the change since 1.6.0:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.6.0 (95% range) |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 296 (311) ns | 278 (293) ns | 1.07× | +0.1% (-0.9 to +0.8) |
+|  | Linux | 189 (202) ns | 174 (188) ns | 1.09× | +0.6% (-1.1 to +2.5) |
+| Read a property | Windows | 22.3 (33.7) ns | 21.8 (23.1) ns | 1.02× | -0.2% (-0.7 to +1.2) |
+|  | Linux | 23.1 (24.1) ns | 22.4 (34.1) ns | 1.03× | 0.0% (-0.3 to +0.7) |
+| Set a property | Windows | 17.5 (18.2) ns | 14.3 (14.9) ns | 1.22× | -0.6% (-1.8 to +2.7) |
+|  | Linux | 17.1 (17.9) ns | 14.4 (15.9) ns | 1.18× | -0.1% (-0.9 to +1.7) |
+| Make and free a node | Windows | 264 (275) ns | 208 (220) ns | 1.27× | -0.6% (-2.9 to +2.0) |
+|  | Linux | 174 (187) ns | 127 (139) ns | 1.37× | -0.5% (-3.1 to +0.6) |
+| Script calls a method | Windows | 26.6 (27.3) ns | 12.4 (13.0) ns | **2.15×** | -0.5% (-1.2 to +1.0) |
+|  | Linux | 28.2 (29.3) ns | 13.0 (13.8) ns | **2.17×** | -0.3% (-0.9 to +0.3) |
+| The same, with an argument | Windows | 25.9 (26.7) ns | 11.4 (12.1) ns | **2.27×** | +0.1% (-1.0 to +2.1) |
+|  | Linux | 27.3 (28.3) ns | 12.0 (12.8) ns | **2.27×** | -0.4% (-1.1 to 0.0) |
+| The same, on an untyped variable | Windows | 37.0 (37.9) ns | 22.9 (23.9) ns | 1.62× | -0.4% (-1.2 to +1.3) |
+|  | Linux | 38.3 (39.8) ns | 24.2 (25.1) ns | 1.58× | +0.3% (-1.7 to +1.3) |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.6.0 (95% range) |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 133 ns | 100 ns | 280 ns | 1.33× | +0.2% (-2.9 to +1.2) |
+|  | Linux | 47 ns | 27 ns | 152 ns | 1.74× | +1.3% (-4.0 to +13.5) |
+| One call per frame moves every node | Windows | 118 ns | 88 ns | 191 ns | 1.34× | +0.8% (-2.0 to +2.4) |
+|  | Linux | 45 ns | 22 ns | 117 ns | **2.10×** | 0.0% (-4.8 to +2.9) |
+| Only the arithmetic, one call per frame | Windows | 3.8 ns | 2.8 ns | 72 ns | 1.33× | -0.3% (-2.9 to +0.5) |
+|  | Linux | 3.4 ns | 3.1 ns | 75 ns | 1.12× | +1.0% (-3.2 to +4.1) |
+
+All 22 ranges include 0, so we see no change. That matters most on Windows, where copying memory and the jump after a trap now come
+from [another library](../decisions/0010-windows-from-linux.md#on-windows-too). Functions for other classes and several results of
+a job aren't part of these suites; [decision 9](../decisions/0009-functions.md) has the cost of the functions.
+
+The goal of beating C is still not met.
+
 ## 1.6.0: lists of numbers in place, and jobs that can say they failed
 
 `1.6.0` repeats both suites. Only the arithmetic and the one call per frame read lists of numbers, with 10,000 items, where

@@ -1,6 +1,6 @@
 # Functions for classes that use each other
 
-Status: not released yet. Date: 2026-12-26
+Status: in 1.7.0. Date: 2026-12-26
 
 ## Why
 

@@ -10,7 +10,7 @@
 
 **Write native Godot extensions in [Blood](https://github.com/anomalyco/blood).**
 
-[![Tendon 1.6](https://img.shields.io/badge/Tendon-1.6-B3202F?style=flat-square)](CHANGELOG.md)
+[![Tendon 1.7](https://img.shields.io/badge/Tendon-1.7-B3202F?style=flat-square)](CHANGELOG.md)
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8--stable-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://github.com/godotengine/godot/releases/tag/4.8-stable)
 [![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-B3202F?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
 [![Windows and Linux, x86-64](https://img.shields.io/badge/Windows%20%7C%20Linux-x86--64-6E7681?style=flat-square)](#platforms)
@@ -38,7 +38,7 @@ write your own node, set up the [toolchain](#building), then follow
 [Your first node](docs/getting-started.md).
 
 > [!WARNING]
-> You can write a small 2D or 3D game with Tendon 1.6. Blood itself is pre-alpha, so expect sharp edges there.
+> You can write a small 2D or 3D game with Tendon 1.7. Blood itself is pre-alpha, so expect sharp edges there.
 > Read the [known limits](docs/support.md#limits) first.
 
 ## A node in Blood

@@ -1,6 +1,6 @@
 # 10. Windows games from Linux
 
-Accepted 2026-12-26.
+Status: in 1.7.0. Date: 2026-12-26
 
 ## Problem
 
