@@ -89,7 +89,10 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - Another thread may look up a handle while the table of handles grows, so the old table is kept until the extension stops. Together the old ones are smaller than the one in use.
 - For sound and logging, an object in a `Variant` is only its id, and nothing keeps it alive.
 - A sound that plays when the game quits is usually never freed by Godot, or only after the extension has stopped. Its own
-  `AudioStreamGenerator` leaks the same way. So if any object is left when the extension stops, everything it can reach stays in
+  `AudioStreamGenerator` leaks the same way. A sound that stopped is freed by the main loop, after the sound thread has faded it out. So it
+  doesn't help to wait while the extension stops: we tried, and Godot then freed the sound later and crashed in 47 of 144 runs. Stopping it
+  0.03 seconds before quitting crashed 35 of 120 runs, 0.1 seconds none of 120. The bird game waits 0.2 seconds, and
+  closed 144 times on Windows and 60 times on Linux without a crash or a leak. So if any object is left when the extension stops, everything it can reach stays in
   memory until the program ends. Only objects that the main thread alone uses are reported as never freed.
 
 ## Raw pointers

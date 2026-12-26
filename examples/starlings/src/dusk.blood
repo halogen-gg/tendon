@@ -10,6 +10,8 @@ pub struct Dusk {
     lost: i64 = 0
     /// When the numbers and the sky were last drawn, in seconds left.
     shown: f64 = 0.0
+    /// When the window was closed, in milliseconds since the start, or 0.
+    closed: u64 = 0
 }
 
 pub fn Dusk.new() -> Dusk { Dusk { } }
@@ -19,6 +21,18 @@ pub fn Dusk.ready(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
     Dusk.set_records(me, load_records(Dusk.save_to(me)))
     Dusk.set_evening(me, godot.ResourceLoader.singleton().load(Dusk.first(me)))
     begin(mut d, me)
+    if me.as_node().get_tree() is .Some(tree) {
+        tree.set_auto_accept_quit(false)
+        let _ = tree.get_root().as_object().connect("close_requested", me.as_object().callable("close"))
+    }
+}
+
+/// Godot's sound thread needs a moment to let go of a sound of our own. If the game quits before that, the sound is never
+/// freed. So this stops it, and `process` quits a little later.
+pub fn Dusk.close(mut d: Dusk, me: godot.Node2D) needs { godot.Godot } {
+    if d.closed != 0 { return }
+    d.closed = std.num.max(godot.Time.singleton().get_ticks_msec(), 1u64)
+    if player(me) is .Some(sound) { sound.stop() }
 }
 
 priv fn child(me: godot.Node2D, name: str) -> Option<godot.Node2D> needs { godot.Godot } {
@@ -86,6 +100,10 @@ pub fn Dusk.on_counted(mut d: Dusk, me: godot.Node2D, home: i64, lost: i64) need
 }
 
 pub fn Dusk.process(mut d: Dusk, me: godot.Node2D, delta: f64) needs { godot.Godot } {
+    if d.closed != 0 {
+        if godot.Time.singleton().get_ticks_msec() - d.closed >= 200u64 && me.as_node().get_tree() is .Some(tree) { tree.quit() }
+        return
+    }
     if !d.playing {
         if godot.Input.singleton().is_action_just_pressed("ui_accept") { go_on(mut d, me) }
         return

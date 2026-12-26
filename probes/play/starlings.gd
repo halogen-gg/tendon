@@ -244,12 +244,18 @@ func _ready() -> void:
 	check(stays == 200, "with one place too many, what gets the job's result fails", stays)
 	flock.flying = flock.flying.slice(0, flock.get_child_count())
 	check(await flies(), "after a job that failed the birds go on")
-	# Godot itself leaks a sound that stopped just before it quits.
-	for i in 20:
-		OS.delay_msec(10)
-		await frames(1)
+
+	# Closing the window while the birds can be heard. The gate looks for a sound that stays behind.
+	await enter()
+	var sound: AudioStreamPlayer = game.get_node("Sound")
+	check(game.is_playing() and sound.playing, "a new evening can be heard")
 	print("done: %d checks, %d failures" % [checks, failures])
-	get_tree().quit(1 if failures else 0)
+	if failures:
+		get_tree().quit(1)
+	# What Godot does when somebody closes the window.
+	get_tree().root.close_requested.emit()
+	if sound.playing:
+		printerr("ERROR: the sound goes on after the window was closed")
 
 
 ## Whether a job moves the birds within ten seconds, however busy the computer is.

@@ -286,3 +286,9 @@ pub fn Dusk.call_is_playing(node: godot.Node2D) -> bool needs { godot.Godot } {
     node.as_object().must_be("Dusk", c"Dusk.call_is_playing")
     match move node.as_object().call("is_playing") { .Bool { value } => value, _ => godot.never<bool>() }
 }
+
+/// Calls `close` of another node.
+pub fn Dusk.call_close(node: godot.Node2D) needs { godot.Godot } {
+    node.as_object().must_be("Dusk", c"Dusk.call_close")
+    let _ = node.as_object().call("close")
+}

@@ -23,6 +23,11 @@ compiler.
 - All of Godot's 1,449 overridable methods can be written in Blood. We call each one the way Godot does and check
   every value that goes in and out. Godot itself calls 185 of them in our tests. The others, such as
   a whole text server or physics engine, have never run inside Godot, so tell us how it goes.
+- The methods and properties of your own classes can't have the types `StringName`, `NodePath`, `Callable`, `Signal`,
+  a typed array or another class of yours, and a property can't be a `Variant`. Use `String`, `Array` or the Godot
+  class that yours extends. 16 of Godot's own methods are left out, mostly because they return a `Callable` or use a
+  `Signal` or a raw pointer. `sdk/generated/manifest.json` lists them and says why.
+- Blood code in a game can't call C or C++ code. Put that into an extension of its own, and use its classes by name.
 - Once the main thread has used a Blood object, other threads can't use it any more. A call from one is refused with
   an error, except for [some callbacks](getting-started.md#callbacks-on-other-threads). Those for sound and logging
   get no engine.
@@ -32,11 +37,13 @@ compiler.
   another extension.
 - [Jobs](getting-started.md#jobs) are started from the main thread only.
 - A loader that loads other files should use the default cache mode. With `CACHE_MODE_IGNORE` inside
-  `load_threaded_request`, Godot can lose a resource or return nothing on computers with few threads (6 in our tests,
-  not 8). That happens with a loader in GDScript too, and is close to a
+  `load_threaded_request`, Godot can lose a resource or return nothing. In our test only the first load of a file
+  worked, with 2 to 32 threads. That happens with a loader in GDScript too, and is close to a
   [known bug](https://github.com/godotengine/godot/issues/120661).
-- Remove a loader, saver, importer or translation from Godot before the game ends. Godot crashes at exit if it still
-  has a Blood object after the extension is gone.
+- Remove a loader, saver, importer or translation from Godot before the game ends. Otherwise Godot still has a Blood object after the
+  extension is gone, and usually crashes at exit.
+- Stop a [sound written in Blood](getting-started.md#callbacks-on-other-threads) 0.2 seconds before the game quits. If it still
+  plays, Godot never frees it and says so in the log. If it stopped only just before, Godot can crash at exit.
 - Blood code runs in the editor only for [editor plugins](getting-started.md#editor-plugins) and classes that
   [ask for it](getting-started.md#in-the-editor).
 - An open editor can [load a new build](getting-started.md#building-while-the-editor-is-open), but a running game

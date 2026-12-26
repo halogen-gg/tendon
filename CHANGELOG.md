@@ -2,6 +2,14 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- Fixed: resources and other reference-counted objects that a node used while it got the result of a [job](docs/getting-started.md#jobs)
+  were only let go of when Blood code ran again. If the game quit before that, they were never freed
+- Fixed: when the window of [`examples/starlings`](examples/starlings) was closed while the birds could be heard, their sound was never freed.
+  If your game has a sound written in Blood, [do the same](docs/getting-started.md#callbacks-on-other-threads)
+- The [limits](docs/support.md#limits) now say that Blood code can't call C code and which types your classes can't use
+
 ## 1.7.0
 
 Works with the same Godot and Blood versions as 1.6.0. [Get the new version](docs/support.md#upgrading) and build your game again.

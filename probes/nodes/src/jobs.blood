@@ -114,4 +114,8 @@ pub fn Worker.slow(rounds: i64) -> i64 {
     for i in 0..std.num.clamp(rounds, 0, 2000).to_u64() * 100000 { x = (x * 48271 + 1) % 2147483647 }
     if x == 0 { 0 } else { rounds }
 }
-pub fn Worker.slow_done(mut s: Worker, me: godot.Node, rounds: i64) needs { godot.Godot } { answer(mut s, me, "slow", godot.Variant.Int { value: rounds }) }
+/// Also looks at an object that counts its references.
+pub fn Worker.slow_done(mut s: Worker, me: godot.Node, rounds: i64) needs { godot.Godot } {
+    if me.as_object().has_meta("counted") { let _ = me.as_object().get_meta("counted") }
+    answer(mut s, me, "slow", godot.Variant.Int { value: rounds })
+}

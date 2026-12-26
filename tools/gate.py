@@ -55,7 +55,7 @@ FUZZ_SEEDS = (1, 2, 3)
 GENERATOR_SEEDS = 1000
 CALLBACK_CHECKS = 77
 RESOURCE_CHECKS = 38
-JOB_CHECKS = 35
+JOB_CHECKS = 36
 ANYWHERE_CHECKS = 61
 FAMILY_CHECKS = 78
 HERD_CHECKS = 37
@@ -355,7 +355,7 @@ class Gate:
         self.ok("c-abi", self.clang, "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.work}",
                 self.work / "probes" / "abi" / "driver.c", *link, "-o", driver)
         if WINDOWS:
-            # C code in a game still links, and can use what only Microsoft's libraries have.
+            # C code next to Blood still links, and can use what only Microsoft's libraries have.
             self.ok("c-abi", self.clang, "-std=c11", f"-I{self.work}", "-shared", "-fuse-ld=lld", self.work / "probes" / "abi" / "driver.c",
                     *link, "-o", self.work / "c_in_game.dll", env=self.libraries)
         out, _ = self.ok("c-abi", driver)
@@ -1061,8 +1061,8 @@ class Gate:
         return self.played("switchboard", "switchboard.gd", 20)
 
     def game_flock(self):
-        """Its sound is still playing when it quits the first time."""
-        return self.played("starlings", "starlings.gd", 29, "starlings.Flock.steer_done")
+        """Its sound is still playing when it quits. The first time Godot ends it, so the sound stays behind."""
+        return self.played("starlings", "starlings.gd", 30, "starlings.Flock.steer_done")
 
     def played(self, name, script, checks, trap=None):
         """Exports an example as it is, then plays a copy with the keyboard, in the editor's Godot and exported.
@@ -1084,7 +1084,9 @@ class Gate:
         text = self.play(name, "--fixed-fps", "60", project=folder / "project")
         self.checks(text, checks)
         require(only_trapped(text, trap), "the game reported an error" if not trap else f"not only {trap} failed, or it didn't")
-        self.checks(self.app(name, exported(f"{name}-played"), trap=trap), checks)
+        text += (played := self.app(name, exported(f"{name}-played"), trap=trap))
+        self.checks(played, checks)
+        require(not left_behind(text), f"{name} left something behind")
         return f"{checks} checks, in Godot and exported"
 
     def add_player(self, project, script):

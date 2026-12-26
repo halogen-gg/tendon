@@ -280,6 +280,9 @@ This is so for every callback of `AudioStreamPlayback`, `AudioStreamPlaybackResa
 - Objects Godot passes to them are left out.
 - If one fails, the error is logged and Godot gets zero or nothing as the result. For `mix` that ends the sound.
 - Keep them short. The sound stops if `mix` takes longer than what it plays.
+- Before the game quits, stop the sound and wait 0.2 seconds, so that Godot's sound thread lets go of it. When the window is closed,
+  Godot quits at once, so turn that off with `set_auto_accept_quit(false)` and quit yourself.
+  [`dusk.blood`](../examples/starlings/src/dusk.blood) in the bird game does this.
 - A stream with a rate of its own needs `begin_resample()`. Call it in `instantiate_playback`, where the engine is.
 
 `probes/nodes/src/anywhere.blood` has a synthesizer, an effect, a logger, a translation and file formats.

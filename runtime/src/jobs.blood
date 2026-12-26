@@ -308,6 +308,8 @@ pub fn Runtime.deliver(rt: Runtime, args: u64) needs { std.Unsafe, godot.raw.Cal
         let _ = hand_over(rt, job, me.object)
     }
     free_job(rt, job)
+    // The node's code ran inside a call of ours, so its objects are still held.
+    godot.Context.leave(base)
 }
 
 /// Calls the node's `_NAME_finished`. If the game's code traps there, that is reported, and the result is false.

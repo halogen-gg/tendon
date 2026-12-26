@@ -28,8 +28,8 @@ Everything comes from libraries that are part of Windows. We tested it on Window
 
 A library linked with Microsoft's files needs `VCRUNTIME140.dll`, for `memcpy`, `longjmp` and a few more. It isn't part of Windows:
 players get it with the Visual C++ Redistributable, or not at all. `ucrtbase.dll` has the same functions. So a build on Windows puts
-one of our lists, `vcruntime.def`, before Microsoft's libraries. Everything else still comes from those, so a game can use C code.
-If that code needs something else from `VCRUNTIME140.dll`, as C++ exceptions do, the game needs that file again. Our file is called
+one of our lists, `vcruntime.def`, before Microsoft's libraries. Everything else still comes from those.
+If a package brings C or C++ code that needs something else from `VCRUNTIME140.dll`, as C++ exceptions do, the game needs that file again. Our file is called
 `tendon_vcruntime.lib`, because the linker takes two libraries with one name for the same, and then C code didn't link.
 
 Against 1.6.0, none of the 11 benchmarks changed measurably on Windows, and a running game no longer loads that file.
@@ -42,7 +42,8 @@ Against 1.6.0, none of the 11 benchmarks changed measurably on Windows, and a ru
 
 ## Limits
 
-- A game with C code of its own can't be built this way, because there are no Windows headers
+- A package with C code that includes a header such as `stdio.h` can't be built this way, because there are no Windows headers. A game
+  can't call C code from its callbacks anyway, on any system
 - After an update of Blood, a function may be missing from the lists. Then linking fails and names it
 - `__chkstk` comes from `ntdll.dll`, which has had it for a long time, but Microsoft doesn't document it
 

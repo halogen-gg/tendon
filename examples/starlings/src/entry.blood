@@ -85,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(9, 60, 20) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(9, 61, 20) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -252,29 +252,30 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"lost", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(48, 8, c"on_counted", c"Dusk.on_counted", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_method(49, 8, c"is_playing", c"Dusk.is_playing", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
-    rt.add_method(50, 8, c"get_first", c"Dusk.first", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(50, 8, c"close", c"Dusk.close", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(51, 8, c"get_first", c"Dusk.first", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(51, 8, c"set_first", c"Dusk.first", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(50, 8, c"")
+    rt.add_method(52, 8, c"set_first", c"Dusk.first", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(51, 8, c"")
     rt.add_property(8, c"first", godot.raw.VARIANT_TYPE_STRING, c"", 13, c"*.tres", c"set_first", c"get_first")
-    rt.add_method(52, 8, c"get_save_to", c"Dusk.save_to", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(53, 8, c"get_save_to", c"Dusk.save_to", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(53, 8, c"set_save_to", c"Dusk.save_to", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(52, 8, c"user://records.tres")
+    rt.add_method(54, 8, c"set_save_to", c"Dusk.save_to", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(53, 8, c"user://records.tres")
     rt.add_property(8, c"save_to", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_save_to", c"get_save_to")
-    rt.add_method(54, 8, c"get_evening", c"Dusk.evening", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
+    rt.add_method(55, 8, c"get_evening", c"Dusk.evening", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Resource")
-    rt.add_method(55, 8, c"set_evening", c"Dusk.evening", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(54, 8, c"")
+    rt.add_method(56, 8, c"set_evening", c"Dusk.evening", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(55, 8, c"")
     rt.add_property(8, c"evening", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", 17, c"Resource", c"set_evening", c"get_evening")
-    rt.add_method(56, 8, c"get_records", c"Dusk.records", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
+    rt.add_method(57, 8, c"get_records", c"Dusk.records", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_OBJECT, c"Resource")
-    rt.add_method(57, 8, c"set_records", c"Dusk.records", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(56, 8, c"")
+    rt.add_method(58, 8, c"set_records", c"Dusk.records", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(57, 8, c"")
     rt.add_property(8, c"records", godot.raw.VARIANT_TYPE_OBJECT, c"Resource", 17, c"Resource", c"set_records", c"get_records")
-    rt.add_method(58, 8, c"get_left", c"Dusk.left", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
+    rt.add_method(59, 8, c"get_left", c"Dusk.left", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(59, 8, c"set_left", c"Dusk.left", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(60, 8, c"set_left", c"Dusk.left", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(8, c"left", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_left", c"get_left")
 }
 
@@ -983,11 +984,11 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             e.let_go()
             let _ = e.finish()
         }
-        58 => {
+        59 => {
             godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<starlings.Dusk>(e.state).read().left)
             let _ = e.finish()
         }
-        59 => {
+        60 => {
             std.ffi.MutPtr.from_raw<starlings.Dusk>(e.state).write(starlings.Dusk { left: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<starlings.Dusk>(e.state).read() })
             let _ = e.finish()
         }
@@ -1013,6 +1014,12 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let s = std.ffi.Ptr.from_raw<starlings.Dusk>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_bool(ret, starlings.Dusk.is_playing(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<starlings.Dusk>(e.state).write(s) }
+        }
+        50 => {
+            let s = std.ffi.Ptr.from_raw<starlings.Dusk>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            starlings.Dusk.close(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<starlings.Dusk>(e.state).write(s) }
         }
         _ => {}
@@ -1173,11 +1180,11 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
                 std.ffi.store_unchecked<starlings.Hawk>(state, starlings.Hawk { diving: std.ffi.load_unchecked<u8>(std.ffi.load_unchecked<u64>(args)) != 0, ..std.ffi.load_unchecked<starlings.Hawk>(state) })
                 return
             }
-            if m.id == 58 {
+            if m.id == 59 {
                 std.ffi.store_unchecked<f64>(ret, std.ffi.load_unchecked<starlings.Dusk>(state).left)
                 return
             }
-            if m.id == 59 {
+            if m.id == 60 {
                 std.ffi.store_unchecked<starlings.Dusk>(state, starlings.Dusk { left: std.ffi.load_unchecked<f64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<starlings.Dusk>(state) })
                 return
             }
@@ -1310,7 +1317,7 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 58 {
+                if m.id == 59 {
                     std.ffi.store_unchecked<f64>(m.cell, std.ffi.load_unchecked<starlings.Dusk>(state).left)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -1423,7 +1430,7 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 59 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
+                if m.id == 60 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<starlings.Dusk>(state, starlings.Dusk { left: std.ffi.load_unchecked<f64>(m.cell), ..std.ffi.load_unchecked<starlings.Dusk>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })

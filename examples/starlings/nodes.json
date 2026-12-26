@@ -109,7 +109,8 @@
       ],
       "methods": [
         { "name": "on_counted", "arguments": [{ "name": "home", "type": "int" }, { "name": "lost", "type": "int" }] },
-        { "name": "is_playing", "returns": "bool" }
+        { "name": "is_playing", "returns": "bool" },
+        { "name": "close" }
       ],
       "signals": [{ "name": "finished", "arguments": [{ "name": "home", "type": "int" }, { "name": "won", "type": "bool" }] }]
     }
