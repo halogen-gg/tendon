@@ -18,7 +18,8 @@ ALLOWED = {
     "Python": ("tools/",),
     "Shell": ("tools/",),
     "PowerShell": ("tools/",),
-    "C": ("probes/", "fixtures/"),
+    # tools/windows: what linking for Windows on Linux needs and Blood can't say.
+    "C": ("probes/", "fixtures/", "tools/windows/"),
     # Tests the native classes from Godot's side, or is the GDScript half of a benchmark.
     "GDScript": ("probes/node/project/", "probes/nodes/project/", "probes/every/project/", "probes/plugin/project/", "probes/herd/project/", "probes/play/", "probes/swarm/project/"),
 }

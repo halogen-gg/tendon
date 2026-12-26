@@ -64,6 +64,12 @@ Godot version, and a WSL system called `Ubuntu-24.04`, or another one named in `
 with come from Debian 12, unpacked into `.toolchain/linux-libraries`. They have an older glibc than Ubuntu 24.04, so
 a game doesn't ask for a newer one than if it was built there.
 
+On Linux the gate also exports for Windows. That needs `--for windows`, once for each Godot version. On Windows the gate lets
+WSL do the same and runs the results. For that, the WSL system needs everything from [Linux](#linux) too. If its toolchain isn't in
+`~/tendon-toolchain`, set `TENDON_WSL_SETUP` to the shell command that says where it is, such as
+`export TENDON_TOOLCHAIN=~/elsewhere`. WSL needs about 6 GB of memory. [Decision 10](decisions/0010-windows-from-linux.md) says how
+linking for Windows works.
+
 ## Bindings
 
 `sdk/generated` and `probes/layout/generated` are written by the generator. Don't edit them; the gate

@@ -470,8 +470,17 @@ python tools/setup_godot.py --for linux                      # once: the Linux t
 python tools/tendon.py export examples/sparks --to build/sparks-linux --for linux
 ```
 
-Windows can't mark a file as a program, so on Linux run `chmod +x sparks` once. The other way round isn't possible
-yet: export for Windows on Windows.
+Windows can't mark a file as a program, so on Linux run `chmod +x sparks` once.
+
+And Linux can make the game for Windows:
+
+```sh
+python tools/setup_godot.py --for windows                    # once: the Windows template
+python tools/tendon.py export examples/sparks --to build/sparks-windows --for windows
+```
+
+If linking fails with `undefined symbol` and the name of a Windows function, add the name to the list for its library in
+[`tools/windows`](../tools/windows).
 
 ## Godot 4.7
 

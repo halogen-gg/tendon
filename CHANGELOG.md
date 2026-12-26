@@ -8,6 +8,7 @@
   `Flock.set_wind(flock, wind)`, `Starling.make()` and `Flock.call_fill(flock, 600, 7)`. Ask for them with `"functions": true` at the top of
   nodes.json. Without it, nothing changes. The example games use them
 - A job can have [up to 8 results](docs/getting-started.md#jobs), with `results` instead of `returns` in nodes.json
+- On Linux, [`export --for windows`](docs/getting-started.md#export) makes a game for Windows. It needs no files from Microsoft
 
 ## 1.6.0
 

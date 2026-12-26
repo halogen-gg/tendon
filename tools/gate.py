@@ -14,6 +14,7 @@ import concurrent.futures
 import contextlib
 import copy
 import ctypes
+import ctypes
 import datetime
 import fnmatch
 import hashlib
@@ -84,6 +85,9 @@ NODE_LISTS = (("nodes", "nodes.entry", "probes/nodes"), ("plugin", "plugin.entry
 # Where Windows starts the games it made for Linux.
 WSL = os.environ.get("TENDON_WSL", "Ubuntu-24.04")
 # With files of its own for user://, which are gone afterwards.
+# Where the compiler is on that Linux, as a shell command.
+WSL_SETUP = os.environ.get("TENDON_WSL_SETUP", "export TENDON_TOOLCHAIN=~/tendon-toolchain")
+GAMES_ON_LINUX = WSL_SETUP + '; exec python3 tools/gate.py --only "*for Windows" --games "$(wslpath -u "$1")"'
 ON_LINUX = 'd=$(mktemp -d); XDG_DATA_HOME=$d XDG_CONFIG_HOME=$d XDG_CACHE_HOME=$d "$@"; code=$?; rm -rf "$d"; exit $code'
 SMOKE_OUTPUT = "tendon smoke: ok 4, too big 101, len 3, pairs [10, 20, 30, 40]\n"
 
@@ -194,8 +198,8 @@ ROOM = Room(memory() < 12)
 
 
 class Gate:
-    def __init__(self, work, logs="gate"):
-        self.work = work
+    def __init__(self, work, logs="gate", games=None):
+        self.work, self.games = work, games
         self.building = threading.Lock()
         self.logs = REPO / "build" / logs / SYSTEM
         shutil.rmtree(self.logs, ignore_errors=True)
@@ -1083,33 +1087,82 @@ class Gate:
             require(code == 0, f"{app.name} exited with {code} on Linux, in the WSL system {WSL} (see for-linux.log)")
             require(not left_behind(out + err), f"{app.name} left something behind")
             return out + err
+        sparks, nodes = self.games_for("linux", self.work)
+        return self.other_system(sparks, nodes, start) + " on Linux"
+
+    def games_for(self, system, to):
+        """Exports a game and the nodes project for the other system than this one, into `to`."""
+        log = f"for-{system}"
         # A game, the way its author would do it.
         sparks = self.work / "examples" / "sparks"
         self.add_player(sparks / "project", "play.gd")
-        code, _, err = self.tendon("for-linux", "export", sparks, "--to", self.work / "sparks for linux", "--for", "linux", "--godot", self.engine.minor)
+        code, _, err = self.tendon(log, "export", sparks, "--to", to / f"sparks for {system}", "--for", system, "--godot", self.engine.minor)
         require(code == 0, f"the export failed: {err.strip().splitlines()[-1:]}")
-        text = start(self.work / "sparks for linux" / "sparks", "--fixed-fps", "60")
-        self.checks(text, 15)
-        require("ERROR" not in text, "the game reported an error")
         # And everything the node classes can do. tendon.py refuses this project, because one class breaks on purpose.
         project = self.work / "probes" / "nodes" / "project"
         self.blood_library("nodes", project / "bin", header=False)
+        target, settings = tendon.LINUX_TARGET, {}
+        if system == "windows":
+            target, settings = tendon.WINDOWS_TARGET, tendon.windows_libraries(self.work / "windows-libraries")
         with self.building:
-            self.ok("for-linux", self.blood, "build", "nodes", "--emit", "cdylib", *LTO, "--target", tendon.LINUX_TARGET, "-o", project / "bin" / "libnodes.so")
-        (project / "export_presets.cfg").write_text(tendon.presets(self.engine.template_for("linux"), "linux"), encoding="utf-8")
-        app = self.work / "nodes for linux" / "nodes"
+            self.ok(log, self.blood, "build", "nodes", "--emit", "cdylib", *LTO, "--target", target, "-o", project / "bin" / tendon.library_files("nodes")[system], env=settings)
+        (project / "export_presets.cfg").write_text(tendon.presets(self.engine.template_for(system), system), encoding="utf-8")
+        end = ".exe" if system == "windows" else ""
+        app = to / f"nodes for {system}" / f"nodes{end}"
         app.parent.mkdir()
-        self.play("for-linux", *tendon.FIRST_SCAN, project=project)
-        self.play("for-linux", "--export-release", "release", app, project=project)
-        require(app.is_file(), "the export produced nothing (see for-linux.log)")
+        self.play(log, *tendon.FIRST_SCAN, project=project)
+        self.play(log, "--export-release", "release", app, project=project)
+        require(app.is_file(), f"the export produced nothing (see {log}.log)")
+        return to / f"sparks for {system}" / f"sparks{end}", app
+
+    def other_system(self, sparks, nodes, start):
+        """Runs what `games_for` made, with `start`."""
+        text = start(sparks, "--fixed-fps", "60")
+        self.checks(text, 15)
+        require("ERROR" not in text, "the game reported an error")
         for scene, count in (("main", NODE_CHECKS), ("callbacks", CALLBACK_CHECKS), ("resources", RESOURCE_CHECKS), ("jobs", JOB_CHECKS), ("family", FAMILY_CHECKS), ("anywhere", ANYWHERE_CHECKS), ("fuzz", 0)):
-            (app.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
-            text = start(app, *{"fuzz": ("--", "--seed=1", "--aside"), "anywhere": ("--verbose",)}.get(scene, ()))
+            (nodes.parent / "override.cfg").write_text(f'[application]\nrun/main_scene="res://{scene}.tscn"\n', encoding="utf-8")
+            text = start(nodes, *{"fuzz": ("--", "--seed=1", "--aside"), "anywhere": ("--verbose",)}.get(scene, ()))
             if count:
                 self.checks(text, count)
             else:
                 require("FUZZ seed 1 aside: 21000 calls" in text and "0 objects left, works" in text, "random calls broke something")
-        return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks and 21000 random calls on Linux"
+        return f"{15 + NODE_CHECKS + CALLBACK_CHECKS + RESOURCE_CHECKS + JOB_CHECKS + FAMILY_CHECKS + ANYWHERE_CHECKS} checks and 21000 random calls"
+
+    def for_windows(self):
+        """Exports for Windows on Linux. `from_linux` runs such games on Windows."""
+        to = self.work
+        if self.games:
+            to = self.games / self.engine.minor
+            to.mkdir()
+        for app in self.games_for("windows", to):
+            library = app.with_suffix(".dll").read_bytes()
+            require(app.read_bytes()[:2] == library[:2] == b"MZ", f"{app.name} is not for Windows")
+            require(b"VCRUNTIME" not in library.upper(), f"{app.stem}.dll needs a library that isn't part of Windows")
+        return "a game and the nodes project, which need nothing but Windows"
+
+    def from_linux(self):
+        """Lets Linux export for Windows, for every Godot, and runs the results here."""
+        # Everything in the lists has to exist, also what our own projects don't use.
+        names = 0
+        for path in sorted((REPO / "tools" / "windows").glob("*.def")):
+            library, _, *functions = path.read_text(encoding="utf-8").split()[1:]
+            real = ctypes.WinDLL(library)
+            missing = [f for f in functions if not hasattr(real, f.split("==")[-1])]
+            require(not missing, f"{library} has no {', '.join(missing)}")
+            names += len(functions)
+        games = self.work / "from linux"
+        games.mkdir()
+        code, out, err = self.run("from-linux", "wsl", "-d", WSL, "--cd", REPO, "--exec", "sh", "-c", GAMES_ON_LINUX, "sh", games, timeout=1200)
+        require(code == 0, f"the WSL system {WSL} couldn't export them: {[l for l in (out + err).splitlines() if 'FAIL' in l or 'rror' in l][:2]} (see from-linux.log)")
+        def start(app, *args):
+            code, out, err = self.exported_run("from-linux", app, "--headless", *args)
+            require(code == 0, f"{app.name} exited with {code} (see from-linux.log)")
+            require(not left_behind(out + err), f"{app.name} left something behind")
+            return out + err
+        for minor in tendon.ENGINES:
+            done = self.other_system(games / minor / "sparks for windows" / "sparks.exe", games / minor / "nodes for windows" / "nodes.exe", start)
+        return f"{done}, for {' and '.join(tendon.ENGINES)}; {names} listed functions exist"
 
     def other_godot(self):
         """`tendon.py --godot` builds for this Godot and leaves the game's sources alone. A library for one
@@ -1233,7 +1286,9 @@ class Gate:
             groups.append([("release", "release")])
         if phase == "P3":
             if system == "windows":
-                groups.append([("for Linux", "for_linux")])
+                groups += [[("for Linux", "for_linux")], [("from Linux", "from_linux")]]
+            else:
+                groups.append([("for Windows", "for_windows")])
             for minor in tendon.ENGINES:
                 if minor == tendon.DEFAULT.minor:
                     continue
@@ -1241,7 +1296,7 @@ class Gate:
                 groups += [[(f"{minor}: {name}", body) for name, body in group] for group in (
                     [("struct layout", "layout"), ("C harness", "harness"), ("editor", "editor"), ("scene", "scene"), ("misuse", "misuse")],
                     [("nodes", "nodes")], [("every method", "every")], [("editor plugin", "plugin"), ("herd", "herd")], [("shutdown", "shutdown")], [("reload", "reload")], [("other Godot", "other_godot")], [("game", "game")],
-                    [("3D game", "game_3d")], [("puzzle game", "game_ui")], [("flock game", "game_flock")], *([[("for Linux", "for_linux")]] if system == "windows" else []))]
+                    [("3D game", "game_3d")], [("puzzle game", "game_ui")], [("flock game", "game_flock")], [("for Linux", "for_linux") if system == "windows" else ("for Windows", "for_windows")])]
         return first, groups
 
     def of(self, name):
@@ -1334,6 +1389,7 @@ def main():
     parser.add_argument("--quick", action="store_true", help="skip the evidence check for the other system")
     parser.add_argument("--only", nargs="+", metavar="STEP", help="only the groups with these steps, such as nodes or '4.7: *'. Proves nothing about the phase")
     parser.add_argument("--record", action="store_true", help="save this machine's result under docs/evidence")
+    parser.add_argument("--games", type=Path, help="where the step 'for Windows' puts what it makes")
     args = parser.parse_args()
     if args.only and args.record:
         parser.error("--only is not a whole phase, so it can't be recorded")
@@ -1345,7 +1401,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tendon-gate-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp).resolve() / "work"
         work.mkdir()
-        gate = Gate(work)
+        gate = Gate(work, "from-linux", args.games) if args.games else Gate(work)
         passed = gate.run_steps(args.phase, args.only)
         if passed and args.record:
             gate.record(args.phase)

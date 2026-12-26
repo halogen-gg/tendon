@@ -3,6 +3,7 @@
     python tools/setup_godot.py               the editor for this system
     python tools/setup_godot.py --templates   also the release export template (1.3 GB download)
     python tools/setup_godot.py --for linux   on Windows: also what it takes to export for Linux
+    python tools/setup_godot.py --for windows on Linux: also the template to export for Windows
     python tools/setup_godot.py --godot 4.7   another supported version, next to the default one
 
 TENDON_TOOLCHAIN overrides .toolchain, as in the other setup scripts.
@@ -129,7 +130,7 @@ def main():
             for system in (SYSTEM, args.system) if other else (SYSTEM,):
                 name = engine.lock[system]["template"]
                 extract(archive, f"templates/{name}", out / name)
-    if other:
+    if other and args.system == "linux":
         linux_libraries()
 
 
