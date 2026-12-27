@@ -3,6 +3,47 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.9.0: one thing a little slower on Windows
+
+`1.9.0` repeats both suites, with 1.8.0 built again and measured in the same sitting. Median (95th percentile), and the change since 1.8.0:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.8.0 (95% range) |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 298 (343) ns | 275 (352) ns | 1.09× | -0.3% (-1.3 to +2.4) |
+|  | Linux | 181 (201) ns | 168 (179) ns | 1.08× | -1.1% (-2.1 to 0.0) |
+| Read a property | Windows | 22.4 (27.7) ns | 21.8 (26.1) ns | 1.03× | +0.4% (-1.5 to +3.5) |
+|  | Linux | 22.4 (24.1) ns | 22.2 (24.7) ns | 1.01× | +0.6% (-3.0 to +1.7) |
+| Set a property | Windows | 17.8 (24.4) ns | 14.1 (15.2) ns | 1.26× | +1.3% (-2.0 to +5.0) |
+|  | Linux | 16.5 (17.6) ns | 13.8 (18.3) ns | 1.19× | -1.2% (-3.1 to +0.7) |
+| Make and free a node | Windows | 267 (350) ns | 206 (248) ns | 1.30× | -0.1% (-1.3 to +5.7) |
+|  | Linux | 172 (185) ns | 122 (130) ns | 1.41× | +1.7% (-2.2 to +3.6) |
+| Script calls a method | Windows | 27.0 (35.8) ns | 12.5 (21.5) ns | **2.15×** | -0.3% (-2.4 to +0.8) |
+|  | Linux | 27.6 (29.3) ns | 12.6 (13.5) ns | **2.19×** | +0.7% (-0.8 to +1.1) |
+| The same, with an argument | Windows | 26.1 (35.2) ns | 11.3 (16.2) ns | **2.30×** | 0.0% (-1.3 to +1.4) |
+|  | Linux | 26.5 (27.7) ns | 11.7 (12.7) ns | **2.26×** | -1.4% (-3.4 to 0.0) |
+| The same, on an untyped variable | Windows | 37.4 (50.4) ns | 22.9 (31.1) ns | 1.63× | 0.0% (-3.3 to +1.3) |
+|  | Linux | 37.5 (39.7) ns | 23.4 (25.6) ns | 1.60× | +0.1% (-2.2 to +1.0) |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.8.0 (95% range) |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 140 ns | 100 ns | 293 ns | 1.40× | +4.0% (+3.1 to +12.0) |
+|  | Linux | 44 ns | 28 ns | 144 ns | 1.61× | +0.2% (-2.5 to +2.1) |
+| One call per frame moves every node | Windows | 122 ns | 88 ns | 197 ns | 1.39× | +1.2% (-4.2 to +2.5) |
+|  | Linux | 46 ns | 22 ns | 112 ns | **2.07×** | +2.7% (0.0 to +6.2) |
+| Only the arithmetic, one call per frame | Windows | 3.8 ns | 2.9 ns | 71 ns | 1.33× | +0.4% (-0.4 to +7.2) |
+|  | Linux | 3.4 ns | 3.0 ns | 71 ns | 1.14× | -0.3% (-4.4 to +1.6) |
+
+Godot's calls to `_process` on every node are probably about 4% slower on Windows. The range above doesn't include 0, so we repeated
+that suite there. Four more runs gave +4.7, +3.0, +5.7 and +4.9%, and two that compared 1.9.0 with itself -5.9 and -0.4%. Other programs
+were running, so single runs varied a lot. The source code that such a call goes through is the same as in 1.8.0, and Linux shows no change. We
+haven't found the cause.
+
+Nothing else shows a clear change. Moving every node with one call per frame gave between -4.7 and +17.2% in those four runs, but in the worst
+one C by hand was slower too. Typed arrays and dictionaries aren't part of these suites; [decision 4](../decisions/0004-nodes.md#arrays-and-dictionaries)
+has their cost.
+
+The goal of beating C is still not met.
+
 ## 1.8.0: no change
 
 `1.8.0` repeats both suites, with 1.7.0 built again and measured in the same sitting. The SDK was 8 to 23% slower than on the day of

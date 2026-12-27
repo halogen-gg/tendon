@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.9.0
+
+Works with the same Godot and Blood versions as 1.8.0. [Get the new version](docs/support.md#upgrading) and build your game again.
+Nothing in it has to change.
 
 - New: an array can [say what it holds](docs/getting-started.md#arrays-that-say-what-they-hold), as `Array[int]` or `Array[Evening]`: for
   properties, signals, jobs, and the arguments and results of methods. The inspector only offers what fits, and Blood gets a `Vec` of the type.
@@ -10,6 +13,7 @@
 - New: so can a dictionary, [as `Dictionary[String, int]`](docs/getting-started.md#dictionaries-that-say-what-they-hold). In Blood that's a
   `std.OrderedMap`. Both games with best scores keep them in one, and still read the files of 1.8.0
 - New: `godot.Dictionary` has `keys` and `values`, and value types such as `Vector2i` can be compared with `==` and be keys of a map
+- On Windows, Godot's calls to `_process` on thousands of nodes are probably about 4% [slower](docs/benchmarks/README.md)
 
 ## 1.8.0
 

@@ -221,6 +221,12 @@ func _ready() -> void:
 	check(ends.size() == 4 and adds_up(), "the last evening ends too", ends)
 	print("evenings: ", ends)
 	await shot("last")
+	# As Tendon 1.8.0 saved it, before the dictionary said what it holds.
+	var old := FileAccess.open("user://records.tres", FileAccess.WRITE)
+	old.store_string('[gd_resource type="Records" format=3]\n\n[resource]\nbest = {\n"First cold night": 412\n}\n')
+	old.close()
+	kept = ResourceLoader.load("user://records.tres", "", ResourceLoader.CACHE_MODE_IGNORE)
+	check(kept != null and kept.best == {"First cold night": 412} and kept.best.is_typed(), "the records of an older version can be read")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://records.tres"))
 
 	# One place too many, so what gets the job's result fails.
