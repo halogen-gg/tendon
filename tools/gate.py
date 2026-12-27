@@ -155,19 +155,20 @@ def source_hash():
     return digest.hexdigest()
 
 
-def memory():
-    """The memory of this machine in GB."""
+def free_memory():
+    """How much memory other programs leave, in GB."""
     if not WINDOWS:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    status = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size, then the total
+        return int(re.search(r"^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.M)[1]) / 2**20
+    status = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size, the total and what is free
     require(ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)), "could not read the size of the memory")
-    return status[1] / 2**30
+    return status[2] / 2**30
 
 
-# The largest build, probes/nodes, takes 5.6 GB on Linux and 6.4 on Windows. Checking everything takes as much, the others about 1. More of them than fit make
-# each one run into its timeout. Other programs need some of the memory too.
-BUILDS = threading.BoundedSemaphore(max(1, int(memory() // 6)))
-LARGEST = threading.BoundedSemaphore(max(1, int(memory() // 14)))
+# The largest build, probes/nodes, asks Windows for 11 GB and uses about 9. Checking everything takes as much, probes/herd 3, the others about 1.
+# Two of the largest at once left 0.1 of 32 GB free, and one after the other is as fast. What is free now counts, as somebody may be using the computer.
+FREE = free_memory()
+BUILDS = threading.BoundedSemaphore(max(1, int(FREE // 5)))
+LARGEST = threading.Lock()
 
 
 class Room:
@@ -199,7 +200,7 @@ class Room:
                 self.changed.notify_all()
 
 
-ROOM = Room(memory() < 12)
+ROOM = Room(FREE < 12)
 
 
 class Gate:
