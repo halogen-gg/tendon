@@ -85,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(12, 174, 3) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(13, 195, 3) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -496,6 +496,57 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_method(173, 11, c"set_spare", c"TendonChest.spare", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.keep_value(172, 11, c"")
     rt.add_property(11, c"spare", godot_runtime.ANY, c"", 0, c"", c"set_spare", c"get_spare")
+    rt.add_class(12, c"TendonSign", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Sign>(), false, functions)
+    rt.add_argument(c"tag", godot.raw.VARIANT_TYPE_STRING_NAME, c"")
+    rt.add_argument(c"way", godot.raw.VARIANT_TYPE_NODE_PATH, c"")
+    rt.add_signal(12, c"repainted")
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_STRING_NAME, c"")
+    rt.add_method(174, 12, c"same_tag", c"TendonSign.same_tag", godot.raw.VARIANT_TYPE_STRING_NAME, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_NODE_PATH, c"")
+    rt.add_method(175, 12, c"same_way", c"TendonSign.same_way", godot.raw.VARIANT_TYPE_NODE_PATH, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"21:StringName")
+    rt.add_method(176, 12, c"same_tags", c"TendonSign.same_tags", godot.raw.VARIANT_TYPE_ARRAY, c"21:StringName", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"21:StringName;22:NodePath")
+    rt.add_method(177, 12, c"same_ways", c"TendonSign.same_ways", godot.raw.VARIANT_TYPE_DICTIONARY, c"21:StringName;22:NodePath", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"22:NodePath")
+    rt.add_method(178, 12, c"same_paths", c"TendonSign.same_paths", godot.raw.VARIANT_TYPE_ARRAY, c"22:NodePath", functions)
+    rt.add_method(179, 12, c"follow", c"TendonSign.follow", godot.raw.VARIANT_TYPE_OBJECT, c"Node", functions)
+    rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(180, 12, c"copy_to", c"TendonSign.copy_to", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(181, 12, c"tell", c"TendonSign.tell", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"tag", godot.raw.VARIANT_TYPE_STRING_NAME, c"")
+    rt.add_argument(c"way", godot.raw.VARIANT_TYPE_NODE_PATH, c"")
+    rt.add_method(182, 12, c"fail", c"TendonSign.fail", godot.raw.VARIANT_TYPE_NODE_PATH, c"", functions)
+    rt.add_method(183, 12, c"get_tag", c"TendonSign.tag", godot.raw.VARIANT_TYPE_STRING_NAME, c"", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING_NAME, c"")
+    rt.add_method(184, 12, c"set_tag", c"TendonSign.tag", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(183, 12, c"")
+    rt.add_property(12, c"tag", godot.raw.VARIANT_TYPE_STRING_NAME, c"", 0, c"", c"set_tag", c"get_tag")
+    rt.add_method(185, 12, c"get_way", c"TendonSign.way", godot.raw.VARIANT_TYPE_NODE_PATH, c"", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_NODE_PATH, c"")
+    rt.add_method(186, 12, c"set_way", c"TendonSign.way", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(185, 12, c"")
+    rt.add_property(12, c"way", godot.raw.VARIANT_TYPE_NODE_PATH, c"", 0, c"", c"set_way", c"get_way")
+    rt.add_method(187, 12, c"get_tags", c"TendonSign.tags", godot.raw.VARIANT_TYPE_ARRAY, c"21:StringName", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"21:StringName")
+    rt.add_method(188, 12, c"set_tags", c"TendonSign.tags", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(187, 12, c"")
+    rt.add_property(12, c"tags", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"StringName", c"set_tags", c"get_tags")
+    rt.add_method(189, 12, c"get_ways", c"TendonSign.ways", godot.raw.VARIANT_TYPE_DICTIONARY, c"21:StringName;22:NodePath", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"21:StringName;22:NodePath")
+    rt.add_method(190, 12, c"set_ways", c"TendonSign.ways", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(189, 12, c"")
+    rt.add_property(12, c"ways", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"21:;22:", c"set_ways", c"get_ways")
+    rt.add_method(191, 12, c"get_paths", c"TendonSign.paths", godot.raw.VARIANT_TYPE_ARRAY, c"22:NodePath", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"22:NodePath")
+    rt.add_method(192, 12, c"set_paths", c"TendonSign.paths", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(191, 12, c"")
+    rt.add_property(12, c"paths", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"NodePath", c"set_paths", c"get_paths")
+    rt.add_method(193, 12, c"get_last", c"TendonSign.last", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_method(194, 12, c"set_last", c"TendonSign.last", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(193, 12, c"")
+    rt.add_property(12, c"last", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_last", c"get_last")
 }
 
 @c_fn("tendon_create")
@@ -606,6 +657,11 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
                 let first = herd.Chest.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Chest>(m.state).write(first) }
+            }
+            12 => {
+                let first = herd.Sign.new()
+                made = godot_runtime.begin_node(class, old)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Sign>(m.state).write(first) }
             }
             _ => {}
         }
@@ -1702,6 +1758,60 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node2D.from_id(e.object_id)
             herd.Chest.add(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Chest>(e.state).write(s) }
+        }
+        174 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_name(e, ret, herd.Sign.same_tag(mut s, me, godot_runtime.arg_name(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        175 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_path(e, ret, herd.Sign.same_way(mut s, me, godot_runtime.arg_path(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        176 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Text { value: x.clone() } for x in herd.Sign.same_tags(mut s, me, [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_list(e, args, 0, c"21:StringName")])], c"21:StringName")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        177 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Sign.same_ways(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"21:StringName")], [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, false, c"22:NodePath")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"21:StringName"); godot_runtime.put_part(e, at + 8, [godot.Variant.Text { value: x.clone() } for x in made.values()], c"22:NodePath"); godot_runtime.ret_pairs(e, ret, at, c"21:StringName;22:NodePath") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        178 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Text { value: x.clone() } for x in herd.Sign.same_paths(mut s, me, [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_list(e, args, 0, c"22:NodePath")])], c"22:NodePath")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        179 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_object(e, ret, match herd.Sign.follow(mut s, me) { .Some(o) => o.instance_id(), .None => 0 })
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        180 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, herd.Sign.copy_to(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        181 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Sign.tell(mut s, me)
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
+        }
+        182 => {
+            let s = std.ffi.Ptr.from_raw<herd.Sign>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_path(e, ret, herd.Sign.r#fail(mut s, me, godot_runtime.arg_name(e, args, 0), godot_runtime.arg_path(e, args, 1)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Sign>(e.state).write(s) }
         }
         _ => {}
     }

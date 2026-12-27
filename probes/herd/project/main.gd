@@ -103,6 +103,58 @@ func chests(cat: TendonCat, lure: TendonLure, atlas: TendonAtlas) -> void:
 	chest.free()
 
 
+## Names and paths, for which Godot has types of their own.
+func signs() -> void:
+	var sign := TendonSign.new()
+	add_child(sign)
+	same([sign.tag, sign.way, sign.tags, sign.ways, sign.paths, sign.last], [&"", ^"", [] as Array[StringName], {} as Dictionary[StringName, NodePath], [] as Array[NodePath], ""], "a name and a path start empty")
+	check(typeof(sign.tag) == TYPE_STRING_NAME and typeof(sign.way) == TYPE_NODE_PATH, "with the right types", [typeof(sign.tag), typeof(sign.way)])
+	var values := {"tag": [&"wolf", &"", &"grüß dich"], "way": [^"a/b:c:d", ^"/root/Main", ^"..", ^""], "tags": [[&"a", &"b"] as Array[StringName]], "ways": [{&"a": ^"b/c", &"d": ^""} as Dictionary[StringName, NodePath]], "paths": [[^"a/b", ^"."] as Array[NodePath]]}
+	for key: String in values:
+		for value: Variant in values[key]:
+			same(sign.call("same_" + key, value), value, "%s goes to Blood and back: %s" % [key, value])
+			sign.set(key, value)
+			same(sign.get(key), value, "and is kept")
+	var direct_tag: StringName = sign.same_tag(&"direct")
+	var direct_way: NodePath = sign.same_way(^"direct/way:x")
+	var direct_tags: Array[StringName] = sign.same_tags([&"x"])
+	var direct_ways: Dictionary[StringName, NodePath] = sign.same_ways({&"x": ^"y"})
+	check(direct_tag == &"direct" and direct_way == ^"direct/way:x" and direct_tags == [&"x"] and direct_ways == {&"x": ^"y"}, "also in typed calls", [direct_tag, direct_way, direct_tags, direct_ways])
+	same(sign.call("same_tag", "text"), &"text", "text becomes a name")
+	same(sign.call("same_way", "some/text"), ^"some/text", "and a path")
+	same(sign.call("same_tags", ["x", &"y"]), [&"x", &"y"] as Array[StringName], "in an array too")
+	sign.set("tag", "text")
+	sign.set("way", "some/text")
+	sign.set("ways", {"k": "v/w"})
+	same([sign.tag, sign.way, sign.ways], [&"text", ^"some/text", {&"k": ^"v/w"} as Dictionary[StringName, NodePath]], "and in properties")
+	check(sign.ways.is_same_typed({} as Dictionary[StringName, NodePath]) and sign.tags.is_same_typed([] as Array[StringName]), "which keep their types")
+	sign.tag = &"typed"
+	sign.way = ^"../Nest/Cat"
+	same([sign.tag, sign.way, sign.follow()], [&"typed", ^"../Nest/Cat", $Nest/Cat], "Blood finds the node of a path")
+	var second := TendonSign.new()
+	same(sign.copy_to(second), "a b/c [d, e] 1 [f]", "Blood passes them on")
+	same([second.tag, second.way, second.tags, second.ways, second.paths], [&"typed!", ^"../Nest/Cat", sign.tags, sign.ways, sign.paths], "and stores them in another node")
+	second.free()
+	var told := []
+	sign.repainted.connect(func(tag: StringName, way: NodePath) -> void: told.append([tag, way]))
+	sign.tell()
+	same(told, [[&"typed", ^"../Nest/Cat"]], "a signal has them")
+	var said := {}
+	for p in sign.get_property_list():
+		said[p.name] = [p.type, p.hint, p.hint_string]
+	same([said.tag, said.way, said.tags, said.paths], [[TYPE_STRING_NAME, PROPERTY_HINT_NONE, ""], [TYPE_NODE_PATH, PROPERTY_HINT_NONE, ""], [TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "StringName"], [TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "NodePath"]], "the inspector knows them")
+	for m in sign.get_method_list():
+		if m.name == "same_tag":
+			same([m.args[0].type, m.return.type], [TYPE_STRING_NAME, TYPE_STRING_NAME], "and so does a script")
+	check($Sign.tag == &"exit" and $Sign.way == ^"../Nest/Cat" and $Sign.follow() == $Nest/Cat and $Sign.tags == [&"a"] and $Sign.ways == {&"b": ^"c"}, "a scene stores them", [$Sign.tag, $Sign.way, $Sign.tags, $Sign.ways])
+	var saved := PackedScene.new()
+	saved.pack(self)
+	var again := saved.instantiate()
+	same([again.get_node("Sign").tag, again.get_node("Sign").way, again.get_node("Sign").ways], [&"exit", ^"../Nest/Cat", {&"b": ^"c"} as Dictionary[StringName, NodePath]], "and so does one that is saved again")
+	again.free()
+	sign.free()
+
+
 func _ready() -> void:
 	var keeper := TendonKeeper.new()
 	var beast := TendonBeast.new()
@@ -322,6 +374,7 @@ func _ready() -> void:
 	again.free()
 
 	chests(cat, lure, atlas)
+	signs()
 
 	print("mistakes start")
 	printerr("mistakes start")
@@ -393,6 +446,12 @@ func _ready() -> void:
 		attempt(atlas, method, [plain])
 		same([atlas.steps, atlas.friends, notes], [0, {"best": cat}, []], "%s: another class in a dictionary ends the callback" % method)
 	same([atlas.count({"a": 1}), atlas.steps], [1, 1], "and the atlas still works")
+	for i in 3:
+		attempt($Sign, "fail", [&"bad", ^"some/long/path:with/parts"])
+		attempt($Sign, "same_tag", [5])
+		attempt($Sign, "same_way", [[]])
+		$Sign.set("tag", 5)
+	same([$Sign.tag, $Sign.fail(&"good", ^"x/y")], [&"exit", ^"x/y"], "a sign still works after mistakes with names and paths")
 	for node: Object in [atlas, second, shelf, spare, keeper, beast, cat, plain, nest, other, thing]:
 		node.free()
 	print("done: %d checks, %d failures" % [checks, failures])

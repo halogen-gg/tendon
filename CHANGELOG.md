@@ -5,6 +5,8 @@
 ## Unreleased
 
 - New: a property in nodes.json can be a `Variant`, [for any value](docs/getting-started.md#text-lists-and-objects-as-properties)
+- New: properties, signals and methods can use `StringName` and `NodePath`, also in arrays and dictionaries, but not in jobs.
+  In Blood both are a `str`
 
 ## 1.9.0
 

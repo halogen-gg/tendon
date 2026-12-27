@@ -77,7 +77,7 @@ pub fn Runtime.keep_value(rt: Runtime, id: u64, class: u64, text: std.ffi.CStr) 
 }
 
 priv fn drop_cell(base: u64, at: u64, kind: i32) needs { std.Unsafe, godot.raw.Calls } {
-    if kind == godot.raw.VARIANT_TYPE_STRING || is_container(kind) { godot.end(base, at, kind) }
+    if is_text(kind) || is_container(kind) { godot.end(base, at, kind) }
 }
 
 priv fn to_variant(rt: Runtime, kind: i32, variant: u64, value: u64) needs { std.Unsafe, godot.raw.Calls } {

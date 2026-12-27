@@ -119,6 +119,7 @@ priv fn check_name(name: str, what: str) fails { GenError } {
 priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { GenError } {
     match ty {
         "bool" => "BOOL", "int" => "INT", "float" => "FLOAT", "String" => "STRING", "Array" => "ARRAY", "Dictionary" => "DICTIONARY", "Variant" => "ANY",
+        "StringName" => "STRING_NAME", "NodePath" => "NODE_PATH",
         _ => {
             if packed_item(ty) != "" { return upper(packed_name(ty)) }
             if any(PLAIN, ty) { return upper(ty) }
@@ -131,7 +132,7 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
             if ty.starts_with(MAP) {
                 let (key, value) = pair_of(ty)
                 if key == "" || (value != "Variant" && !any(VALUES, value) && known.above(value).is_empty()) { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
-                if !any(PLAIN, key) && !any(["bool", "int", "float", "String"], key) { fail GenError.Unsupported { why: "$what has type $ty, but $key can't be a key. Use text, numbers or value types" } }
+                if !any(PLAIN, key) && !any(["bool", "int", "float", "String", "StringName", "NodePath"], key) { fail GenError.Unsupported { why: "$what has type $ty, but $key can't be a key. Use text, numbers or value types" } }
                 return "DICTIONARY"
             }
             if known.above(ty).is_empty() { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
@@ -163,7 +164,7 @@ priv fn held(ty: str) -> str { if list_item(ty) != "" { list_item(ty) } else { p
 /// Godot's types by number, from 1, as far as an array or dictionary can say that it holds them. An object is 24.
 const VALUES: [str; 38] = [
     "bool", "int", "float", "String", "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i",
-    "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "", "", "RID", "", "", "", "Dictionary", "Array",
+    "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "StringName", "NodePath", "RID", "", "", "", "Dictionary", "Array",
     "PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedStringArray",
     "PackedVector2Array", "PackedVector3Array", "PackedColorArray", "PackedVector4Array",
 ]
@@ -329,6 +330,7 @@ priv fn write_result(ty: str, value: str) -> str {
         "float" => "godot_runtime.ret_plain<f64>(ret, $value)",
         "String" => "godot_runtime.ret_text(e, ret, $value)",
         "StringName" => "godot_runtime.ret_name(e, ret, $value)",
+        "NodePath" => "godot_runtime.ret_path(e, ret, $value)",
         "Array" => "godot_runtime.ret_array(e, ret, $value)",
         "Variant" => "godot_runtime.ret_variant(e, ret, $value)",
         "Dictionary" => "godot_runtime.ret_dictionary(e, ret, $value)",
@@ -549,7 +551,7 @@ priv fn accessor(known: CallbackFile, c: NodeClass, engine: str, p: NodeProperty
     let ty = "godot.Dictionary"
     let case = p.ty.clone()
     let empty = "godot.Dictionary.new()"
-    if kind == "STRING" {
+    if any(["STRING", "STRING_NAME", "NODE_PATH"], kind) {
         ty = "str"
         case = "Text"
         empty = "\"\""
@@ -632,7 +634,7 @@ priv fn in_blood(known: CallbackFile, ty: str) -> (str, str) {
         return if key == "" { ("Vec<$one>", "Array") } else { ("std.OrderedMap<${in_blood(known, key).0}, $one>", "Dictionary") }
     }
     match ty {
-        "bool" => ("bool", "Bool"), "int" => ("i64", "Int"), "float" => ("f64", "Float"), "String" => ("str", "Text"),
+        "bool" => ("bool", "Bool"), "int" => ("i64", "Int"), "float" => ("f64", "Float"), "String" | "StringName" | "NodePath" => ("str", "Text"),
         "Array" => ("Vec<godot.Variant>", "Array"), "Variant" => ("godot.Variant", ""), "Dictionary" => ("godot.Dictionary", "Dictionary"),
         _ => if any(PLAIN, ty) { ("godot.$ty", ty.clone()) } else { ("Option<godot.${known.engine_of(ty).0}>", "Object") },
     }
@@ -646,7 +648,7 @@ priv fn to_variant(known: CallbackFile, ty: str, name: str) -> str {
     if key != "" { return "godot.Variant.Dictionary { value: godot.Dictionary.of(${items_out(known, key, "$name.keys()")}, ${items_out(known, value_type, "$name.values()")}) }" }
     if list_item(ty) != "" { return "godot.Variant.Array { value: ${items_out(known, list_item(ty), name)} }" }
     if case == "Object" { return "match $name { .Some(o) => godot.Variant.Object { value: ${if known.engine_of(ty).0 == "Object" { "o" } else { "o.as_object()" }} }, .None => godot.Variant.Nil }" }
-    let value = if packed_item(ty) != "" || any(["String", "Array", "Dictionary"], ty) { "$name.clone()" } else { name.clone() }
+    let value = if packed_item(ty) != "" || any(["String", "StringName", "NodePath", "Array", "Dictionary"], ty) { "$name.clone()" } else { name.clone() }
     "godot.Variant.$case { value: $value }"
 }
 
@@ -946,7 +948,7 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                 }
                 let kind = variant_type(known, p.ty, what)?
                 let object = kind == "OBJECT"
-                let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY", "ANY"], kind) || packed_item(p.ty) != ""
+                let kept = any(["OBJECT", "STRING", "STRING_NAME", "NODE_PATH", "ARRAY", "DICTIONARY", "ANY"], kind) || packed_item(p.ty) != ""
                 let class = details(p.ty, kind)
                 let holds = held(p.ty)
                 let holds_object = holds != "" && number_of(holds) == AN_OBJECT

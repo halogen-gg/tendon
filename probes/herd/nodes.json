@@ -1310,6 +1310,135 @@
      ]
     }
    ]
+  },
+  {
+   "name": "TendonSign",
+   "parent": "Node2D",
+   "state": "herd.Sign",
+   "properties": [
+    {
+     "name": "tag",
+     "type": "StringName"
+    },
+    {
+     "name": "way",
+     "type": "NodePath"
+    },
+    {
+     "name": "tags",
+     "type": "Array[StringName]"
+    },
+    {
+     "name": "ways",
+     "type": "Dictionary[StringName, NodePath]"
+    },
+    {
+     "name": "paths",
+     "type": "Array[NodePath]"
+    },
+    {
+     "name": "last",
+     "type": "String"
+    }
+   ],
+   "methods": [
+    {
+     "name": "same_tag",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "StringName"
+      }
+     ],
+     "returns": "StringName"
+    },
+    {
+     "name": "same_way",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "NodePath"
+      }
+     ],
+     "returns": "NodePath"
+    },
+    {
+     "name": "same_tags",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[StringName]"
+      }
+     ],
+     "returns": "Array[StringName]"
+    },
+    {
+     "name": "same_ways",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[StringName, NodePath]"
+      }
+     ],
+     "returns": "Dictionary[StringName, NodePath]"
+    },
+    {
+     "name": "same_paths",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[NodePath]"
+      }
+     ],
+     "returns": "Array[NodePath]"
+    },
+    {
+     "name": "follow",
+     "returns": "Node"
+    },
+    {
+     "name": "copy_to",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "tell"
+    },
+    {
+     "name": "fail",
+     "arguments": [
+      {
+       "name": "tag",
+       "type": "StringName"
+      },
+      {
+       "name": "way",
+       "type": "NodePath"
+      }
+     ],
+     "returns": "NodePath"
+    }
+   ],
+   "signals": [
+    {
+     "name": "repainted",
+     "arguments": [
+      {
+       "name": "tag",
+       "type": "StringName"
+      },
+      {
+       "name": "way",
+       "type": "NodePath"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

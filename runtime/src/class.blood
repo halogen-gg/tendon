@@ -876,6 +876,9 @@ priv fn right_class(base: u64, t: godot.raw.Table, variant: u64, class: u64) -> 
 /// Dictionaries, arrays and packed arrays.
 priv fn is_container(kind: i32) -> bool { kind >= godot.raw.VARIANT_TYPE_DICTIONARY && kind <= godot.raw.VARIANT_TYPE_PACKED_VECTOR4_ARRAY }
 
+/// These are all text in Blood.
+priv fn is_text(kind: i32) -> bool { kind == godot.raw.VARIANT_TYPE_STRING || kind == godot.raw.VARIANT_TYPE_STRING_NAME || kind == godot.raw.VARIANT_TYPE_NODE_PATH }
+
 /// Whether a method takes these arguments. If not, it tells the script.
 priv fn accepts(base: u64, t: godot.raw.Table, m: MethodRecord, args: u64, count: i64, error: std.ffi.MutPtr<godot.raw.CallError>) -> bool
     needs { std.Unsafe, godot.raw.Calls } {
@@ -919,7 +922,7 @@ priv fn left_bytes(kind: i32) -> u64 {
 
 /// Whether a value of this type needs no freeing.
 priv fn is_plain(kind: i32) -> bool {
-    kind != ANY && kind != godot.raw.VARIANT_TYPE_STRING && kind != godot.raw.VARIANT_TYPE_OBJECT && !is_container(kind)
+    kind != ANY && !is_text(kind) && kind != godot.raw.VARIANT_TYPE_OBJECT && !is_container(kind)
 }
 
 /// Gives a script what a `quick` method left in the record's `cell`.
@@ -1055,6 +1058,11 @@ pub fn ret_name(e: Entered, ret: u64, value: str) needs { std.Unsafe, godot.raw.
     let c = std.ffi.Ptr.from_raw<godot.Context>(e.context).read()
     godot.raw.Calls.call_ptr_destructor(c.free_string_name, ret)
     godot.write_name(c.table, ret, value)
+}
+/// Replaces the `NodePath` the engine put there.
+pub fn ret_path(e: Entered, ret: u64, value: str) needs { std.Unsafe, godot.raw.Calls } {
+    godot.raw.Calls.call_ptr_destructor(std.ffi.Ptr.from_raw<godot.Context>(e.context).read().free_node_path, ret)
+    godot.write_path(e.context, ret, value)
 }
 /// Replaces the Variant the engine put there.
 pub fn ret_variant(e: Entered, ret: u64, value: godot.Variant) needs { std.Unsafe, godot.raw.Calls } {

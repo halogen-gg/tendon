@@ -65,7 +65,7 @@ gone, so eight bytes per start are kept on purpose to say so. Everything else is
 
 ## Text
 
-Text crosses as `str`. The strings Godot needs are made for one call and freed after it. If a call is refused after its text was made, for example because another argument is a freed object, those few bytes stay allocated.
+Text crosses as `str`, and so do a `StringName` and a `NodePath`. Godot turns text into either where a script or a scene passes it. The strings Godot needs are made for one call and freed after it. If a call is refused after its text was made, for example because another argument is a freed object, those few bytes stay allocated.
 
 ## Arrays and dictionaries
 
@@ -125,4 +125,4 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
 - Using a Blood object on another thread after the main thread has.
-- `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.
+- `Callable` and `Signal` in a Blood method or property. There is no way around yet.

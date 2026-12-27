@@ -943,3 +943,102 @@ pub fn Chest.call_add(node: godot.Node2D, item: i64) needs { godot.Godot } {
     node.as_object().must_be("TendonChest", c"Chest.call_add")
     let _ = node.as_object().call("add", [godot.Variant.Int { value: item }])
 }
+
+pub fn Sign.tag(me: godot.Node2D) -> str needs { godot.Godot } {
+    match move me.as_object().get("tag") { .Text { value } => value, _ => "" }
+}
+pub fn Sign.set_tag(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("tag", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Sign.way(me: godot.Node2D) -> str needs { godot.Godot } {
+    match move me.as_object().get("way") { .Text { value } => value, _ => "" }
+}
+pub fn Sign.set_way(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("way", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Sign.tags(me: godot.Node2D) -> Vec<str> needs { godot.Godot } {
+    match move me.as_object().get("tags") { .Array { value } => [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value], _ => { assert false; [] } }
+}
+pub fn Sign.set_tags(me: godot.Node2D, value: Vec<str>) needs { godot.Godot } {
+    me.as_object().set("tags", godot.Variant.Array { value: [godot.Variant.Text { value: x.clone() } for x in value] })
+}
+
+pub fn Sign.ways(me: godot.Node2D) -> std.OrderedMap<str, str> needs { godot.Godot } {
+    match move me.as_object().get("ways") { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Sign.set_ways(me: godot.Node2D, value: std.OrderedMap<str, str>) needs { godot.Godot } {
+    me.as_object().set("ways", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in value.keys()], [godot.Variant.Text { value: x.clone() } for x in value.values()]) })
+}
+
+pub fn Sign.paths(me: godot.Node2D) -> Vec<str> needs { godot.Godot } {
+    match move me.as_object().get("paths") { .Array { value } => [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value], _ => { assert false; [] } }
+}
+pub fn Sign.set_paths(me: godot.Node2D, value: Vec<str>) needs { godot.Godot } {
+    me.as_object().set("paths", godot.Variant.Array { value: [godot.Variant.Text { value: x.clone() } for x in value] })
+}
+
+pub fn Sign.last(me: godot.Node2D) -> str needs { godot.Godot } {
+    match move me.as_object().get("last") { .Text { value } => value, _ => "" }
+}
+pub fn Sign.set_last(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("last", godot.Variant.Text { value: value.clone() })
+}
+
+/// Makes a `TendonSign`.
+pub fn Sign.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("TendonSign"), c"Sign.make")) ?? godot.never<godot.Node2D>() }
+
+/// Calls `same_tag` of another node.
+pub fn Sign.call_same_tag(node: godot.Node2D, it: str) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_same_tag")
+    match move node.as_object().call("same_tag", [godot.Variant.Text { value: it.clone() }]) { .Text { value } => value, _ => { assert false; "" } }
+}
+
+/// Calls `same_way` of another node.
+pub fn Sign.call_same_way(node: godot.Node2D, it: str) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_same_way")
+    match move node.as_object().call("same_way", [godot.Variant.Text { value: it.clone() }]) { .Text { value } => value, _ => { assert false; "" } }
+}
+
+/// Calls `same_tags` of another node.
+pub fn Sign.call_same_tags(node: godot.Node2D, it: Vec<str>) -> Vec<str> needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_same_tags")
+    match move node.as_object().call("same_tags", [godot.Variant.Array { value: [godot.Variant.Text { value: x.clone() } for x in it] }]) { .Array { value } => [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value], _ => { assert false; [] } }
+}
+
+/// Calls `same_ways` of another node.
+pub fn Sign.call_same_ways(node: godot.Node2D, it: std.OrderedMap<str, str>) -> std.OrderedMap<str, str> needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_same_ways")
+    match move node.as_object().call("same_ways", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [godot.Variant.Text { value: x.clone() } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_paths` of another node.
+pub fn Sign.call_same_paths(node: godot.Node2D, it: Vec<str>) -> Vec<str> needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_same_paths")
+    match move node.as_object().call("same_paths", [godot.Variant.Array { value: [godot.Variant.Text { value: x.clone() } for x in it] }]) { .Array { value } => [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value], _ => { assert false; [] } }
+}
+
+/// Calls `follow` of another node.
+pub fn Sign.call_follow(node: godot.Node2D) -> Option<godot.Node> needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_follow")
+    match node.as_object().call("follow") { .Object { value } => if value.is_alive() { godot.Node.cast(value) } else { .None }, _ => .None }
+}
+
+/// Calls `copy_to` of another node.
+pub fn Sign.call_copy_to(node: godot.Node2D, other: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_copy_to")
+    match move node.as_object().call("copy_to", [match other { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }]) { .Text { value } => value, _ => { assert false; "" } }
+}
+
+/// Calls `tell` of another node.
+pub fn Sign.call_tell(node: godot.Node2D) needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_tell")
+    let _ = node.as_object().call("tell")
+}
+
+/// Calls `fail` of another node.
+pub fn Sign.call_fail(node: godot.Node2D, tag: str, way: str) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonSign", c"Sign.call_fail")
+    match move node.as_object().call("fail", [godot.Variant.Text { value: tag.clone() }, godot.Variant.Text { value: way.clone() }]) { .Text { value } => value, _ => { assert false; "" } }
+}

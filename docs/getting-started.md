@@ -88,7 +88,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 | `state` | The Blood struct, with its namespace |
 | `callbacks` | Godot's overridable methods without the underscore, such as `ready`, `process`, `input` or `draw`. See below |
 | `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. For text, lists and objects see below. Numbers can have a `range` |
-| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), packed arrays, `Variant` for any value, and a class name for objects, also [one of yours](#your-own-classes-as-types) |
+| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `StringName` and `NodePath` (all three are a `str` in Blood), `Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), packed arrays, `Variant` for any value, and a class name for objects, also [one of yours](#your-own-classes-as-types) |
 | `lists` | Lists of nodes to remember, with `name` and `type`. See below |
 | `functions` | Not in a class, but next to `classes`. See [Using your other classes](#using-your-other-classes) |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
@@ -96,7 +96,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 ### Text, lists and objects as properties
 
 A Blood struct can't hold these, so Godot keeps the value and it isn't a field. The type can be `String`,
-`Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), a packed array, any `Resource` or `Node` class, also one of yours, or `Variant` for any value. `build` writes two functions for
+`StringName`, `NodePath`, `Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), a packed array, any `Resource` or `Node` class, also one of yours, or `Variant` for any value. `build` writes two functions for
 each into `src/properties.blood`:
 
 ```blood
@@ -134,6 +134,12 @@ pub fn Chest.add(mut s: Chest, me: godot.Node2D, item: i64) needs { godot.Godot 
 
 Blood can't read a `Callable` or a `Signal`. The property keeps one that a script put there, but if Blood reads it and stores
 it again, it becomes null.
+
+A `NodePath` lets you choose a node in the inspector. In Blood it's text, which `get_node_or_null` takes:
+
+```blood
+pub fn Sign.follow(mut s: Sign, me: godot.Node2D) -> Option<godot.Node> needs { godot.Godot } { me.as_node().get_node_or_null(Sign.way(me)) }
+```
 
 A packed array of numbers, vectors or colors is quick to read and store, also a small one, because Blood doesn't ask Godot
 for it. So a script's `_get` and `_set` aren't called for that.

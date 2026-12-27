@@ -25,8 +25,8 @@ compiler.
 - All of Godot's 1,449 overridable methods can be written in Blood. We call each one the way Godot does and check
   every value that goes in and out. Godot itself calls 185 of them in our tests. The others, such as
   a whole text server or physics engine, have never run inside Godot, so tell us how it goes.
-- The methods and properties of your own classes can't have the types `StringName`, `NodePath`, `Callable`, `Signal` or
-  a typed array inside another one. Use `String` or `Array`. 16 of Godot's own methods are left out,
+- The methods and properties of your own classes can't have the types `Callable`, `Signal` or
+  a typed array inside another one. 16 of Godot's own methods are left out,
   mostly because they return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists them
   and says why.
 - Blood code in a game can't call C or C++ code. Put that into an extension of its own, and use its classes by name.

@@ -509,6 +509,17 @@ pub const SUPPORT: str = """
         raw.Calls.call_name_in(t.address(raw.AT_STRING_NAME_NEW_WITH_UTF8_CHARS_AND_LEN), at, text)
     }
 
+    /// Makes a `NodePath` at `at`, which must not hold one yet.
+    pub fn write_path(base: u64, at: u64, text: str) needs { std.Unsafe, raw.Calls } {
+        let c = context(base)
+        let s = Context.reserve(base, 16)
+        word(s).write(s + 8)
+        write_text(c.table, s + 8, text)
+        raw.Calls.call_ptr_constructor(c.table.variant_get_ptr_constructor(raw.VARIANT_TYPE_NODE_PATH, NODEPATH_FROM_STRING), at, s)
+        raw.Calls.call_ptr_destructor(c.free_string, s + 8)
+        Context.give_back(base, s)
+    }
+
     // Containers
 
     /// Calls a builtin method such as `size`, looked up once per type. `hash` pins its signature.
@@ -1134,6 +1145,20 @@ pub const SUPPORT: str = """
         if list.len() == 0 { return }
         resize(base, raw.VARIANT_TYPE_ARRAY, at, list.len())
         let t = context(base).table
+        let (kind, _) = holding(holds)
+        if kind == raw.VARIANT_TYPE_STRING_NAME || kind == raw.VARIANT_TYPE_NODE_PATH {
+            // Text in Blood.
+            let text = Context.reserve(base, raw.SIZE_VARIANT)
+            for i in 0..list.len() {
+                let to = t.array_operator_index(at, i.to_i64())
+                t.variant_destroy(to)
+                write_variant(base, text, list[i])
+                convert_item(base, to, text, kind)
+                t.variant_destroy(text)
+            }
+            Context.give_back(base, text)
+            return
+        }
         for i in 0..list.len() {
             let to = t.array_operator_index(at, i.to_i64())
             t.variant_destroy(to)

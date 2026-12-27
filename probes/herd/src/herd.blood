@@ -425,6 +425,35 @@ pub fn Chest.add(mut s: Chest, me: godot.Node2D, item: i64) needs { godot.Godot 
     Chest.set_inside(me, godot.Variant.Array { value: items })
 }
 
+/// Uses names and paths, which are text in Blood.
+@derive(Copy)
+pub struct Sign { steps: i64 = 0 }
+pub fn Sign.new() -> Sign { Sign { } }
+pub fn Sign.same_tag(mut s: Sign, me: godot.Node2D, it: str) -> str { it.clone() }
+pub fn Sign.same_way(mut s: Sign, me: godot.Node2D, it: str) -> str { it.clone() }
+pub fn Sign.same_tags(mut s: Sign, me: godot.Node2D, it: Vec<str>) -> Vec<str> { it.clone() }
+pub fn Sign.same_ways(mut s: Sign, me: godot.Node2D, it: std.OrderedMap<str, str>) -> std.OrderedMap<str, str> { it.clone() }
+pub fn Sign.same_paths(mut s: Sign, me: godot.Node2D, it: Vec<str>) -> Vec<str> { it.clone() }
+pub fn Sign.follow(mut s: Sign, me: godot.Node2D) -> Option<godot.Node> needs { godot.Godot } { me.as_node().get_node_or_null(Sign.way(me)) }
+/// Uses the properties and methods of another one.
+pub fn Sign.copy_to(mut s: Sign, me: godot.Node2D, other: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    let .Some(sign) = other else { return "nothing" }
+    Sign.set_tag(sign, "${Sign.tag(me)}!")
+    Sign.set_way(sign, Sign.way(me))
+    Sign.set_tags(sign, Sign.tags(me))
+    Sign.set_ways(sign, Sign.ways(me))
+    Sign.set_paths(sign, Sign.paths(me))
+    "${Sign.call_same_tag(sign, "a")} ${Sign.call_same_way(sign, "b/c")} ${Sign.call_same_tags(sign, ["d", "e"])} ${Sign.call_same_ways(sign, Sign.ways(me)).len()} ${Sign.call_same_paths(sign, ["f"])}"
+}
+pub fn Sign.tell(mut s: Sign, me: godot.Node2D) needs { godot.Godot } {
+    let _ = me.as_object().emit_signal("repainted", [godot.Variant.Text { value: Sign.tag(me) }, godot.Variant.Text { value: Sign.way(me) }])
+}
+pub fn Sign.fail(mut s: Sign, me: godot.Node2D, tag: str, way: str) -> str {
+    s.steps += 1
+    assert tag != "bad"
+    way.clone()
+}
+
 @derive(Copy)
 pub struct Lure { power: i64 = 2 }
 pub fn Lure.new() -> Lure { Lure { } }

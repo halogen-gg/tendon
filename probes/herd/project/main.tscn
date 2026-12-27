@@ -34,3 +34,11 @@ lures = Dictionary[int, TendonLure]({1: SubResource("lure")})
 inside = Vector2(1, 2)
 note = "oak"
 spare = SubResource("lure")
+
+[node name="Sign" type="TendonSign" parent="."]
+tag = &"exit"
+way = NodePath("../Nest/Cat")
+tags = Array[StringName]([&"a"])
+ways = Dictionary[StringName, NodePath]({
+&"b": NodePath("c")
+})
