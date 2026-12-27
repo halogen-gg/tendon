@@ -3,6 +3,42 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
+## 1.8.0: no change
+
+`1.8.0` repeats both suites, with 1.7.0 built again and measured in the same sitting. The SDK was 8 to 23% slower than on the day of
+1.7.0's own numbers below, C too, so only the numbers within one table can be compared. Median (95th percentile), and the change since 1.7.0:
+
+| | System | Blood SDK | C by hand | SDK / C | Since 1.7.0 (95% range) |
+|---|---|---|---|---|---|
+| Godot calls `_ready` | Windows | 337 (386) ns | 310 (383) ns | 1.09× | -1.2% (-2.4 to +1.2) |
+|  | Linux | 214 (247) ns | 195 (226) ns | 1.10× | +0.7% (-2.2 to +3.5) |
+| Read a property | Windows | 24.8 (27.4) ns | 24.1 (27.7) ns | 1.03× | +0.4% (-1.1 to +3.2) |
+|  | Linux | 26.4 (29.9) ns | 25.2 (27.5) ns | 1.05× | +1.1% (-0.4 to +4.8) |
+| Set a property | Windows | 19.6 (23.0) ns | 16.2 (20.2) ns | 1.21× | +0.5% (-3.3 to +1.8) |
+|  | Linux | 19.5 (23.3) ns | 16.4 (18.5) ns | 1.19× | +1.8% (-1.5 to +3.6) |
+| Make and free a node | Windows | 294 (463) ns | 231 (278) ns | 1.27× | -0.4% (-3.6 to +1.8) |
+|  | Linux | 197 (230) ns | 141 (172) ns | 1.40× | +1.6% (-0.9 to +3.9) |
+| Script calls a method | Windows | 29.4 (32.4) ns | 13.6 (15.9) ns | **2.16×** | +0.6% (-1.0 to +1.6) |
+|  | Linux | 31.6 (34.0) ns | 14.5 (16.4) ns | **2.18×** | +0.1% (-0.4 to +2.8) |
+| The same, with an argument | Windows | 28.6 (32.7) ns | 12.5 (14.4) ns | **2.28×** | -0.6% (-1.2 to +1.7) |
+|  | Linux | 30.7 (33.5) ns | 13.2 (15.0) ns | **2.32×** | +0.4% (-0.8 to +2.1) |
+| The same, on an untyped variable | Windows | 40.9 (47.8) ns | 25.4 (28.8) ns | 1.61× | +0.2% (-2.7 to +1.8) |
+|  | Linux | 43.7 (46.8) ns | 27.5 (29.7) ns | 1.59× | +0.5% (-1.3 to +3.2) |
+
+| Moving 10,000 nodes, per node | System | Blood SDK | C by hand | GDScript | SDK / C | Since 1.7.0 (95% range) |
+|---|---|---|---|---|---|---|
+| Godot calls `_process` on every node | Windows | 163 ns | 118 ns | 351 ns | 1.38× | +1.2% (-10.5 to +7.1) |
+|  | Linux | 56 ns | 32 ns | 177 ns | 1.76× | -2.5% (-16.1 to +5.6) |
+| One call per frame moves every node | Windows | 140 ns | 105 ns | 229 ns | 1.33× | -0.8% (-5.9 to +7.3) |
+|  | Linux | 54 ns | 25 ns | 141 ns | **2.14×** | -0.6% (-3.9 to +0.9) |
+| Only the arithmetic, one call per frame | Windows | 4.1 ns | 3.1 ns | 79 ns | 1.34× | -0.4% (-2.1 to +1.7) |
+|  | Linux | 3.8 ns | 3.3 ns | 86 ns | 1.14× | +0.5% (-3.0 to +6.6) |
+
+All 22 ranges include 0. That was expected: classes as types only add a check where a game stores or returns such an object, which these
+suites don't do.
+
+The goal of beating C is still not met.
+
 ## 1.7.0: as fast as before
 
 `1.7.0` repeats both suites. For the first time each file also has 1.6.0, built again and measured in the same sitting, so the

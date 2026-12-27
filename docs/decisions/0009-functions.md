@@ -25,7 +25,7 @@ wrong name or type in any of these was only noticed when the game ran, or not at
 
 ## Classes as types
 
-Status: after 1.7.0. Any type in nodes.json can be a class of the game's own.
+Status: in 1.8.0. Any type in nodes.json can be a class of the game's own.
 
 - **Godot gets the class, Blood the one of Godot's that it extends**, for the reason above. So a game that changes a type from
   `Resource` to `Evening` changes no Blood code.

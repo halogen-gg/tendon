@@ -2,7 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
-## Unreleased
+## 1.8.0
+
+Works with the same Godot and Blood versions as 1.7.0. [Get the new version](docs/support.md#upgrading) and build your game again.
+Nothing in it has to change.
 
 - New: properties, lists, signals and methods can have [your own classes as types](docs/getting-started.md#your-own-classes-as-types), so the
   inspector only offers those. If you change a type to one, the Blood code stays as it is
