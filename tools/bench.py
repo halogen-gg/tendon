@@ -7,8 +7,9 @@
     python tools/bench.py --against v1.5.0  compare with that version, and not with the last release. Or with `none`
 
 The SDK of the last release is built again and takes its turn too, because the same program can be 5% slower on
-another day. Each round runs one session per version, in random order, so none always follows the same one. A session does 2 warmups and 20 trials,
-and its very first trial is reported as the cold one. Needs `tools/setup_godot.py --templates`. Every
+another day. Each round runs one session per version, in random order, so none always follows the same one. In the swarm suite the
+others only join every fourth round: 6 rounds once made us report 4% where 24 or more showed at most 2%, but 24 of all six versions
+would take four minutes. A session does 2 warmups and 20 trials, and its very first trial is reported as the cold one. Needs `tools/setup_godot.py --templates`. Every
 number is kept, slower ones included. Leave the machine alone while it runs.
 
 On Windows, sessions run at high priority on the fastest kind of core only. Some CPUs mix fast and slow
@@ -41,7 +42,9 @@ import gate as g
 import tendon
 
 SUITES = {"calls": ("sdk", "blood", "c"), "swarm": g.SWARM}
-ROUNDS = {"calls": 12, "swarm": 6}
+ROUNDS = {"calls": 12, "swarm": 24}
+# Versions other than the two SDKs join every so many rounds.
+EVERY = {"calls": 1, "swarm": 4}
 STARTS = 20
 TITLES = {"sdk": "Blood SDK", "blood": "Blood", "c": "C", "unchecked": "C, no checks", "gdscript": "GDScript", "before": "SDK before"}
 
@@ -259,7 +262,8 @@ def main():
                     starts += [session(gate, apps[v], v, "--", "start") for v in variants]
             sessions = []
             for number in range(ROUNDS[suite]):
-                for v in random.sample(variants, len(variants)):
+                turn = variants if number % EVERY[suite] == 0 else [v for v in variants if old and v in ("sdk", "before")]
+                for v in random.sample(turn, len(turn)):
                     sessions.append({"round": number, **session(gate, apps[v], v)})
             report = {
                 "suite": suite,
