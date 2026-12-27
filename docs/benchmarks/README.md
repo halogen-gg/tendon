@@ -3,7 +3,7 @@
 Written by `python tools/bench.py --record NAME`. Each file holds every trial, the exact versions and
 the hash of the sources.
 
-## 1.9.0: one thing a little slower on Windows
+## 1.9.0: no clear change
 
 `1.9.0` repeats both suites, with 1.8.0 built again and measured in the same sitting. Median (95th percentile), and the change since 1.8.0:
 
@@ -33,10 +33,22 @@ the hash of the sources.
 | Only the arithmetic, one call per frame | Windows | 3.8 ns | 2.9 ns | 71 ns | 1.33× | +0.4% (-0.4 to +7.2) |
 |  | Linux | 3.4 ns | 3.0 ns | 71 ns | 1.14× | -0.3% (-4.4 to +1.6) |
 
-Godot's calls to `_process` on every node are probably about 4% slower on Windows. The range above doesn't include 0, so we repeated
-that suite there. Four more runs gave +4.7, +3.0, +5.7 and +4.9%, and two that compared 1.9.0 with itself -5.9 and -0.4%. Other programs
-were running, so single runs varied a lot. The source code that such a call goes through is the same as in 1.8.0, and Linux shows no change. We
-haven't found the cause.
+The range for Godot's calls to `_process` on every node doesn't include 0 on Windows. Four more runs of that suite gave +4.7, +3.0, +5.7
+and +4.9%, so we first wrote here that they are probably about 4% slower. Two runs that compared 1.9.0 with itself gave -5.9 and -0.4%.
+
+A closer look on 27 December 2026 doesn't confirm the 4%. We timed exported games of both versions in random order, with 20 to 40 rounds
+instead of 6:
+
+| Rounds | 1.9.0 since 1.8.0 | The same 1.8.0 twice |
+|---|---|---|
+| 20 | +2.1% (-1.4 to +4.3) | -0.6% (-3.4 to +1.4) |
+| 40 | +1.8% (-1.5 to +3.6) | +1.2% (-3.8 to +6.7) |
+| 24, with four copies of each | +1.3% | between -0.7 and -0.1% |
+| 30, with two copies of each | -0.1% (-4.2 to +2.8) | -1.1% (-4.7 to +1.9) |
+
+So it's 2% at most, and may be nothing. The function in our library that Godot calls for this runs the same instructions in both versions.
+Only its address and the place of a few fields differ. The version after 1.9.0, where that function is the same again but at another
+address, gave -0.2, +1.0 and -2.7%. There is nothing in the code to fix. We don't know why the five short runs agreed on more.
 
 Nothing else shows a clear change. Moving every node with one call per frame gave between -4.7 and +17.2% in those four runs, but in the worst
 one C by hand was slower too. Typed arrays and dictionaries aren't part of these suites; [decision 4](../decisions/0004-nodes.md#arrays-and-dictionaries)

@@ -17,7 +17,7 @@ Nothing in it has to change.
 - New: so can a dictionary, [as `Dictionary[String, int]`](docs/getting-started.md#dictionaries-that-say-what-they-hold). In Blood that's a
   `std.OrderedMap`. Both games with best scores keep them in one, and still read the files of 1.8.0
 - New: `godot.Dictionary` has `keys` and `values`, and value types such as `Vector2i` can be compared with `==` and be keys of a map
-- On Windows, Godot's calls to `_process` on thousands of nodes are probably about 4% [slower](docs/benchmarks/README.md)
+- On Windows, Godot's calls to `_process` on thousands of nodes may be up to 2% [slower](docs/benchmarks/README.md). We first wrote about 4%
 
 ## 1.8.0
 
