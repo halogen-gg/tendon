@@ -145,6 +145,15 @@ func _ready() -> void:
 	await frames(5)
 	game = get_tree().current_scene
 	check(text("Best") == "1" and text("Moves") == "0", "a new board reads the saved scores")
+	# As Tendon 1.8.0 saved it, before the dictionary said what it holds.
+	var old := FileAccess.open(SAVE, FileAccess.WRITE)
+	old.store_string('[gd_resource type="Scores" format=3]\n\n[resource]\nbest = {\n"One switch": 4\n}\n')
+	old.close()
+	game = null
+	get_tree().reload_current_scene()
+	await frames(5)
+	game = get_tree().current_scene
+	check(text("Best") == "4" and game.scores.best.is_typed(), "and those of an older version")
 	DirAccess.remove_absolute(SAVE)
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)

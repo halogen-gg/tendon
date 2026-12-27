@@ -23,6 +23,8 @@ func attempt(node: Object, method: String, arguments := []) -> void:
 
 func count_directly(shelf: TendonShelf, list: Array) -> void: shelf.count(list)
 func store_directly(shelf: TendonShelf, list: Array) -> void: shelf.marks = list
+func count_entries(atlas: TendonAtlas, map: Dictionary) -> void: atlas.count(map)
+func store_entries(atlas: TendonAtlas, map: Dictionary) -> void: atlas.prices = map
 
 
 func _ready() -> void:
@@ -160,6 +162,89 @@ func _ready() -> void:
 	check(kept.friends == [again.get_node("Nest/Cat")] and kept.marks == [1, 2] and kept.lures[0].power == 5, "and a scene that is saved again too", [kept.friends, kept.marks, kept.lures])
 	again.free()
 
+	# Dictionaries that say what they hold.
+	var atlas := TendonAtlas.new()
+	var second := TendonAtlas.new()
+	add_child(atlas)
+	var switches: Dictionary[bool, String] = {true: "on", false: "grüß"}
+	var prices: Dictionary[String, int] = {"oats": 3, "hay": -9223372036854775807, "": 1}
+	var halves: Dictionary[int, float] = {4: 0.1, -1: 2.0}
+	var tiles: Dictionary[Vector2i, Vector2] = {Vector2i(3, -4): Vector2(1, 2), Vector2i(): Vector2()}
+	var angles: Dictionary[float, Transform3D] = {0.5: Transform3D(Basis(), Vector3(0, 0, 3))}
+	var pots: Dictionary[Color, PackedInt64Array] = {Color(0.5, 0.25, 1, 0.75): PackedInt64Array([1, 2])}
+	var tables: Dictionary[String, Array] = {"a": [1, "a"], "b": []}
+	var volumes: Dictionary[String, Dictionary] = {"a": {1: "b"}, "b": {}}
+	var mixed: Dictionary[String, Variant] = {"a": 1, "b": "c", "d": null, "e": [1]}
+	var pals: Dictionary[String, TendonCat] = {"best": cat, "none": null}
+	var baits: Dictionary[int, TendonLure] = {7: lure}
+	var things: Dictionary[int, Object] = {1: thing, 2: tally, 3: null}
+	var maps := {"flags": switches, "prices": prices, "parts": halves, "tiles": tiles, "turns": angles, "packs": pots, "rows": tables, "books": volumes, "any": mixed, "friends": pals, "lures": baits, "objects": things}
+	for key: String in maps:
+		var map: Dictionary = maps[key]
+		var got: Dictionary = atlas.call("same_" + key, map)
+		check(got == map and got.keys() == map.keys() and got.is_same_typed(map), "Dictionary of %s comes back as it was, in order" % key, got)
+		got = atlas.call("same_" + key, {})
+		check(got.is_empty() and got.is_same_typed(map), "%s: an empty dictionary too" % key)
+		var plain_map := Dictionary(map, TYPE_NIL, &"", null, TYPE_NIL, &"", null)
+		got = atlas.call("same_" + key, plain_map)
+		check(got == map and got.is_same_typed(map), "%s: a plain dictionary is fine if all entries fit" % key, got)
+	# The same without looking the method up by name.
+	var direct_prices: Dictionary[String, int] = atlas.same_prices(prices)
+	var direct_pals: Dictionary[String, TendonCat] = atlas.same_friends(pals)
+	var loose_map: Dictionary = {1.0: 2, 3: 0.5}
+	var direct_halves: Dictionary[int, float] = atlas.same_parts(loose_map)
+	check(direct_prices == prices and direct_pals == pals and direct_halves == {1: 2.0, 3: 0.5} and typeof(direct_halves.keys()[0]) == TYPE_INT and typeof(direct_halves[1]) == TYPE_FLOAT, "and with types a script knows", [direct_prices, direct_pals, direct_halves])
+	check(tally.get_reference_count() == 3, "without keeping a reference to a value", tally.get_reference_count())
+	for key: String in ["prices", "tiles", "parts", "any", "friends", "lures"]:
+		check(atlas.get(key) == {} and atlas.get(key).is_same_typed(maps[key]), "%s starts empty, with its types" % key)
+	atlas.prices = prices
+	prices["corn"] = 8
+	same(atlas.prices, prices, "a dictionary with the right types is shared, as in GDScript")
+	atlas.set("parts", {1: 2, 3.0: 2.5})
+	check(atlas.parts == {1: 2.0, 3: 2.5} and atlas.parts.is_same_typed(halves), "a plain one is stored with the types", atlas.parts)
+	atlas.any = mixed
+	atlas.lures = baits
+	check(atlas.any == mixed and atlas.lures == baits, "also one of anything, and of resources", [atlas.any, atlas.lures])
+	same(atlas.tidy(second, cat), "[oats, , corn] [4, 1, 8] 9 true 1 3 0", "Blood reads, stores and passes dictionaries on")
+	check(second.prices.keys() == ["oats", "", "corn"] and second.prices.is_same_typed(prices) and second.friends == {"best": cat} and second.friends.is_same_typed(pals) and second.tiles == {Vector2i(1, 2): Vector2(0.5, 0)}, "and scripts see what is in them", [second.prices, second.friends, second.tiles])
+	same([second.steps, prices.has("hay")], [1, true], "and Blood had a copy")
+	var notes := []
+	atlas.noted.connect(func(who: Dictionary[String, TendonCat], what: Dictionary[String, int], plain_map: Dictionary) -> void: notes.append([who, what, plain_map]))
+	atlas.tell(cat)
+	check(notes == [[{"best": cat}, {"oats": 4}, {"b": "b"}]] and not notes[0][2].is_typed(), "a signal has dictionaries, for a function that wants the types", notes)
+	var sums := []
+	atlas.summed.connect(func(of: Dictionary[int, float]) -> void: sums.append(of))
+	atlas.start({"a": 1, "b": 5})
+	for i in 600:
+		if sums: break
+		await get_tree().process_frame
+	check(sums == [{1: 0.5, 5: 2.5}] and atlas.prices == {"a": 1, "b": 5} and atlas.prices.keys() == ["a", "b"], "a job takes and gives dictionaries", [sums, atlas.prices])
+	sums.clear()
+	var moving: Dictionary[String, int] = {"c": 4}
+	atlas.start_sum(moving)
+	moving.clear()
+	for i in 600:
+		if sums: break
+		await get_tree().process_frame
+	check(sums == [{4: 2.0}], "and has its own copy of them", sums)
+	said = {}
+	for p in atlas.get_property_list():
+		said[p.name] = [p.type, p.hint, p.hint_string]
+	same([said.prices, said.any, said.friends, said.lures], [[TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "4:;2:"], [TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "4:;0:"], [TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "4:;24/34:TendonCat"], [TYPE_DICTIONARY, PROPERTY_HINT_TYPE_STRING, "2:;24/17:TendonLure"]], "the inspector knows what dictionaries hold")
+	for m in atlas.get_method_list():
+		if m.name == "same_friends":
+			same([m.args[0].hint, m.args[0].hint_string, m.return.hint, m.return.hint_string], [PROPERTY_HINT_DICTIONARY_TYPE, "String;TendonCat", PROPERTY_HINT_DICTIONARY_TYPE, "String;TendonCat"], "and a script knows it")
+	check($Atlas.prices == {"oats": 2} and $Atlas.prices.is_same_typed(prices) and $Atlas.friends == {"best": $Nest/Cat} and $Atlas.lures[1].power == 5 and $Atlas.parts == {1: 2.0}, "a scene stores dictionaries", [$Atlas.prices, $Atlas.friends, $Atlas.lures, $Atlas.parts])
+	var pair: TendonAtlas = $Atlas.duplicate()
+	check(pair.prices == {"oats": 2} and pair.prices.is_same_typed(prices), "a copy of the node has them too", pair.prices)
+	pair.free()
+	saved = PackedScene.new()
+	saved.pack(self)
+	again = saved.instantiate()
+	var stored: TendonAtlas = again.get_node("Atlas")
+	check(stored.friends == {"best": again.get_node("Nest/Cat")} and stored.prices == {"oats": 2} and stored.lures[1].power == 5, "and so has a scene that is saved again", [stored.friends, stored.prices, stored.lures])
+	again.free()
+
 	print("mistakes start")
 	printerr("mistakes start")
 	var plain := Node2D.new()
@@ -210,7 +295,27 @@ func _ready() -> void:
 		attempt(shelf, method, [plain])
 		same([shelf.steps, shelf.friends, heard], [0, [cat], []], "%s: another class ends the callback" % method)
 	same([shelf.count([1]), shelf.steps], [1, 1], "and the shelf still works")
-	for node: Object in [shelf, spare, keeper, beast, cat, plain, nest, other, thing]:
+	atlas.steps = 0
+	atlas.prices = {"a": 1} as Dictionary[String, int]
+	for bad: Dictionary in [{"a": 1, "b": "x"}, {2: 1}, {"a": null}, {cat: 1}]:
+		attempt(atlas, "count", [bad])
+		count_entries(atlas, bad)
+		atlas.set("prices", bad)
+		store_entries(atlas, bad)
+		same([atlas.steps, atlas.prices], [0, {"a": 1}], "%s: an entry that doesn't fit changes nothing" % [bad.keys()])
+	attempt(atlas, "count_parts", [{1: 0.5, 1.0: 2.5}])
+	same(atlas.steps, 0, "nor do two keys that become the same")
+	attempt(atlas, "start_sum", [{"x": "y"}])
+	attempt(atlas, "same_friends", [{"a": cat, "b": beast}])
+	atlas.friends = {"best": cat} as Dictionary[String, TendonCat]
+	atlas.set("friends", {"best": plain})
+	same(atlas.friends, {"best": cat}, "nor does a value of another class")
+	notes.clear()
+	for method in ["give_wrong", "set_wrong", "tell_wrong", "ask_wrong"]:
+		attempt(atlas, method, [plain])
+		same([atlas.steps, atlas.friends, notes], [0, {"best": cat}, []], "%s: another class in a dictionary ends the callback" % method)
+	same([atlas.count({"a": 1}), atlas.steps], [1, 1], "and the atlas still works")
+	for node: Object in [atlas, second, shelf, spare, keeper, beast, cat, plain, nest, other, thing]:
 		node.free()
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)

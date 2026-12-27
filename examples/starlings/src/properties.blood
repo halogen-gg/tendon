@@ -73,11 +73,11 @@ pub fn Evening.set_roost(node: godot.Resource, value: godot.Vector2) needs { god
     let _ = node.as_object().call("set_roost", [godot.Variant.Vector2 { value: value }])
 }
 
-pub fn Records.best(me: godot.Resource) -> godot.Dictionary needs { godot.Godot } {
-    match move me.as_object().get("best") { .Dictionary { value } => value, _ => godot.Dictionary.new() }
+pub fn Records.best(me: godot.Resource) -> std.OrderedMap<str, i64> needs { godot.Godot } {
+    match move me.as_object().get("best") { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
 }
-pub fn Records.set_best(me: godot.Resource, value: godot.Dictionary) needs { godot.Godot } {
-    me.as_object().set("best", godot.Variant.Dictionary { value: value.clone() })
+pub fn Records.set_best(me: godot.Resource, value: std.OrderedMap<str, i64>) needs { godot.Godot } {
+    me.as_object().set("best", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in value.keys()], [godot.Variant.Int { value: x } for x in value.values()]) })
 }
 
 /// Makes a `Records`.

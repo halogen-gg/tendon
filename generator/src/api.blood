@@ -174,7 +174,7 @@ const BASIS: str = """
 
 pub fn emit_values(values: Vec<Value>, mut out: str) {
     for v in values {
-        out.push("\n/// ${v.size} bytes, laid out like Godot's.\n@repr(C)\n@derive(Copy)\npub struct ${v.name} {\n")
+        out.push("\n/// ${v.size} bytes, laid out like Godot's.\n@repr(C)\n@derive(Copy, Eq, Hash)\npub struct ${v.name} {\n")
         for f in v.fields { out.push("    ${f.name}: ${f.ty}\n") }
         out.push("}\n")
         if v.name == "Basis" { out.push("\n$BASIS\n") }
@@ -374,11 +374,11 @@ pub fn emit_typed(ir: Ir, engine: str) -> str {
     let own = ir.methods.len()
     out.push("const METHOD_REFERENCE: u64 = $own\nconst METHOD_UNREFERENCE: u64 = ${own + 1}\nconst METHOD_NOTIFICATION: u64 = ${own + 2}\n")
     // Then the builtin methods of containers, by Variant type. There are fewer than 64 types.
-    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\nconst METHOD_IS_CLASS: u64 = ${own + 133}\nconst METHOD_SAME_TYPE: u64 = ${own + 134}\n// The names of the classes, for `cast`.\nconst CLASS_NAMES: u64 = ${own + 135}\n")
+    out.push("const METHOD_SIZE: u64 = ${own + 3}\nconst METHOD_RESIZE: u64 = ${own + 67}\nconst METHOD_KEYS: u64 = ${own + 131}\nconst METHOD_VALUES: u64 = ${own + 132}\nconst METHOD_IS_CLASS: u64 = ${own + 133}\nconst METHOD_SAME_TYPE: u64 = ${own + 134}\nconst METHOD_SAME_TYPES: u64 = ${own + 135}\n// The names of the classes, for `cast`.\nconst CLASS_NAMES: u64 = ${own + 136}\n")
     let emit = own + 134
     for i in 0..own { if ir.methods[i].class == "Object" && ir.methods[i].source == "emit_signal" { emit = i } }
     out.push("const METHOD_EMIT: u64 = $emit\n")
-    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 135 + ir.classes.len()}\n")
+    out.push("\n/// Slots `Context.binds` needs.\npub const METHOD_COUNT: u64 = ${own + 136 + ir.classes.len()}\n")
     emit_values(ir.values, mut out)
     emit_enums(ir.enums, mut out)
     for ty in ir.items { emit_item(ty, mut out) }

@@ -963,6 +963,301 @@
      "type": "int"
     }
    ]
+  },
+  {
+   "name": "TendonAtlas",
+   "parent": "Node2D",
+   "state": "herd.Atlas",
+   "properties": [
+    {
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "name": "prices",
+     "type": "Dictionary[String, int]"
+    },
+    {
+     "name": "tiles",
+     "type": "Dictionary[Vector2i, Vector2]"
+    },
+    {
+     "name": "parts",
+     "type": "Dictionary[int, float]"
+    },
+    {
+     "name": "any",
+     "type": "Dictionary[String, Variant]"
+    },
+    {
+     "name": "friends",
+     "type": "Dictionary[String, TendonCat]"
+    },
+    {
+     "name": "lures",
+     "type": "Dictionary[int, TendonLure]"
+    }
+   ],
+   "methods": [
+    {
+     "name": "same_flags",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[bool, String]"
+      }
+     ],
+     "returns": "Dictionary[bool, String]"
+    },
+    {
+     "name": "same_prices",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, int]"
+      }
+     ],
+     "returns": "Dictionary[String, int]"
+    },
+    {
+     "name": "same_parts",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[int, float]"
+      }
+     ],
+     "returns": "Dictionary[int, float]"
+    },
+    {
+     "name": "same_tiles",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[Vector2i, Vector2]"
+      }
+     ],
+     "returns": "Dictionary[Vector2i, Vector2]"
+    },
+    {
+     "name": "same_turns",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[float, Transform3D]"
+      }
+     ],
+     "returns": "Dictionary[float, Transform3D]"
+    },
+    {
+     "name": "same_packs",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[Color, PackedInt64Array]"
+      }
+     ],
+     "returns": "Dictionary[Color, PackedInt64Array]"
+    },
+    {
+     "name": "same_rows",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, Array]"
+      }
+     ],
+     "returns": "Dictionary[String, Array]"
+    },
+    {
+     "name": "same_books",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, Dictionary]"
+      }
+     ],
+     "returns": "Dictionary[String, Dictionary]"
+    },
+    {
+     "name": "same_any",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, Variant]"
+      }
+     ],
+     "returns": "Dictionary[String, Variant]"
+    },
+    {
+     "name": "same_friends",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, TendonCat]"
+      }
+     ],
+     "returns": "Dictionary[String, TendonCat]"
+    },
+    {
+     "name": "same_lures",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[int, TendonLure]"
+      }
+     ],
+     "returns": "Dictionary[int, TendonLure]"
+    },
+    {
+     "name": "same_objects",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[int, Object]"
+      }
+     ],
+     "returns": "Dictionary[int, Object]"
+    },
+    {
+     "name": "tidy",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "TendonAtlas"
+      },
+      {
+       "name": "cat",
+       "type": "TendonCat"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "tell",
+     "arguments": [
+      {
+       "name": "cat",
+       "type": "TendonCat"
+      }
+     ]
+    },
+    {
+     "name": "count",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[String, int]"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "count_parts",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Dictionary[int, float]"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "start",
+     "arguments": [
+      {
+       "name": "prices",
+       "type": "Dictionary[String, int]"
+      }
+     ]
+    },
+    {
+     "name": "give_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "Dictionary[String, TendonCat]"
+    },
+    {
+     "name": "set_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "tell_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "ask_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    }
+   ],
+   "signals": [
+    {
+     "name": "noted",
+     "arguments": [
+      {
+       "name": "friends",
+       "type": "Dictionary[String, TendonCat]"
+      },
+      {
+       "name": "prices",
+       "type": "Dictionary[String, int]"
+      },
+      {
+       "name": "plain",
+       "type": "Dictionary"
+      }
+     ]
+    },
+    {
+     "name": "summed",
+     "arguments": [
+      {
+       "name": "parts",
+       "type": "Dictionary[int, float]"
+      }
+     ]
+    }
+   ],
+   "jobs": [
+    {
+     "name": "sum",
+     "arguments": [
+      {
+       "name": "prices",
+       "type": "Dictionary[String, int]"
+      }
+     ],
+     "results": [
+      {
+       "name": "parts",
+       "type": "Dictionary[int, float]"
+      },
+      {
+       "name": "names",
+       "type": "Dictionary[Vector2i, String]"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

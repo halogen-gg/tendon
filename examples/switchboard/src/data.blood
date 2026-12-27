@@ -24,15 +24,13 @@ priv fn load_scores(path: str) -> Option<godot.Resource> needs { godot.Godot } {
     .Some(Scores.make())
 }
 
-priv fn best_of(scores: godot.Resource, title: str) -> Option<i64> needs { godot.Godot } {
-    match Scores.best(scores).get(title) { .Some(v) => match v { .Int { value } => .Some(value), _ => .None }, .None => .None }
-}
+priv fn best_of(scores: godot.Resource, title: str) -> Option<i64> needs { godot.Godot } { Scores.best(scores).get_cloned(title) }
 
 /// Keeps `moves` if it is a new best.
 priv fn keep_best(scores: godot.Resource, title: str, moves: i64, path: str) needs { godot.Godot } {
     if best_of(scores, title) is .Some(before) { if before <= moves { return } }
     let all = Scores.best(scores)
-    all.set(title, godot.Variant.Int { value: moves })
+    all.insert(title.clone(), moves)
     Scores.set_best(scores, all)
     let _ = godot.ResourceSaver.singleton().save(scores, path)
 }

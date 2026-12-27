@@ -31,15 +31,13 @@ priv fn load_records(path: str) -> Option<godot.Resource> needs { godot.Godot } 
     .Some(Records.make())
 }
 
-priv fn best_of(records: godot.Resource, title: str) -> i64 needs { godot.Godot } {
-    match Records.best(records).get(title) { .Some(v) => match v { .Int { value } => value, _ => 0 }, .None => 0 }
-}
+priv fn best_of(records: godot.Resource, title: str) -> i64 needs { godot.Godot } { Records.best(records).get(title) ?? 0 }
 
 /// Keeps `home` if it is a new best.
 priv fn keep_best(records: godot.Resource, title: str, home: i64, path: str) needs { godot.Godot } {
     if best_of(records, title) >= home { return }
     let all = Records.best(records)
-    all.set(title, godot.Variant.Int { value: home })
+    all.insert(title.clone(), home)
     Records.set_best(records, all)
     let _ = godot.ResourceSaver.singleton().save(records, path)
 }

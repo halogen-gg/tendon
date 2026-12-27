@@ -86,6 +86,11 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - A job gets a copy of its own. Godot shares arrays, and a script could change one while the worker reads it.
 - A scene only stores the nodes in an array if the property describes it as a script does, with `PROPERTY_HINT_TYPE_STRING`. With
   `PROPERTY_HINT_ARRAY_TYPE`, which Godot's own classes use, they were lost when the scene was saved or exported.
+- `Dictionary[String, int]` works the same way. Blood gets a `std.OrderedMap`, because `Map` moves its last entry into the gap when one is
+  removed, and Godot would then get another order back. For its keys, the value types of the bindings have `Eq` and `Hash`.
+- Objects can't be keys. A freed one would become an empty key, and several of them the same one.
+- 10,000 entries in and out took 2.3 ms with numbers as keys and values, and 3.1 ms as a plain `Dictionary`. With text as keys it was
+  8.1 ms and 6.6 ms. That was on Windows, where `duplicate()` in Godot itself took 2 ms.
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.
 
@@ -117,6 +122,6 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- `Variant` as the type of a property, and typed dictionaries. Use `Array` and `Dictionary`.
+- `Variant` as the type of a property. Use `Array` or `Dictionary`.
 - Using a Blood object on another thread after the main thread has.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.

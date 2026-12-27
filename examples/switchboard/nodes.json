@@ -15,7 +15,7 @@
       "name": "Scores",
       "parent": "Resource",
       "state": "switchboard.Scores",
-      "properties": [{ "name": "best", "type": "Dictionary" }]
+      "properties": [{ "name": "best", "type": "Dictionary[String, int]" }]
     },
     {
       "name": "Lamp",

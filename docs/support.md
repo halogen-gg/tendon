@@ -25,7 +25,7 @@ compiler.
   every value that goes in and out. Godot itself calls 185 of them in our tests. The others, such as
   a whole text server or physics engine, have never run inside Godot, so tell us how it goes.
 - The methods and properties of your own classes can't have the types `StringName`, `NodePath`, `Callable`, `Signal` or
-  a typed dictionary, and a property can't be a `Variant`. Use `String`, `Dictionary` or `Array`. 16 of Godot's own methods are left out,
+  a typed array inside another one, and a property can't be a `Variant`. Use `String` or `Array`. 16 of Godot's own methods are left out,
   mostly because they return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists them
   and says why.
 - Blood code in a game can't call C or C++ code. Put that into an extension of its own, and use its classes by name.

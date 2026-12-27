@@ -7,6 +7,9 @@
 - New: an array can [say what it holds](docs/getting-started.md#arrays-that-say-what-they-hold), as `Array[int]` or `Array[Evening]`: for
   properties, signals, jobs, and the arguments and results of methods. The inspector only offers what fits, and Blood gets a `Vec` of the type.
   [`examples/switchboard`](examples/switchboard) keeps its puzzles in one
+- New: so can a dictionary, [as `Dictionary[String, int]`](docs/getting-started.md#dictionaries-that-say-what-they-hold). In Blood that's a
+  `std.OrderedMap`. Both games with best scores keep them in one, and still read the files of 1.8.0
+- New: `godot.Dictionary` has `keys` and `values`, and value types such as `Vector2i` can be compared with `==` and be keys of a map
 
 ## 1.8.0
 

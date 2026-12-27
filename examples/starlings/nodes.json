@@ -20,7 +20,7 @@
       "name": "Records",
       "parent": "Resource",
       "state": "starlings.Records",
-      "properties": [{ "name": "best", "type": "Dictionary" }]
+      "properties": [{ "name": "best", "type": "Dictionary[String, int]" }]
     },
     {
       "name": "Starling",

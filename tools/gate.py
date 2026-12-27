@@ -58,7 +58,7 @@ RESOURCE_CHECKS = 38
 JOB_CHECKS = 36
 ANYWHERE_CHECKS = 61
 FAMILY_CHECKS = 78
-HERD_CHECKS = 135
+HERD_CHECKS = 204
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -703,7 +703,10 @@ class Gate:
                             "at: Beast.age", "at: Beast.set_age", "at: Beast.call_grow", "at: Cat.call_sound", "at: Moody.make",
                             "This object isn't of the class that nodes.json names", "at: Nest.give_wrong", "at: Nest.set_cat", "at: Hum.give", "at: Nest.set_cats",
                             "This list can only hold int, but the item at index 1 is something else", "at: TendonShelf.count", "at: TendonShelf.marks", "at: TendonShelf.start_label",
-                            "This list can only hold TendonCat, but the item at index 1", "at: Shelf.give_wrong", "at: Shelf.set_friends", "at: shown"):
+                            "This list can only hold TendonCat, but the item at index 1", "at: Shelf.give_wrong", "at: Shelf.set_friends", "at: shown",
+                            "This dictionary can only hold int, but the value for the key b is something else", "The keys of this dictionary can only be String, but 2 is something else",
+                            "The keys of this dictionary can only be int, and then 1.0 is the same as another one", "This dictionary can only hold TendonCat, but the value for the key best is",
+                            "at: TendonAtlas.count", "at: TendonAtlas.prices", "at: TendonAtlas.start_sum", "at: Atlas.give_wrong", "at: Atlas.set_friends", "at: noted"):
                 require(message in text, f"not reported: {message}")
         return f"{HERD_CHECKS} checks, in the editor's Godot and exported"
 
@@ -1061,7 +1064,7 @@ class Gate:
         return self.played("lanterns", "lanterns.gd", 19)
 
     def game_ui(self):
-        return self.played("switchboard", "switchboard.gd", 20)
+        return self.played("switchboard", "switchboard.gd", 21)
 
     def game_flock(self):
         """Its sound is still playing when it quits. The first time Godot ends it, so the sound stays behind."""

@@ -189,9 +189,8 @@ priv fn container_hashes(api: Api) -> Vec<EnumValue> fails { GenError } {
         let .Some(methods) = b.methods else { continue }
         for m in methods {
             if !any(["size", "resize", "keys", "values", "is_same_typed"], m.name) { continue }
-            // The only one whose argument is a container.
-            if m.name == "is_same_typed" && b.name != "Array" { continue }
-            let name = "HASH_${std.text.ascii_upper_str(m.name)}"
+            // The only one whose argument is a container, so the two have different ones.
+            let name = if m.name == "is_same_typed" && b.name == "Dictionary" { "HASH_IS_SAME_TYPED_DICTIONARY" } else { "HASH_${std.text.ascii_upper_str(m.name)}" }
             let known = false
             for h in out {
                 if h.name != name { continue }

@@ -708,3 +708,190 @@ pub fn Lure.set_power(node: godot.Resource, value: i64) needs { godot.Godot } {
     node.as_object().must_be("TendonLure", c"Lure.set_power")
     let _ = node.as_object().call("set_power", [godot.Variant.Int { value: value }])
 }
+
+pub fn Atlas.prices(me: godot.Node2D) -> std.OrderedMap<str, i64> needs { godot.Godot } {
+    match move me.as_object().get("prices") { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_prices(me: godot.Node2D, value: std.OrderedMap<str, i64>) needs { godot.Godot } {
+    me.as_object().set("prices", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in value.keys()], [godot.Variant.Int { value: x } for x in value.values()]) })
+}
+
+pub fn Atlas.tiles(me: godot.Node2D) -> std.OrderedMap<godot.Vector2i, godot.Vector2> needs { godot.Godot } {
+    match move me.as_object().get("tiles") { .Dictionary { value } => godot.pairs([match x { .Vector2i { value } => value, _ => godot.never<godot.Vector2i>() } for x in value.keys()], [match x { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_tiles(me: godot.Node2D, value: std.OrderedMap<godot.Vector2i, godot.Vector2>) needs { godot.Godot } {
+    me.as_object().set("tiles", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Vector2i { value: x } for x in value.keys()], [godot.Variant.Vector2 { value: x } for x in value.values()]) })
+}
+
+pub fn Atlas.parts(me: godot.Node2D) -> std.OrderedMap<i64, f64> needs { godot.Godot } {
+    match move me.as_object().get("parts") { .Dictionary { value } => godot.pairs([match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.keys()], [match x { .Float { value } => value, _ => godot.never<f64>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_parts(me: godot.Node2D, value: std.OrderedMap<i64, f64>) needs { godot.Godot } {
+    me.as_object().set("parts", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in value.keys()], [godot.Variant.Float { value: x } for x in value.values()]) })
+}
+
+pub fn Atlas.any(me: godot.Node2D) -> std.OrderedMap<str, godot.Variant> needs { godot.Godot } {
+    match move me.as_object().get("any") { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], value.values()), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_any(me: godot.Node2D, value: std.OrderedMap<str, godot.Variant>) needs { godot.Godot } {
+    me.as_object().set("any", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in value.keys()], [x.clone() for x in value.values()]) })
+}
+
+pub fn Atlas.friends(me: godot.Node2D) -> std.OrderedMap<str, godot.Node2D> needs { godot.Godot } {
+    match move me.as_object().get("friends") { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], godot.Node2D.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_friends(me: godot.Node2D, value: std.OrderedMap<str, godot.Node2D>) needs { godot.Godot } {
+    for x in value.values() { x.as_object().must_stay("TendonCat", c"Atlas.set_friends") }
+    me.as_object().set("friends", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in value.keys()], [if x.is_alive() { godot.Variant.Object { value: x.as_object() } } else { godot.Variant.Nil } for x in value.values()]) })
+}
+
+pub fn Atlas.lures(me: godot.Node2D) -> std.OrderedMap<i64, godot.Resource> needs { godot.Godot } {
+    match move me.as_object().get("lures") { .Dictionary { value } => godot.pairs([match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.keys()], godot.Resource.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+pub fn Atlas.set_lures(me: godot.Node2D, value: std.OrderedMap<i64, godot.Resource>) needs { godot.Godot } {
+    for x in value.values() { x.as_object().must_stay("TendonLure", c"Atlas.set_lures") }
+    me.as_object().set("lures", godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in value.keys()], [if x.is_alive() { godot.Variant.Object { value: x.as_object() } } else { godot.Variant.Nil } for x in value.values()]) })
+}
+
+/// Runs `sum` on another thread. `sum_done` gets its results: parts, names.
+pub fn Atlas.start_sum(me: godot.Node2D, prices: std.OrderedMap<str, i64>) needs { godot.Godot } {
+    let _ = me.as_object().call("start_sum", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in prices.keys()], [godot.Variant.Int { value: x } for x in prices.values()]) }])
+}
+
+/// Makes a `TendonAtlas`.
+pub fn Atlas.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("TendonAtlas"), c"Atlas.make")) ?? godot.never<godot.Node2D>() }
+
+pub fn Atlas.steps(node: godot.Node2D) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.steps")
+    match move node.as_object().call("get_steps") { .Int { value } => value, _ => godot.never<i64>() }
+}
+pub fn Atlas.set_steps(node: godot.Node2D, value: i64) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.set_steps")
+    let _ = node.as_object().call("set_steps", [godot.Variant.Int { value: value }])
+}
+
+/// Calls `same_flags` of another node.
+pub fn Atlas.call_same_flags(node: godot.Node2D, it: std.OrderedMap<bool, str>) -> std.OrderedMap<bool, str> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_flags")
+    match move node.as_object().call("same_flags", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Bool { value: x } for x in it.keys()], [godot.Variant.Text { value: x.clone() } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Bool { value } => value, _ => godot.never<bool>() } for x in value.keys()], [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_prices` of another node.
+pub fn Atlas.call_same_prices(node: godot.Node2D, it: std.OrderedMap<str, i64>) -> std.OrderedMap<str, i64> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_prices")
+    match move node.as_object().call("same_prices", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [godot.Variant.Int { value: x } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_parts` of another node.
+pub fn Atlas.call_same_parts(node: godot.Node2D, it: std.OrderedMap<i64, f64>) -> std.OrderedMap<i64, f64> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_parts")
+    match move node.as_object().call("same_parts", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in it.keys()], [godot.Variant.Float { value: x } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.keys()], [match x { .Float { value } => value, _ => godot.never<f64>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_tiles` of another node.
+pub fn Atlas.call_same_tiles(node: godot.Node2D, it: std.OrderedMap<godot.Vector2i, godot.Vector2>) -> std.OrderedMap<godot.Vector2i, godot.Vector2> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_tiles")
+    match move node.as_object().call("same_tiles", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Vector2i { value: x } for x in it.keys()], [godot.Variant.Vector2 { value: x } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Vector2i { value } => value, _ => godot.never<godot.Vector2i>() } for x in value.keys()], [match x { .Vector2 { value } => value, _ => godot.never<godot.Vector2>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_turns` of another node.
+pub fn Atlas.call_same_turns(node: godot.Node2D, it: std.OrderedMap<f64, godot.Transform3D>) -> std.OrderedMap<f64, godot.Transform3D> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_turns")
+    match move node.as_object().call("same_turns", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Float { value: x } for x in it.keys()], [godot.Variant.Transform3D { value: x } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Float { value } => value, _ => godot.never<f64>() } for x in value.keys()], [match x { .Transform3D { value } => value, _ => godot.never<godot.Transform3D>() } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_packs` of another node.
+pub fn Atlas.call_same_packs(node: godot.Node2D, it: std.OrderedMap<godot.Color, Vec<i64>>) -> std.OrderedMap<godot.Color, Vec<i64>> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_packs")
+    match move node.as_object().call("same_packs", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Color { value: x } for x in it.keys()], [godot.Variant.PackedInt64Array { value: x.clone() } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Color { value } => value, _ => godot.never<godot.Color>() } for x in value.keys()], [match x { .PackedInt64Array { value } => value.clone(), _ => { assert false; [] } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_rows` of another node.
+pub fn Atlas.call_same_rows(node: godot.Node2D, it: std.OrderedMap<str, Vec<godot.Variant>>) -> std.OrderedMap<str, Vec<godot.Variant>> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_rows")
+    match move node.as_object().call("same_rows", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [godot.Variant.Array { value: x.clone() } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Array { value } => value.clone(), _ => { assert false; [] } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_books` of another node.
+pub fn Atlas.call_same_books(node: godot.Node2D, it: std.OrderedMap<str, godot.Dictionary>) -> std.OrderedMap<str, godot.Dictionary> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_books")
+    match move node.as_object().call("same_books", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [godot.Variant.Dictionary { value: x.clone() } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], [match x { .Dictionary { value } => value.clone(), _ => { assert false; godot.Dictionary.new() } } for x in value.values()]), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_any` of another node.
+pub fn Atlas.call_same_any(node: godot.Node2D, it: std.OrderedMap<str, godot.Variant>) -> std.OrderedMap<str, godot.Variant> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_any")
+    match move node.as_object().call("same_any", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [x.clone() for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], value.values()), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_friends` of another node.
+pub fn Atlas.call_same_friends(node: godot.Node2D, it: std.OrderedMap<str, godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_friends")
+    match move node.as_object().call("same_friends", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [if x.is_alive() { godot.Variant.Object { value: x.as_object() } } else { godot.Variant.Nil } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], godot.Node2D.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_lures` of another node.
+pub fn Atlas.call_same_lures(node: godot.Node2D, it: std.OrderedMap<i64, godot.Resource>) -> std.OrderedMap<i64, godot.Resource> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_lures")
+    match move node.as_object().call("same_lures", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in it.keys()], [if x.is_alive() { godot.Variant.Object { value: x.as_object() } } else { godot.Variant.Nil } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.keys()], godot.Resource.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `same_objects` of another node.
+pub fn Atlas.call_same_objects(node: godot.Node2D, it: std.OrderedMap<i64, godot.Object>) -> std.OrderedMap<i64, godot.Object> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_same_objects")
+    match move node.as_object().call("same_objects", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in it.keys()], [if x.is_alive() { godot.Variant.Object { value: x } } else { godot.Variant.Nil } for x in it.values()]) }]) { .Dictionary { value } => godot.pairs([match x { .Int { value } => value, _ => godot.never<i64>() } for x in value.keys()], godot.Object.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `tidy` of another node.
+pub fn Atlas.call_tidy(node: godot.Node2D, other: Option<godot.Node2D>, cat: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_tidy")
+    match move node.as_object().call("tidy", [match other { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }, match cat { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }]) { .Text { value } => value, _ => { assert false; "" } }
+}
+
+/// Calls `tell` of another node.
+pub fn Atlas.call_tell(node: godot.Node2D, cat: Option<godot.Node2D>) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_tell")
+    let _ = node.as_object().call("tell", [match cat { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
+}
+
+/// Calls `count` of another node.
+pub fn Atlas.call_count(node: godot.Node2D, it: std.OrderedMap<str, i64>) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_count")
+    match move node.as_object().call("count", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in it.keys()], [godot.Variant.Int { value: x } for x in it.values()]) }]) { .Int { value } => value, _ => godot.never<i64>() }
+}
+
+/// Calls `count_parts` of another node.
+pub fn Atlas.call_count_parts(node: godot.Node2D, it: std.OrderedMap<i64, f64>) -> i64 needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_count_parts")
+    match move node.as_object().call("count_parts", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Int { value: x } for x in it.keys()], [godot.Variant.Float { value: x } for x in it.values()]) }]) { .Int { value } => value, _ => godot.never<i64>() }
+}
+
+/// Calls `start` of another node.
+pub fn Atlas.call_start(node: godot.Node2D, prices: std.OrderedMap<str, i64>) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_start")
+    let _ = node.as_object().call("start", [godot.Variant.Dictionary { value: godot.Dictionary.of([godot.Variant.Text { value: x.clone() } for x in prices.keys()], [godot.Variant.Int { value: x } for x in prices.values()]) }])
+}
+
+/// Calls `give_wrong` of another node.
+pub fn Atlas.call_give_wrong(node: godot.Node2D, it: Option<godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_give_wrong")
+    match move node.as_object().call("give_wrong", [match it { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }]) { .Dictionary { value } => godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in value.keys()], godot.Node2D.from_array(value.values())), _ => { assert false; std.OrderedMap.new() } }
+}
+
+/// Calls `set_wrong` of another node.
+pub fn Atlas.call_set_wrong(node: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_set_wrong")
+    let _ = node.as_object().call("set_wrong", [match it { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
+}
+
+/// Calls `tell_wrong` of another node.
+pub fn Atlas.call_tell_wrong(node: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_tell_wrong")
+    let _ = node.as_object().call("tell_wrong", [match it { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
+}
+
+/// Calls `ask_wrong` of another node.
+pub fn Atlas.call_ask_wrong(node: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    node.as_object().must_be("TendonAtlas", c"Atlas.call_ask_wrong")
+    let _ = node.as_object().call("ask_wrong", [match it { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
+}

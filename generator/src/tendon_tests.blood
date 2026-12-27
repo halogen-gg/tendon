@@ -109,11 +109,11 @@ test "names become snake case" {
 
 /// Everything the generator writes after the fixed support code for the API above.
 const GOLDEN: str = r#"
-pub const METHOD_COUNT: u64 = 154
+pub const METHOD_COUNT: u64 = 155
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
-@derive(Copy)
+@derive(Copy, Eq, Hash)
 pub struct Vector2 {
     x: f32
     y: f32
@@ -156,7 +156,7 @@ pub fn Vector2.rotated(a: Vector2, angle: f32) -> Vector2 {
 
 /// 16 bytes, laid out like Godot's.
 @repr(C)
-@derive(Copy)
+@derive(Copy, Eq, Hash)
 pub struct Rect2 {
     position: Vector2
     size: Vector2
@@ -164,7 +164,7 @@ pub struct Rect2 {
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
-@derive(Copy)
+@derive(Copy, Eq, Hash)
 pub struct RID {
     id: u64
 }
@@ -816,6 +816,34 @@ test "mistakes in such an array are explained" {
     for bad in ["Array[]", "Array[int", "Array[Wolff]", "Array[Array[int]]", "Array[int]]", "typedarray::int", "Array[StringName]"] { assert with(bad) == "refused: property Den.marks has unknown type \"$bad\"" }
     assert with("Array[Object]") == "refused: property Den.marks has type Array[Object], but only a Resource or a Node can be in one"
     assert jobs_of(HOLDING.replace("Array[float]", "Array[Wolf]")).starts_with("refused: argument way of job Den.plan has type Array[Wolf], which can't go to another thread")
+}
+
+const MAPPING: str = r#"{"functions":true,"classes":[
+{"name":"Den","parent":"Node2D","state":"game.Den","properties":[{"name":"food","type":"Dictionary[String, int]"},{"name":"pack","type":"Dictionary[Vector2i, Wolf]"},{"name":"any","type":"Dictionary[int, Variant]"}],
+"methods":[{"name":"find","arguments":[{"name":"by","type":"Dictionary[String, Wolf]"}],"returns":"Dictionary[String,Wolf]"}],"signals":[{"name":"left","arguments":[{"name":"who","type":"Dictionary[String, Wolf]"}]}],
+"jobs":[{"name":"plan","arguments":[{"name":"way","type":"Dictionary[int, float]"}],"returns":"Dictionary[int, String]"}]},
+{"name":"Wolf","parent":"Node2D","state":"game.Wolf"}]}"#
+
+test "so can a dictionary" {
+    let out = jobs_of(MAPPING)
+    assert out.contains("rt.add_property(0, c\"food\", godot.raw.VARIANT_TYPE_DICTIONARY, c\"\", 23, c\"4:;2:\"")
+    assert out.contains("c\"\", 23, c\"6:;24/34:Wolf\"") && out.contains("c\"\", 23, c\"2:;0:\"")
+    assert out.contains("rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_DICTIONARY, c\"4:String;2:int\")") && out.contains("rt.add_argument(c\"who\", godot.raw.VARIANT_TYPE_DICTIONARY, c\"4:String;24:Wolf\")")
+    // Blood gets a map that keeps the order.
+    assert out.contains("pub fn Den.food(me: godot.Node2D) -> std.OrderedMap<str, i64> needs") && out.contains("pub fn Den.set_any(me: godot.Node2D, value: std.OrderedMap<i64, godot.Variant>) needs")
+    assert out.contains("pub fn Den.call_find(node: godot.Node2D, by: std.OrderedMap<str, godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> needs")
+    assert out.contains("pub fn Den.start_plan(me: godot.Node2D, way: std.OrderedMap<i64, f64>) needs")
+    assert out.contains("    for x in value.values() { x.as_object().must_stay(\"Wolf\", c\"Den.set_pack\") }\n") && out.contains("stay_in_Wolf(game.Den.find(")
+    assert out.contains("if !godot_runtime.takes_lists(")
+}
+
+priv fn mapped(ty: str) -> str { jobs_of(MAPPING.replace("Dictionary[String, int]", ty)) }
+
+test "mistakes in such a dictionary are explained" {
+    for bad in ["Dictionary[]", "Dictionary[String]", "Dictionary[String, int", "Dictionary[String, Wolff]", "Dictionary[String, int, int]", "Dictionary[String, Array[int]]", "Dictionary[String,  int]"] { assert mapped(bad) == "refused: property Den.food has unknown type \"$bad\"" }
+    for key in ["Wolf", "Variant", "Array", "PackedByteArray"] { assert mapped("Dictionary[$key, int]") == "refused: property Den.food has type Dictionary[$key, int], but $key can't be a key. Use text, numbers or value types" }
+    assert mapped("Dictionary[int, Object]") == "refused: property Den.food has type Dictionary[int, Object], but only a Resource or a Node can be in one"
+    assert jobs_of(MAPPING.replace("Dictionary[int, float]", "Dictionary[int, Variant]")).starts_with("refused: argument way of job Den.plan has type Dictionary[int, Variant], which can't go to another thread")
 }
 
 /// Two classes, the second one extending the first.

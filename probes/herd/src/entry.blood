@@ -85,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(10, 127, 3) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(11, 164, 3) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -383,6 +383,96 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(126, 9, c"set_power", c"TendonLure.power", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(9, c"power", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_power", c"get_power")
+    rt.add_class(10, c"TendonAtlas", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Atlas>(), false, functions)
+    rt.add_argument(c"friends", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat")
+    rt.add_argument(c"prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_argument(c"plain", godot.raw.VARIANT_TYPE_DICTIONARY, c"")
+    rt.add_signal(10, c"noted")
+    rt.add_argument(c"parts", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float")
+    rt.add_signal(10, c"summed")
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"1:bool;4:String")
+    rt.add_method(127, 10, c"same_flags", c"TendonAtlas.same_flags", godot.raw.VARIANT_TYPE_DICTIONARY, c"1:bool;4:String", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_method(128, 10, c"same_prices", c"TendonAtlas.same_prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float")
+    rt.add_method(129, 10, c"same_parts", c"TendonAtlas.same_parts", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"6:Vector2i;5:Vector2")
+    rt.add_method(130, 10, c"same_tiles", c"TendonAtlas.same_tiles", godot.raw.VARIANT_TYPE_DICTIONARY, c"6:Vector2i;5:Vector2", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"3:float;18:Transform3D")
+    rt.add_method(131, 10, c"same_turns", c"TendonAtlas.same_turns", godot.raw.VARIANT_TYPE_DICTIONARY, c"3:float;18:Transform3D", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"20:Color;31:PackedInt64Array")
+    rt.add_method(132, 10, c"same_packs", c"TendonAtlas.same_packs", godot.raw.VARIANT_TYPE_DICTIONARY, c"20:Color;31:PackedInt64Array", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;28:Array")
+    rt.add_method(133, 10, c"same_rows", c"TendonAtlas.same_rows", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;28:Array", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;27:Dictionary")
+    rt.add_method(134, 10, c"same_books", c"TendonAtlas.same_books", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;27:Dictionary", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;0:Variant")
+    rt.add_method(135, 10, c"same_any", c"TendonAtlas.same_any", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;0:Variant", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat")
+    rt.add_method(136, 10, c"same_friends", c"TendonAtlas.same_friends", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:TendonLure")
+    rt.add_method(137, 10, c"same_lures", c"TendonAtlas.same_lures", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:TendonLure", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:Object")
+    rt.add_method(138, 10, c"same_objects", c"TendonAtlas.same_objects", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:Object", functions)
+    rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"TendonAtlas")
+    rt.add_argument(c"cat", godot.raw.VARIANT_TYPE_OBJECT, c"TendonCat")
+    rt.add_method(139, 10, c"tidy", c"TendonAtlas.tidy", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"cat", godot.raw.VARIANT_TYPE_OBJECT, c"TendonCat")
+    rt.add_method(140, 10, c"tell", c"TendonAtlas.tell", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_method(141, 10, c"count", c"TendonAtlas.count", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float")
+    rt.add_method(142, 10, c"count_parts", c"TendonAtlas.count_parts", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_argument(c"prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_method(143, 10, c"start", c"TendonAtlas.start", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(144, 10, c"give_wrong", c"TendonAtlas.give_wrong", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(145, 10, c"set_wrong", c"TendonAtlas.set_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(146, 10, c"tell_wrong", c"TendonAtlas.tell_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(147, 10, c"ask_wrong", c"TendonAtlas.ask_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(148, 10, c"get_steps", c"TendonAtlas.steps", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(149, 10, c"set_steps", c"TendonAtlas.steps", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(10, c"steps", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_steps", c"get_steps")
+    rt.add_method(150, 10, c"get_prices", c"TendonAtlas.prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_method(151, 10, c"set_prices", c"TendonAtlas.prices", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(150, 10, c"")
+    rt.add_property(10, c"prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"4:;2:", c"set_prices", c"get_prices")
+    rt.add_method(152, 10, c"get_tiles", c"TendonAtlas.tiles", godot.raw.VARIANT_TYPE_DICTIONARY, c"6:Vector2i;5:Vector2", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"6:Vector2i;5:Vector2")
+    rt.add_method(153, 10, c"set_tiles", c"TendonAtlas.tiles", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(152, 10, c"")
+    rt.add_property(10, c"tiles", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"6:;5:", c"set_tiles", c"get_tiles")
+    rt.add_method(154, 10, c"get_parts", c"TendonAtlas.parts", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;3:float")
+    rt.add_method(155, 10, c"set_parts", c"TendonAtlas.parts", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(154, 10, c"")
+    rt.add_property(10, c"parts", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"2:;3:", c"set_parts", c"get_parts")
+    rt.add_method(156, 10, c"get_any", c"TendonAtlas.any", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;0:Variant", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;0:Variant")
+    rt.add_method(157, 10, c"set_any", c"TendonAtlas.any", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(156, 10, c"")
+    rt.add_property(10, c"any", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"4:;0:", c"set_any", c"get_any")
+    rt.add_method(158, 10, c"get_friends", c"TendonAtlas.friends", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;24:TendonCat")
+    rt.add_method(159, 10, c"set_friends", c"TendonAtlas.friends", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(158, 10, c"")
+    rt.add_property(10, c"friends", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"4:;24/34:TendonCat", c"set_friends", c"get_friends")
+    rt.add_method(160, 10, c"get_lures", c"TendonAtlas.lures", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:TendonLure", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_DICTIONARY, c"2:int;24:TendonLure")
+    rt.add_method(161, 10, c"set_lures", c"TendonAtlas.lures", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(160, 10, c"")
+    rt.add_property(10, c"lures", godot.raw.VARIANT_TYPE_DICTIONARY, c"", 23, c"2:;24/17:TendonLure", c"set_lures", c"get_lures")
+    rt.add_argument(c"prices", godot.raw.VARIANT_TYPE_DICTIONARY, c"4:String;2:int")
+    rt.add_method(162, 10, c"start_sum", c"TendonAtlas.start_sum", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(162, 1, c"TendonAtlas.sum", godot.raw.VARIANT_TYPE_DICTIONARY, c"_sum_finished", false, Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_result(godot.raw.VARIANT_TYPE_DICTIONARY)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(163, 10, c"_sum_finished", c"TendonAtlas.sum_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
 }
 
 @c_fn("tendon_create")
@@ -483,6 +573,11 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
                 let first = herd.Lure.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Lure>(m.state).write(first) }
+            }
+            10 => {
+                let first = herd.Atlas.new()
+                made = godot_runtime.begin_node(class, old)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Atlas>(m.state).write(first) }
             }
             _ => {}
         }
@@ -938,6 +1033,23 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
         126 => {
             std.ffi.MutPtr.from_raw<herd.Lure>(e.state).write(herd.Lure { power: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Lure>(e.state).read() })
             let _ = e.finish()
+        }
+        148 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).read().steps)
+            let _ = e.finish()
+        }
+        149 => {
+            std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(herd.Atlas { steps: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).read() })
+            let _ = e.finish()
+        }
+        163 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 1, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                herd.Atlas.sum_done(mut s, me, godot.pairs(godot_runtime.arg_plain_part<i64>(e, given, 0, true, c"2:int"), godot_runtime.arg_plain_part<f64>(e, given, 0, false, c"3:float")), godot.pairs(godot_runtime.arg_plain_part<godot.Vector2i>(e, given, 1, true, c"6:Vector2i"), [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, given, 1, false, c"4:String")]))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
         }
         0 => {
             let s = std.ffi.Ptr.from_raw<herd.Nest>(e.state).read()
@@ -1413,6 +1525,132 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             herd.Keeper.call_failing_quietly(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
+        127 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_flags(mut s, me, godot.pairs([match x { .Bool { value } => value, _ => godot.never<bool>() } for x in godot_runtime.arg_part(e, args, 0, true, c"1:bool")], [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, false, c"4:String")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Bool { value: x } for x in made.keys()], c"1:bool"); godot_runtime.put_part(e, at + 8, [godot.Variant.Text { value: x.clone() } for x in made.values()], c"4:String"); godot_runtime.ret_pairs(e, ret, at, c"1:bool;4:String") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        128 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_prices(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], godot_runtime.arg_plain_part<i64>(e, args, 0, false, c"2:int"))); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_plain_part<i64>(e, at + 8, made.values(), c"2:int"); godot_runtime.ret_pairs(e, ret, at, c"4:String;2:int") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        129 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_parts(mut s, me, godot.pairs(godot_runtime.arg_plain_part<i64>(e, args, 0, true, c"2:int"), godot_runtime.arg_plain_part<f64>(e, args, 0, false, c"3:float"))); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<i64>(e, at, made.keys(), c"2:int"); godot_runtime.put_plain_part<f64>(e, at + 8, made.values(), c"3:float"); godot_runtime.ret_pairs(e, ret, at, c"2:int;3:float") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        130 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_tiles(mut s, me, godot.pairs(godot_runtime.arg_plain_part<godot.Vector2i>(e, args, 0, true, c"6:Vector2i"), godot_runtime.arg_plain_part<godot.Vector2>(e, args, 0, false, c"5:Vector2"))); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<godot.Vector2i>(e, at, made.keys(), c"6:Vector2i"); godot_runtime.put_plain_part<godot.Vector2>(e, at + 8, made.values(), c"5:Vector2"); godot_runtime.ret_pairs(e, ret, at, c"6:Vector2i;5:Vector2") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        131 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_turns(mut s, me, godot.pairs(godot_runtime.arg_plain_part<f64>(e, args, 0, true, c"3:float"), godot_runtime.arg_plain_part<godot.Transform3D>(e, args, 0, false, c"18:Transform3D"))); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<f64>(e, at, made.keys(), c"3:float"); godot_runtime.put_plain_part<godot.Transform3D>(e, at + 8, made.values(), c"18:Transform3D"); godot_runtime.ret_pairs(e, ret, at, c"3:float;18:Transform3D") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        132 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_packs(mut s, me, godot.pairs(godot_runtime.arg_plain_part<godot.Color>(e, args, 0, true, c"20:Color"), [match x { .PackedInt64Array { value } => value.clone(), _ => { assert false; [] } } for x in godot_runtime.arg_part(e, args, 0, false, c"31:PackedInt64Array")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<godot.Color>(e, at, made.keys(), c"20:Color"); godot_runtime.put_part(e, at + 8, [godot.Variant.PackedInt64Array { value: x.clone() } for x in made.values()], c"31:PackedInt64Array"); godot_runtime.ret_pairs(e, ret, at, c"20:Color;31:PackedInt64Array") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        133 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_rows(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], [match x { .Array { value } => value.clone(), _ => { assert false; [] } } for x in godot_runtime.arg_part(e, args, 0, false, c"28:Array")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_part(e, at + 8, [godot.Variant.Array { value: x.clone() } for x in made.values()], c"28:Array"); godot_runtime.ret_pairs(e, ret, at, c"4:String;28:Array") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        134 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_books(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], [match x { .Dictionary { value } => value.clone(), _ => { assert false; godot.Dictionary.new() } } for x in godot_runtime.arg_part(e, args, 0, false, c"27:Dictionary")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_part(e, at + 8, [godot.Variant.Dictionary { value: x.clone() } for x in made.values()], c"27:Dictionary"); godot_runtime.ret_pairs(e, ret, at, c"4:String;27:Dictionary") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        135 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_any(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], godot_runtime.arg_part(e, args, 0, false, c"0:Variant"))); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_part(e, at + 8, made.values(), c"0:Variant"); godot_runtime.ret_pairs(e, ret, at, c"4:String;0:Variant") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        136 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = stay_in_TendonCat(herd.Atlas.same_friends(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], [godot.Node2D.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_part(e, args, 0, false, c"24:TendonCat")])), c"Atlas.same_friends"); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_part(e, at + 8, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in made.values()], c"24:TendonCat"); godot_runtime.ret_pairs(e, ret, at, c"4:String;24:TendonCat") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        137 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = stay_in_TendonLure(herd.Atlas.same_lures(mut s, me, godot.pairs(godot_runtime.arg_plain_part<i64>(e, args, 0, true, c"2:int"), [godot.Resource.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_part(e, args, 0, false, c"24:TendonLure")])), c"Atlas.same_lures"); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<i64>(e, at, made.keys(), c"2:int"); godot_runtime.put_part(e, at + 8, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in made.values()], c"24:TendonLure"); godot_runtime.ret_pairs(e, ret, at, c"2:int;24:TendonLure") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        138 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = herd.Atlas.same_objects(mut s, me, godot.pairs(godot_runtime.arg_plain_part<i64>(e, args, 0, true, c"2:int"), [godot.Object.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_part(e, args, 0, false, c"24:Object")])); let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<i64>(e, at, made.keys(), c"2:int"); godot_runtime.put_part(e, at + 8, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in made.values()], c"24:Object"); godot_runtime.ret_pairs(e, ret, at, c"2:int;24:Object") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        139 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, herd.Atlas.tidy(mut s, me, object_TendonAtlas(godot_runtime.arg_object(e, args, 0)), object_TendonCat(godot_runtime.arg_object(e, args, 1))))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        140 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Atlas.tell(mut s, me, object_TendonCat(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        141 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, herd.Atlas.count(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], godot_runtime.arg_plain_part<i64>(e, args, 0, false, c"2:int"))))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        142 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, herd.Atlas.count_parts(mut s, me, godot.pairs(godot_runtime.arg_plain_part<i64>(e, args, 0, true, c"2:int"), godot_runtime.arg_plain_part<f64>(e, args, 0, false, c"3:float"))))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        143 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Atlas.start(mut s, me, godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], godot_runtime.arg_plain_part<i64>(e, args, 0, false, c"2:int")))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        144 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            { let made = stay_in_TendonCat(herd.Atlas.give_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))), c"Atlas.give_wrong"); let at = godot_runtime.new_pairs(e); godot_runtime.put_part(e, at, [godot.Variant.Text { value: x.clone() } for x in made.keys()], c"4:String"); godot_runtime.put_part(e, at + 8, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in made.values()], c"24:TendonCat"); godot_runtime.ret_pairs(e, ret, at, c"4:String;24:TendonCat") }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        145 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Atlas.set_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        146 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Atlas.tell_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        147 => {
+            let s = std.ffi.Ptr.from_raw<herd.Atlas>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Atlas.ask_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
         _ => {}
     }
 }
@@ -1531,6 +1769,14 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
                 std.ffi.store_unchecked<herd.Lure>(state, herd.Lure { power: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Lure>(state) })
                 return
             }
+            if m.id == 148 {
+                std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Atlas>(state).steps)
+                return
+            }
+            if m.id == 149 {
+                std.ffi.store_unchecked<herd.Atlas>(state, herd.Atlas { steps: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Atlas>(state) })
+                return
+            }
         }
         let ordinary = m.ordinary
         if ordinary != 0 { Guarded.ordinary(ordinary, userdata, handle, args, ret) }
@@ -1630,6 +1876,12 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
+                if m.id == 148 {
+                    std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Atlas>(state).steps)
+                    Guarded.convert(convert, ret, m.cell)
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
             }
             let kind_of = m.kind_of
             if count == 1 && kind_of != 0 {
@@ -1707,6 +1959,12 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
+                if m.id == 149 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                    Guarded.convert(convert, m.cell, given)
+                    std.ffi.store_unchecked<herd.Atlas>(state, herd.Atlas { steps: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Atlas>(state) })
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
             }
         }
         let ordinary = m.ordinary_call
@@ -1754,6 +2012,11 @@ priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs
             godot_runtime.ret_list(e, ret + 0, [godot.Variant.Text { value: x.clone() } for x in r0], c"4:String")
             godot_runtime.ret_plain_list<godot.Vector2>(e, ret + 64, r1, c"5:Vector2")
         }
+        1 => {
+            let (r0, r1) = herd.Atlas.sum(godot.pairs([match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_part(e, args, 0, true, c"4:String")], godot_runtime.arg_plain_part<i64>(e, args, 0, false, c"2:int")))
+            { let made = r0; let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<i64>(e, at, made.keys(), c"2:int"); godot_runtime.put_plain_part<f64>(e, at + 8, made.values(), c"3:float"); godot_runtime.ret_pairs(e, ret + 0, at, c"2:int;3:float") }
+            { let made = r1; let at = godot_runtime.new_pairs(e); godot_runtime.put_plain_part<godot.Vector2i>(e, at, made.keys(), c"6:Vector2i"); godot_runtime.put_part(e, at + 8, [godot.Variant.Text { value: x.clone() } for x in made.values()], c"4:String"); godot_runtime.ret_pairs(e, ret + 64, at, c"6:Vector2i;4:String") }
+        }
         _ => {}
     }
 }
@@ -1776,6 +2039,8 @@ priv fn object_Object(id: u64) -> Option<godot.Object> needs { std.Unsafe } { if
 priv fn object_Node(id: u64) -> Option<godot.Node> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node.from_id(id)) } }
 
 priv fn object_RefCounted(id: u64) -> Option<godot.RefCounted> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.RefCounted.from_id(id)) } }
+
+priv fn object_TendonAtlas(id: u64) -> Option<godot.Node2D> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node2D.from_id(id)) } }
 
 priv fn stay_TendonCat(o: Option<godot.Node2D>, what: std.ffi.CStr) -> Option<godot.Node2D> needs { godot.Godot } {
     if o is .Some(it) { it.as_object().must_stay("TendonCat", what) }
@@ -1810,4 +2075,14 @@ priv fn stay_all_TendonCat(list: Vec<godot.Node2D>, what: std.ffi.CStr) -> Vec<g
 priv fn stay_all_TendonLure(list: Vec<godot.Resource>, what: std.ffi.CStr) -> Vec<godot.Resource> needs { godot.Godot } {
     for x in list { x.as_object().must_stay("TendonLure", what) }
     list.clone()
+}
+
+priv fn stay_in_TendonCat<K: std.Clone>(map: std.OrderedMap<K, godot.Node2D>, what: std.ffi.CStr) -> std.OrderedMap<K, godot.Node2D> needs { godot.Godot } {
+    for x in map.values() { x.as_object().must_stay("TendonCat", what) }
+    map.clone()
+}
+
+priv fn stay_in_TendonLure<K: std.Clone>(map: std.OrderedMap<K, godot.Resource>, what: std.ffi.CStr) -> std.OrderedMap<K, godot.Resource> needs { godot.Godot } {
+    for x in map.values() { x.as_object().must_stay("TendonLure", what) }
+    map.clone()
 }

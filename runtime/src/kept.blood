@@ -106,9 +106,9 @@ priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64, list
         if m.slot == 0 || m.count != 0 { continue }
         for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
         if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) {
-            // The setter comes next, and knows what an array holds.
+            // The setter comes next, and knows what an array or dictionary holds.
             let holds = methods.read_at(id).wanted[0]
-            if m.returns == godot.raw.VARIANT_TYPE_ARRAY && holds != 0 { godot.make_list(base, cell, holds) } else { godot.make(base, cell, m.returns) }
+            if is_typed(m.returns, holds) { godot.make_list(base, cell, holds) } else { godot.make(base, cell, m.returns) }
         }
         to_variant(rt, m.returns, slots + done * SLOT, cell)
         if m.wanted[0] != 0 { godot.Context.point_list(lists + (m.wanted[0] - 1) * std.mem.size_of<godot.KeptList>(), m.returns, slots + done * SLOT) }
@@ -175,7 +175,7 @@ pub fn kept_ptrcall(m: MethodRecord, handle: u64, args: u64, ret: u64) needs { s
     let fresh = rt.alloc(SLOT)
     assert fresh != 0
     to_variant(rt, m.types[0], fresh, address(args, 0))
-    if m.types[0] == godot.raw.VARIANT_TYPE_ARRAY && m.wanted[0] != 0 { godot.retype_in(base, fresh, m.wanted[0]) }
+    if is_typed(m.types[0], m.wanted[0]) { godot.retype_in(base, fresh, m.wanted[0]) }
     replace(rt, slot, fresh)
     rt.part(base)
     rt.release(fresh)
@@ -210,7 +210,7 @@ priv fn kept_by_name(rt: Runtime, base: u64, m: MethodRecord, slot: u64, args: u
             to_variant(rt, kind, fresh, cell)
             drop_cell(base, cell, kind)
         }
-        if kind == godot.raw.VARIANT_TYPE_ARRAY && m.wanted[0] != 0 { godot.retype_in(base, fresh, m.wanted[0]) }
+        if is_typed(kind, m.wanted[0]) { godot.retype_in(base, fresh, m.wanted[0]) }
         replace(rt, slot, fresh)
         rt.release(fresh)
     }

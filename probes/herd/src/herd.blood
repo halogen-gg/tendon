@@ -304,6 +304,97 @@ pub fn Shelf.ask_wrong(mut s: Shelf, me: godot.Node2D, it: Option<godot.Node2D>)
     s.steps += 1
 }
 
+/// Dictionaries that say what they hold, in every place that can have one.
+@derive(Copy)
+pub struct Atlas { steps: i64 = 0 }
+pub fn Atlas.new() -> Atlas { Atlas { } }
+pub fn Atlas.same_flags(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<bool, str>) -> std.OrderedMap<bool, str> { it.clone() }
+pub fn Atlas.same_prices(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, i64>) -> std.OrderedMap<str, i64> { it.clone() }
+pub fn Atlas.same_parts(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<i64, f64>) -> std.OrderedMap<i64, f64> { it.clone() }
+pub fn Atlas.same_tiles(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<godot.Vector2i, godot.Vector2>) -> std.OrderedMap<godot.Vector2i, godot.Vector2> { it.clone() }
+pub fn Atlas.same_turns(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<f64, godot.Transform3D>) -> std.OrderedMap<f64, godot.Transform3D> { it.clone() }
+pub fn Atlas.same_packs(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<godot.Color, Vec<i64>>) -> std.OrderedMap<godot.Color, Vec<i64>> { it.clone() }
+pub fn Atlas.same_rows(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, Vec<godot.Variant>>) -> std.OrderedMap<str, Vec<godot.Variant>> { it.clone() }
+pub fn Atlas.same_books(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, godot.Dictionary>) -> std.OrderedMap<str, godot.Dictionary> { it.clone() }
+pub fn Atlas.same_any(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, godot.Variant>) -> std.OrderedMap<str, godot.Variant> { it.clone() }
+pub fn Atlas.same_friends(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> { it.clone() }
+pub fn Atlas.same_lures(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<i64, godot.Resource>) -> std.OrderedMap<i64, godot.Resource> { it.clone() }
+pub fn Atlas.same_objects(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<i64, godot.Object>) -> std.OrderedMap<i64, godot.Object> { it.clone() }
+/// Uses its own properties, and those and the methods of another one.
+pub fn Atlas.tidy(mut s: Atlas, me: godot.Node2D, other: Option<godot.Node2D>, cat: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    let (.Some(atlas), .Some(friend)) = (other, cat) else { return "nothing" }
+    let prices = Atlas.prices(me)
+    let _ = prices.remove("hay")
+    prices.insert("oats", (prices.get("oats") ?? 0) + 1)
+    Atlas.set_prices(atlas, prices)
+    let tiles: std.OrderedMap<godot.Vector2i, godot.Vector2> = std.OrderedMap.new()
+    tiles.insert(godot.Vector2i { x: 1, y: 2 }, godot.Vector2 { x: 0.5, y: 0.0 })
+    Atlas.set_tiles(atlas, tiles)
+    let friends: std.OrderedMap<str, godot.Node2D> = std.OrderedMap.new()
+    friends.insert("best", friend)
+    Atlas.set_friends(atlas, friends)
+    let lives: i64 = 0
+    for c in Atlas.friends(atlas).values() { lives += Cat.lives(c) }
+    let here = Atlas.tiles(atlas).contains(godot.Vector2i { x: 1, y: 2 }) && Atlas.tiles(atlas).keys()[0] == godot.Vector2i { x: 1, y: 2 }
+    let back = Atlas.call_same_prices(atlas, prices)
+    let cats = Atlas.call_same_friends(atlas, friends)
+    "${back.keys()} ${back.values()} $lives $here ${cats.len()} ${Atlas.call_count(atlas, prices)} ${Atlas.lures(atlas).len()}"
+}
+priv fn entry(key: str, value: godot.Variant) -> godot.Dictionary {
+    let out = godot.Dictionary.new()
+    out.set(key, value)
+    out
+}
+pub fn Atlas.tell(mut s: Atlas, me: godot.Node2D, cat: Option<godot.Node2D>) needs { godot.Godot } {
+    let friends = entry("best", godot.Variant.Object { value: one(cat).as_object() })
+    let _ = me.as_object().emit_signal("noted", [godot.Variant.Dictionary { value: friends }, godot.Variant.Dictionary { value: entry("oats", whole(4)) }, godot.Variant.Dictionary { value: entry("b", text("b")) }])
+}
+pub fn Atlas.count(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<str, i64>) -> i64 {
+    s.steps += 1
+    it.len().to_i64()
+}
+pub fn Atlas.count_parts(mut s: Atlas, me: godot.Node2D, it: std.OrderedMap<i64, f64>) -> i64 {
+    s.steps += 1
+    it.len().to_i64()
+}
+pub fn Atlas.start(mut s: Atlas, me: godot.Node2D, prices: std.OrderedMap<str, i64>) needs { godot.Godot } { Atlas.start_sum(me, prices) }
+/// On another thread.
+pub fn Atlas.sum(prices: std.OrderedMap<str, i64>) -> (std.OrderedMap<i64, f64>, std.OrderedMap<godot.Vector2i, str>) {
+    let parts: std.OrderedMap<i64, f64> = std.OrderedMap.new()
+    let names: std.OrderedMap<godot.Vector2i, str> = std.OrderedMap.new()
+    for (name, price) in prices.entries() {
+        parts.insert(price, price.to_f64() / 2.0)
+        names.insert(godot.Vector2i { x: price.to_i32(), y: 0 }, name.clone())
+    }
+    (parts, names)
+}
+pub fn Atlas.sum_done(mut s: Atlas, me: godot.Node2D, parts: std.OrderedMap<i64, f64>, names: std.OrderedMap<godot.Vector2i, str>) needs { godot.Godot } {
+    Atlas.set_parts(me, parts)
+    let prices: std.OrderedMap<str, i64> = std.OrderedMap.new()
+    for (at, name) in names.entries() { prices.insert(name.clone(), at.x.to_i64()) }
+    Atlas.set_prices(me, prices)
+    let _ = me.as_object().emit_signal("summed", [me.as_object().get("parts")])
+}
+// Each of these has to end at the mistake.
+priv fn best(it: Option<godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> {
+    let out: std.OrderedMap<str, godot.Node2D> = std.OrderedMap.new()
+    out.insert("best", one(it))
+    out
+}
+pub fn Atlas.give_wrong(mut s: Atlas, me: godot.Node2D, it: Option<godot.Node2D>) -> std.OrderedMap<str, godot.Node2D> { s.steps += 1; best(it) }
+pub fn Atlas.set_wrong(mut s: Atlas, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } { s.steps += 1; Atlas.set_friends(me, best(it)) }
+pub fn Atlas.tell_wrong(mut s: Atlas, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    s.steps += 1
+    Atlas.tell(mut s, me, it)
+}
+pub fn Atlas.ask_wrong(mut s: Atlas, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    s.steps += 1
+    let other = Atlas.make()
+    me.as_node().add_child(other.as_node())
+    let _ = Atlas.call_same_friends(other, best(it))
+    s.steps += 1
+}
+
 @derive(Copy)
 pub struct Lure { power: i64 = 2 }
 pub fn Lure.new() -> Lure { Lure { } }

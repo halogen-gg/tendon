@@ -32,7 +32,7 @@ Status: in 1.8.0. Any type in nodes.json can be a class of the game's own.
 - **From Godot, nothing new checks it.** The runtime already refuses an object of the wrong class by the name in nodes.json.
 - **From Blood, the generated code asks `is_class`** when an object goes into a property or a list, or is a method's result, because Blood
   can't tell a `Flock` from another `Node2D`. A mistake ends the callback. A freed object is let through, and is nothing to Godot.
-- **Signals aren't checked**, except for [typed arrays](0004-nodes.md#arrays-and-dictionaries). Godot doesn't check their arguments either,
+- **Signals aren't checked**, except for [typed arrays and dictionaries](0004-nodes.md#arrays-and-dictionaries). Godot doesn't check their arguments either,
   whoever emits them.
 - **Not for jobs**, which get no objects at all.
 

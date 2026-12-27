@@ -128,6 +128,12 @@ priv fn variant_type(known: CallbackFile, ty: str, what: str) -> str fails { Gen
                 if item == "" || (!any(VALUES, item) && known.above(item).is_empty()) { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
                 return "ARRAY"
             }
+            if ty.starts_with(MAP) {
+                let (key, value) = pair_of(ty)
+                if key == "" || (value != "Variant" && !any(VALUES, value) && known.above(value).is_empty()) { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
+                if !any(PLAIN, key) && !any(["bool", "int", "float", "String"], key) { fail GenError.Unsupported { why: "$what has type $ty, but $key can't be a key. Use text, numbers or value types" } }
+                return "DICTIONARY"
+            }
             if known.above(ty).is_empty() { fail GenError.Unsupported { why: "$what has unknown type \"$ty\"" } }
             "OBJECT"
         }
@@ -141,7 +147,20 @@ pub fn list_item(ty: str) -> str {
     let item = ty[LIST.len()..ty.len() - 1].clone()
     if is_identifier(item) { item } else { "" }
 }
-/// Godot's types by number, from 1, as far as an array can say that it holds them. An object is 24.
+const MAP: str = "Dictionary["
+/// What the keys and values of a dictionary in nodes.json are, for `Dictionary[String, int]`. Empty for any other type.
+pub fn pair_of(ty: str) -> (str, str) {
+    if !ty.starts_with(MAP) || !ty.ends_with("]") { return ("", "") }
+    let inside = ty[MAP.len()..ty.len() - 1].clone()
+    let parts = std.text.split(inside, ",")
+    if parts.len() != 2 { return ("", "") }
+    let value = if parts[1].starts_with(" ") { parts[1][1..parts[1].len()].clone() } else { parts[1].clone() }
+    if is_identifier(parts[0]) && is_identifier(value) { (parts[0].clone(), value) } else { ("", "") }
+}
+/// The type of what an array or dictionary holds, apart from its keys. Empty for any other type.
+priv fn held(ty: str) -> str { if list_item(ty) != "" { list_item(ty) } else { pair_of(ty).1 } }
+
+/// Godot's types by number, from 1, as far as an array or dictionary can say that it holds them. An object is 24.
 const VALUES: [str; 38] = [
     "bool", "int", "float", "String", "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i",
     "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "", "", "RID", "", "", "", "Dictionary", "Array",
@@ -149,20 +168,25 @@ const VALUES: [str; 38] = [
     "PackedVector2Array", "PackedVector3Array", "PackedColorArray", "PackedVector4Array",
 ]
 const AN_OBJECT: u64 = 24
-/// What the runtime gets to know about a type besides its kind: the class of an object, and for an array what it holds,
-/// as `2:int`.
+/// What the runtime gets to know about a type besides its kind: the class of an object, and what an array or dictionary holds,
+/// as `2:int` or `4:String;2:int`.
 priv fn details(ty: str, kind: str) -> str {
     if kind == "OBJECT" { return ty.clone() }
-    let item = list_item(ty)
-    if item == "" { return "" }
-    let number = AN_OBJECT
-    for i in 0..VALUES.len() { if VALUES[i] == item { number = i + 1 } }
-    "$number:$item"
+    let (key, value) = pair_of(ty)
+    if key != "" { return "${numbered(key)};${numbered(value)}" }
+    if list_item(ty) == "" { "" } else { numbered(list_item(ty)) }
 }
+priv fn number_of(ty: str) -> u64 {
+    if ty == "Variant" { return 0 }
+    for i in 0..VALUES.len() { if VALUES[i] == ty { return i + 1 } }
+    AN_OBJECT
+}
+priv fn numbered(ty: str) -> str { "${number_of(ty)}:$ty" }
 
 /// The items of the list `from`, which are Variants of the right type.
 priv fn items_in(known: CallbackFile, item: str, from: str) -> str {
     let (_, case) = in_blood(known, item)
+    if case == "" { return from.clone() }
     if case == "Object" { return "godot.${known.engine_of(item).0}.from_array($from)" }
     "[${from_variant(known, item, "x")} for x in $from]"
 }
@@ -179,23 +203,38 @@ priv fn is_plain_item(item: str) -> bool { any(PLAIN, item) || item == "int" || 
 
 /// `read_argument` and `write_result` for the types of nodes.json.
 priv fn take(known: CallbackFile, ty: str, i: u64) -> str {
-    let item = list_item(ty)
-    if item == "" { return read_argument(ty, i) }
-    if is_plain_item(item) { return "godot_runtime.arg_plain_list<${in_blood(known, item).0}>(e, args, $i, c\"${details(ty, "ARRAY")}\")" }
-    let list = "godot_runtime.arg_list(e, args, $i, c\"${details(ty, "ARRAY")}\")"
+    let (key, value) = pair_of(ty)
+    if key != "" { return "godot.pairs(${take_items(known, key, "part", "$i, true")}, ${take_items(known, value, "part", "$i, false")})" }
+    if list_item(ty) == "" { read_argument(ty, i) } else { take_items(known, list_item(ty), "list", "$i") }
+}
+/// The items of an array, or the keys or values of a dictionary.
+priv fn take_items(known: CallbackFile, item: str, from: str, which: str) -> str {
+    let holds = "c\"${numbered(item)}\""
+    if is_plain_item(item) { return "godot_runtime.arg_plain_$from<${in_blood(known, item).0}>(e, args, $which, $holds)" }
+    let list = "godot_runtime.arg_$from(e, args, $which, $holds)"
     if in_blood(known, item).1 != "Object" { return items_in(known, item, list) }
     // The runtime has looked at the classes.
     "[godot.${known.engine_of(item).0}.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in $list]"
 }
 priv fn give(known: CallbackFile, ty: str, value: str) -> str {
-    let item = list_item(ty)
-    if item == "" { return write_result(ty, value) }
-    if is_plain_item(item) { return "godot_runtime.ret_plain_list<${in_blood(known, item).0}>(e, ret, $value, c\"${details(ty, "ARRAY")}\")" }
-    let list = if in_blood(known, item).1 == "Object" {
+    let (key, item) = pair_of(ty)
+    if key != "" {
+        let keys = give_items(known, key, "put", "part", "at", "made.keys()")
+        let values = give_items(known, item, "put", "part", "at + 8", "made.values()")
+        return "{ let made = $value; let at = godot_runtime.new_pairs(e); $keys; $values; godot_runtime.ret_pairs(e, ret, at, c\"${details(ty, "DICTIONARY")}\") }"
+    }
+    if list_item(ty) == "" { write_result(ty, value) } else { give_items(known, list_item(ty), "ret", "list", "ret", value) }
+}
+priv fn give_items(known: CallbackFile, item: str, how: str, what: str, to: str, value: str) -> str {
+    let holds = "c\"${numbered(item)}\""
+    if is_plain_item(item) { return "godot_runtime.${how}_plain_$what<${in_blood(known, item).0}>(e, $to, $value, $holds)" }
+    let list = match in_blood(known, item).1 {
         // A class of the sound thread has no way to ask the engine. The runtime leaves out what is gone.
-        "[godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in $value]"
-    } else { items_out(known, item, value) }
-    "godot_runtime.ret_list(e, ret, $list, c\"${details(ty, "ARRAY")}\")"
+        "Object" => "[godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in $value]",
+        "" => value.clone(),
+        _ => items_out(known, item, value),
+    }
+    "godot_runtime.${how}_$what(e, $to, $list, $holds)"
 }
 
 priv fn check_type(known: CallbackFile, ty: str, callback: str) fails { GenError } {
@@ -442,7 +481,8 @@ priv fn method_shape(m: NodeMethod) -> str {
     let out = "("
     if m.arguments is .Some(args) { for a in args { out.push("${a.ty},") } }
     out.push(") ${m.returns ?? ""}")
-    out
+    // `Dictionary[String,int]` is the same.
+    out.replace(" ", "")
 }
 
 /// A member can't have the name of another one, in its class or above it.
@@ -524,12 +564,12 @@ priv fn accessor(known: CallbackFile, c: NodeClass, engine: str, p: NodeProperty
         get = "$me.kept_${packed_name(p.ty)}($number, \"${p.name}\")"
         set = "$me.keep_${packed_name(p.ty)}($number, \"${p.name}\", value)"
     }
-    let holds = list_item(p.ty)
+    let holds = held(p.ty)
     if holds != "" {
         ty = in_blood(known, p.ty).0
         get = from_variant(known, p.ty, "$me.get(\"${p.name}\")")
         set = "$me.set(\"${p.name}\", ${to_variant(known, p.ty, "value")})"
-        if known.engine_of(holds).1 { set = "for x in value { ${stay(holds, "x.as_object()", "c\"$owner.set_${p.name}\"")} }\n    $set" }
+        if known.engine_of(holds).1 { set = "for x in value${if pair_of(p.ty).0 == "" { "" } else { ".values()" }} { ${stay(holds, "x.as_object()", "c\"$owner.set_${p.name}\"")} }\n    $set" }
     }
     if kind == "OBJECT" {
         let (engine_type, own) = known.engine_of(p.ty)
@@ -563,9 +603,9 @@ priv fn share_home(c: NodeClass, needed: bool, others: bool, mut home: str) fail
 /// `Array`, `Dictionary` or `Variant` can hold one.
 priv fn check_job_type(known: CallbackFile, ty: str, what: str) fails { GenError } {
     let _ = variant_type(known, ty, what)?
-    let single = if list_item(ty) == "" { ty.clone() } else { list_item(ty) }
+    let single = if held(ty) == "" { ty.clone() } else { held(ty) }
     if !any(PLAIN, single) && packed_item(ty) == "" && !any(["bool", "int", "float", "String"], single) {
-        fail GenError.Unsupported { why: "$what has type $ty, which can't go to another thread. Use numbers, text, value types, arrays that say they hold those, and packed arrays" }
+        fail GenError.Unsupported { why: "$what has type $ty, which can't go to another thread. Use numbers, text, value types, arrays and dictionaries that say they hold those, and packed arrays" }
     }
 }
 
@@ -579,10 +619,12 @@ priv fn owner_of(state: str) -> str {
 priv fn in_blood(known: CallbackFile, ty: str) -> (str, str) {
     let item = packed_item(ty)
     if item != "" { return ("Vec<$item>", ty.clone()) }
-    let holds = list_item(ty)
+    let holds = held(ty)
     if holds != "" {
         let (one, case) = in_blood(known, holds)
-        return ("Vec<${if case == "Object" { "godot.${known.engine_of(holds).0}" } else { one }}>", "Array")
+        if case == "Object" { one = "godot.${known.engine_of(holds).0}" }
+        let key = pair_of(ty).0
+        return if key == "" { ("Vec<$one>", "Array") } else { ("std.OrderedMap<${in_blood(known, key).0}, $one>", "Dictionary") }
     }
     match ty {
         "bool" => ("bool", "Bool"), "int" => ("i64", "Int"), "float" => ("f64", "Float"), "String" => ("str", "Text"),
@@ -595,6 +637,8 @@ priv fn in_blood(known: CallbackFile, ty: str) -> (str, str) {
 priv fn to_variant(known: CallbackFile, ty: str, name: str) -> str {
     let (_, case) = in_blood(known, ty)
     if case == "" { return "$name.clone()" }
+    let (key, value_type) = pair_of(ty)
+    if key != "" { return "godot.Variant.Dictionary { value: godot.Dictionary.of(${items_out(known, key, "$name.keys()")}, ${items_out(known, value_type, "$name.values()")}) }" }
     if list_item(ty) != "" { return "godot.Variant.Array { value: ${items_out(known, list_item(ty), name)} }" }
     if case == "Object" { return "match $name { .Some(o) => godot.Variant.Object { value: ${if known.engine_of(ty).0 == "Object" { "o" } else { "o.as_object()" }} }, .None => godot.Variant.Nil }" }
     let value = if packed_item(ty) != "" || any(["String", "Array", "Dictionary"], ty) { "$name.clone()" } else { name.clone() }
@@ -606,6 +650,8 @@ priv fn to_variant(known: CallbackFile, ty: str, name: str) -> str {
 priv fn from_variant(known: CallbackFile, ty: str, from: str) -> str {
     let (blood, case) = in_blood(known, ty)
     if case == "" { return from.clone() }
+    let (key, value_type) = pair_of(ty)
+    if key != "" { return "match move $from { .Dictionary { value } => godot.pairs(${items_in(known, key, "value.keys()")}, ${items_in(known, value_type, "value.values()")}), _ => { assert false; std.OrderedMap.new() } }" }
     if list_item(ty) != "" { return "match move $from { .Array { value } => ${items_in(known, list_item(ty), "value")}, _ => { assert false; [] } }" }
     if case == "Object" {
         let (engine, _) = known.engine_of(ty)
@@ -861,10 +907,11 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                     kind = variant_type(known, ty, "result of $what")?
                     class = details(ty, kind)
                     let result = call.clone()
-                    let holds = list_item(ty)
+                    let holds = held(ty)
                     if holds != "" && known.engine_of(holds).1 {
-                        if !any_text(leaving, ty) { leaving.push(ty.clone()) }
-                        result = "stay_all_$holds($call, c\"${owner_of(c.state)}.${m.name}\")"
+                        let one = if list_item(ty) == "" { "$MAP$holds" } else { ty.clone() }
+                        if !any_text(leaving, one) { leaving.push(one) }
+                        result = "stay_${if list_item(ty) == "" { "in" } else { "all" }}_$holds($call, c\"${owner_of(c.state)}.${m.name}\")"
                     }
                     if known.engine_of(ty).1 {
                         if !any_text(leaving, ty) { leaving.push(ty.clone()) }
@@ -897,8 +944,8 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                 let object = kind == "OBJECT"
                 let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY"], kind) || packed_item(p.ty) != ""
                 let class = details(p.ty, kind)
-                let holds = list_item(p.ty)
-                let holds_object = holds != "" && !any(VALUES, holds)
+                let holds = held(p.ty)
+                let holds_object = holds != "" && number_of(holds) == AN_OBJECT
                 let one = if holds_object { holds.clone() } else { p.ty.clone() }
                 let kinds = known.above(one)
                 if (object || holds_object) && !any_text(kinds, "Resource") && !any_text(kinds, "Node") { fail GenError.Unsupported { why: "$what has type ${p.ty}, but only a Resource or a Node can be ${if object { "a property" } else { "in one" }}" } }
@@ -930,10 +977,17 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                     hint = p.ty.clone()
                 }
                 if holds != "" {
-                    // As Godot's own classes say it. But a scene only stores nodes of an array that says it as a script does.
+                    // As Godot's own classes say it. But a scene only stores nodes of an array that says it as a script does, and
+                    // the inspector only knows a dictionary with values of any type that way.
                     let nodes = holds_object && !any_text(kinds, "Resource")
                     shown = if nodes { "23" } else { "31" }
-                    hint = if holds_object { "$AN_OBJECT/${if nodes { "34" } else { "17" }}:$holds" } else { holds.clone() }
+                    let one = "$AN_OBJECT/${if nodes { "34" } else { "17" }}:$holds"
+                    hint = if holds_object { one.clone() } else { holds.clone() }
+                    let key = pair_of(p.ty).0
+                    if key != "" {
+                        shown = "23"
+                        hint = "${number_of(key)}:;${if holds_object { one } else { "${number_of(holds)}:" }}"
+                    }
                 }
                 if kept && family.threads == 2 { fail GenError.Unsupported { why: "${c.name} has the property ${p.name}. Its methods run on other threads, where only numbers and plain values can be used" } }
                 let functions = if kept || family.threads != 0 { "functions" } else { "plain" }
@@ -1073,6 +1127,12 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
         out.push("\npriv fn object_$name(id: u64) -> Option<godot.${known.engine_of(name).0}> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.${known.engine_of(name).0}.from_id(id)) } }\n")
     }
     for name in leaving {
+        if name.starts_with(MAP) {
+            let holds = name[MAP.len()..name.len()].clone()
+            let (engine_type, _) = known.engine_of(holds)
+            out.push("\npriv fn stay_in_$holds<K: std.Clone>(map: std.OrderedMap<K, godot.$engine_type>, what: std.ffi.CStr) -> std.OrderedMap<K, godot.$engine_type> needs { godot.Godot } {\n    for x in map.values() { ${stay(holds, if engine_type == "Object" { "x" } else { "x.as_object()" }, "what")} }\n    map.clone()\n}\n")
+            continue
+        }
         let holds = list_item(name)
         let (engine_type, _) = known.engine_of(if holds == "" { name } else { holds })
         if holds != "" {
@@ -1084,11 +1144,11 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
     NodeCode { entry: out, properties: if accessors == "" { "" } else { "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $home\n$accessors" } }
 }
 
-/// Whether a method of the game takes an array that says what it holds.
+/// Whether a method of the game takes an array or dictionary that says what it holds.
 priv fn takes_lists(file: NodeFile) -> bool {
     for c in file.classes {
         let .Some(list) = c.methods else { continue }
-        for m in list { if m.arguments is .Some(args) { for a in args { if list_item(a.ty) != "" { return true } } } }
+        for m in list { if m.arguments is .Some(args) { for a in args { if held(a.ty) != "" { return true } } } }
     }
     false
 }

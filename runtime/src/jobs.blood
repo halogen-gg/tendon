@@ -189,9 +189,9 @@ priv fn new_job(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Un
     job
 }
 
-/// Copies its arrays. Godot shares them, so a script could change one while the worker reads it.
+/// Copies its arrays and dictionaries. Godot shares them, so a script could change one while the worker reads it.
 priv fn own_lists(rt: Runtime, m: MethodRecord, job: u64) needs { std.Unsafe, godot.raw.Calls } {
-    for i in 0..m.count { if m.types[i] == godot.raw.VARIANT_TYPE_ARRAY && m.wanted[i] != 0 { godot.retype(rt.user(), cell_at(job, i), m.wanted[i]) } }
+    for i in 0..m.count { if is_typed(m.types[i], m.wanted[i]) { godot.retype(rt.user(), cell_at(job, i), m.wanted[i]) } }
 }
 
 /// Puts a job at the end of the list.
