@@ -23,6 +23,18 @@ wrong name or type in any of these was only noticed when the game ran, or not at
 - **The class is checked first.** Without that, another object that happens to have a method of that name would answer.
 - **The node is the class of Godot's**, not a type of its own for each class. That is what `me`, `cast` and lists of nodes use.
 
+## Classes as types
+
+Status: after 1.7.0. Any type in nodes.json can be a class of the game's own.
+
+- **Godot gets the class, Blood the one of Godot's that it extends**, for the reason above. So a game that changes a type from
+  `Resource` to `Evening` changes no Blood code.
+- **From Godot, nothing new checks it.** The runtime already refuses an object of the wrong class by the name in nodes.json.
+- **From Blood, the generated code asks `is_class`** when an object goes into a property or a list, or is a method's result, because Blood
+  can't tell a `Flock` from another `Node2D`. A mistake ends the callback. A freed object is let through, and is nothing to Godot.
+- **Signals aren't checked.** Godot doesn't check their arguments either, whoever emits them.
+- **Not for jobs**, which get no objects at all.
+
 ## What it costs
 
 Ns for each, from another Blood node, in an exported game. Median of 21 runs of 20,000:

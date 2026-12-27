@@ -67,6 +67,8 @@ pub fn Tally.next(mut t: Tally, me: godot.RefCounted) -> i64 { t.count += 1; t.c
 pub struct Hum { loud: f64 = 0.0 }
 pub fn Hum.new() -> Hum { Hum { } }
 pub fn Hum.mix(mut h: Hum, scale: f64, frames: i64) -> Vec<godot.AudioFrame> { [] }
+/// Checked while the lock of such a class is held.
+pub fn Hum.give(mut h: Hum, it: Option<godot.RefCounted>) -> Option<godot.RefCounted> { h.loud = 5.0; it }
 pub fn Hum.louder(mut h: Hum, by: f64) -> f64 { h.loud = h.loud + by; h.loud }
 
 /// Leaves everything where it is.
@@ -192,3 +194,52 @@ pub fn Keeper.call_failing_quietly(mut k: Keeper, me: godot.Node, beast: Option<
     Beast.call_fail_quietly(one(beast))
     k.steps += 1
 }
+
+/// Uses the other classes as types: listed after it, its own, and some that aren't nodes.
+@derive(Copy)
+pub struct Nest { steps: i64 = 0 }
+pub fn Nest.new() -> Nest { Nest { } }
+pub fn Nest.same_cat(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> Option<godot.Node2D> { it }
+pub fn Nest.same_nest(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> Option<godot.Node2D> { it }
+pub fn Nest.same_lure(mut n: Nest, me: godot.Node2D, it: Option<godot.Resource>) -> Option<godot.Resource> { it }
+pub fn Nest.same_tally(mut n: Nest, me: godot.Node2D, it: Option<godot.RefCounted>) -> Option<godot.RefCounted> { it }
+pub fn Nest.same_thing(mut n: Nest, me: godot.Node2D, it: Option<godot.Object>) -> Option<godot.Object> { it }
+/// Uses what it keeps, and calls another nest.
+pub fn Nest.ask(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    let (.Some(other), .Some(cat), .Some(lure)) = (it, Nest.cat(me), Nest.lure(me)) else { return "nothing" }
+    let back = match Nest.call_same_cat(other, .Some(cat)) { .Some(c) => Cat.lives(c), .None => -1 }
+    Nest.set_cat(other, .Some(cat))
+    Nest.set_next(me, .Some(other))
+    "$back ${Lure.power(lure)} ${Nest.cat(other) is .Some(_)} ${Nest.call_same_cat(other, .None) is .None}"
+}
+/// Keeps the cat twice, and gives the number it has then.
+pub fn Nest.fill(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> i64 needs { godot.Godot } {
+    let .Some(cat) = it else { return -1 }
+    Nest.set_cats(me, [cat, cat])
+    let lives: i64 = 0
+    for c in Nest.cats(me) { lives += Cat.lives(c) }
+    lives
+}
+pub fn Nest.tell(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    if it is .Some(cat) { let _ = me.as_object().emit_signal("found", [godot.Variant.Object { value: cat.as_object() }]) }
+}
+// Each of these has to end at the mistake too.
+pub fn Nest.give_wrong(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> Option<godot.Node2D> { n.steps += 1; it }
+pub fn Nest.set_wrong(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } { n.steps += 1; Nest.set_cat(me, it) }
+pub fn Nest.keep_wrong(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } { n.steps += 1; Nest.set_cats(me, [one(it)]) }
+pub fn Nest.ask_wrong(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    n.steps += 1
+    let other = Nest.make()
+    me.as_node().add_child(other.as_node())
+    let _ = Nest.call_same_cat(other, it)
+    n.steps += 1
+}
+/// A freed object isn't of any class, and Godot gets nothing.
+pub fn Nest.give_gone(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -> Option<godot.Node2D> needs { godot.Godot } {
+    if it is .Some(cat) { let _ = cat.as_object().call("free") }
+    it
+}
+
+@derive(Copy)
+pub struct Lure { power: i64 = 2 }
+pub fn Lure.new() -> Lure { Lure { } }

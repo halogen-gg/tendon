@@ -4,11 +4,13 @@
 
 ## Unreleased
 
+- New: properties, lists, signals and methods can have [your own classes as types](docs/getting-started.md#your-own-classes-as-types), so the
+  inspector only offers those. If you change a type to one, the Blood code stays as it is
 - Fixed: resources and other reference-counted objects that a node used while it got the result of a [job](docs/getting-started.md#jobs)
   were only let go of when Blood code ran again. If the game quit before that, they were never freed
 - Fixed: when the window of [`examples/starlings`](examples/starlings) was closed while the birds could be heard, their sound was never freed.
   If your game has a sound written in Blood, [do the same](docs/getting-started.md#callbacks-on-other-threads)
-- The [limits](docs/support.md#limits) now say that Blood code can't call C code and which types your classes can't use
+- The [limits](docs/support.md#limits) now say that Blood code can't call C code, and which types your classes can't use
 
 ## 1.7.0
 

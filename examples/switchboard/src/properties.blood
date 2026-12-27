@@ -19,6 +19,7 @@ pub fn Puzzle.next(me: godot.Resource) -> Option<godot.Resource> needs { godot.G
     match me.as_object().get("next") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Puzzle.set_next(me: godot.Resource, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Puzzle", c"Puzzle.set_next") }
     me.as_object().set("next", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
@@ -110,6 +111,7 @@ pub fn Board.puzzle(me: godot.Control) -> Option<godot.Resource> needs { godot.G
     match me.as_object().get("puzzle") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Board.set_puzzle(me: godot.Control, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Puzzle", c"Board.set_puzzle") }
     me.as_object().set("puzzle", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
@@ -117,6 +119,7 @@ pub fn Board.scores(me: godot.Control) -> Option<godot.Resource> needs { godot.G
     match me.as_object().get("scores") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Board.set_scores(me: godot.Control, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Scores", c"Board.set_scores") }
     me.as_object().set("scores", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 

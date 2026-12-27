@@ -38,6 +38,39 @@ func _ready() -> void:
 	same(keeper.others(), [6, 6, 8, 8, 0.75, 0.75], "classes that aren't nodes work too")
 	same(keeper.steps, 0, "nothing of this changed the keeper")
 
+	# The classes as types.
+	var nest := TendonNest.new()
+	var other := TendonNest.new()
+	var lure := TendonLure.new()
+	var tally := TendonTally.new()
+	var thing := TendonThing.new()
+	check(nest.same_cat(cat) == cat and nest.same_cat(null) == null, "a class listed later is a type")
+	check(nest.same_nest(other) == other and nest.same_nest(nest) == nest, "and so is the class itself")
+	check(nest.same_lure(lure) == lure and nest.same_tally(tally) == tally and nest.same_thing(thing) == thing, "and those that aren't nodes")
+	check(tally.get_reference_count() == 1, "without keeping a reference", tally.get_reference_count())
+	same(nest.ask(other), "nothing", "such a property starts empty")
+	nest.cat = cat
+	nest.lure = lure
+	same(nest.ask(other), "9 2 true true", "Blood passes them on, reads them and stores them")
+	check(nest.next == other and other.cat == cat and nest.lure == lure, "and scripts see what it stored")
+	same(nest.fill(cat), 18, "a list keeps them")
+	var found := []
+	nest.found.connect(func(it: TendonCat) -> void: found.append(it))
+	nest.tell(cat)
+	same(found, [cat], "a signal has them")
+	var said := {}
+	for p in nest.get_property_list():
+		said[p.name] = [p.class_name, p.hint, p.hint_string]
+	same([said.cat, said.next, said.lure], [[&"TendonCat", PROPERTY_HINT_NODE_TYPE, "TendonCat"], [&"TendonNest", PROPERTY_HINT_NODE_TYPE, "TendonNest"], [&"TendonLure", PROPERTY_HINT_RESOURCE_TYPE, "TendonLure"]], "the inspector knows the class")
+	for m in nest.get_method_list():
+		if m.name == "same_cat":
+			same([m.args[0].class_name, m.return.class_name], [&"TendonCat", &"TendonCat"], "and so does a script")
+	check($Nest.cat == $Nest/Cat and $Nest.next == null and $Nest.lure.power == 5, "a scene stores them", [$Nest.cat, $Nest.lure])
+	var hum := TendonHum.new()
+	check(hum.give(tally) == tally and hum.loud == 5.0, "a class of the sound thread gives one")
+	hum.loud = 0.5
+	check(nest.give_gone(TendonCat.new()) == null, "a freed one is nothing")
+
 	print("mistakes start")
 	printerr("mistakes start")
 	var plain := Node2D.new()
@@ -60,7 +93,17 @@ func _ready() -> void:
 	attempt(keeper, "read_gone", [TendonBeast.new()])
 	same(keeper.steps, 0, "a freed node ends the callback")
 	same(keeper.steps_twice(), 0, "and the keeper still works")
-	for node: Node in [keeper, beast, cat, plain]:
+	for wrong: Node in [beast, plain]:
+		attempt(nest, "same_cat", [wrong])
+		nest.set("cat", wrong)
+		check(nest.cat == cat, "%s: a script can't store another class" % wrong.get_class(), nest.cat)
+		for method in ["give_wrong", "set_wrong", "keep_wrong", "ask_wrong"]:
+			attempt(nest, method, [wrong])
+			same([nest.steps, nest.cat], [0, cat], "%s: another class ends the callback, %s" % [method, wrong.get_class()])
+	same(nest.fill(cat), 18, "and the nest still works")
+	attempt(hum, "give", [lure])
+	same([hum.loud, hum.louder(0.25)], [0.5, 0.75], "one of the sound thread can also be used after such a mistake")
+	for node: Object in [keeper, beast, cat, plain, nest, other, thing]:
 		node.free()
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)

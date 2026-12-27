@@ -13,7 +13,7 @@
         { "name": "hawk_speed", "type": "float", "range": "0,600,10" },
         { "name": "wind", "type": "Vector2" },
         { "name": "roost", "type": "Vector2" },
-        { "name": "next", "type": "Resource" }
+        { "name": "next", "type": "Evening" }
       ]
     },
     {
@@ -103,8 +103,8 @@
       "properties": [
         { "name": "first", "type": "String", "files": "*.tres" },
         { "name": "save_to", "type": "String", "default": "user://records.tres" },
-        { "name": "evening", "type": "Resource" },
-        { "name": "records", "type": "Resource" },
+        { "name": "evening", "type": "Evening" },
+        { "name": "records", "type": "Records" },
         { "name": "left", "type": "float" }
       ],
       "methods": [

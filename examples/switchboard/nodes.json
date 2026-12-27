@@ -9,7 +9,7 @@
         { "name": "title", "type": "String", "default": "Untitled" },
         { "name": "rows", "type": "PackedStringArray" },
         { "name": "par", "type": "int", "range": "1,99,1" },
-        { "name": "next", "type": "Resource" }
+        { "name": "next", "type": "Puzzle" }
       ]
     },
     {
@@ -41,8 +41,8 @@
         { "name": "first", "type": "String", "files": "*.tres" },
         { "name": "lamp", "type": "PackedScene" },
         { "name": "save_to", "type": "String", "default": "user://scores.tres" },
-        { "name": "puzzle", "type": "Resource" },
-        { "name": "scores", "type": "Resource" },
+        { "name": "puzzle", "type": "Puzzle" },
+        { "name": "scores", "type": "Scores" },
         { "name": "moves", "type": "int" }
       ],
       "methods": [

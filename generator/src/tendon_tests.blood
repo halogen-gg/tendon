@@ -618,7 +618,7 @@ test "a class can keep lists of nodes" {
     assert out.contains("pub fn Level.movers(me: godot.Resource) -> Vec<godot.Node2D> needs { godot.Godot } { godot.Node2D.kept_list(me.as_object(), 0) }")
     assert out.contains("pub fn Level.set_all(me: godot.Resource, nodes: Vec<godot.Node>) needs { godot.Godot } { godot.Node.keep_list(me.as_object(), 1, nodes) }")
     assert out.contains("    rt.keep_list(0, 0)\n    rt.keep_list(0, 1)\n") && !out.contains("c\"movers\"")
-    assert listed_of("{\"name\":\"x\",\"type\":\"Resource\"}") == "refused: list Level.x has type Resource, but a list can only keep nodes of a class of Godot's"
+    assert listed_of("{\"name\":\"x\",\"type\":\"Resource\"}") == "refused: list Level.x has type Resource, but a list can only keep nodes"
     assert listed_of("{\"name\":\"x\",\"type\":\"Node3D\"}").starts_with("refused: list Level.x has type Node3D")
     assert listed_of("{\"name\":\"par\",\"type\":\"Node\"}") == "refused: Level has two members called par"
     assert listed_of("{\"name\":\"x y\",\"type\":\"Node\"}").starts_with("refused: list of Level \"x y\"")
@@ -719,6 +719,36 @@ test "mistakes with those functions are explained" {
     }
     let two = OTHERS.replace("]}]}", "]},{\"name\":\"Cat\",\"parent\":\"Node\",\"state\":\"other.Cat\"}]}")
     assert jobs_of(two) == "refused: Cat is in another namespace than the classes before it. With \"functions\", put all states in one namespace"
+}
+
+/// Classes with each other as types. `Den` comes first and has one that comes later, and itself.
+const EACH_OTHER: str = r#"{"functions":true,"classes":[
+{"name":"Den","parent":"Node2D","state":"game.Den","properties":[{"name":"wolf","type":"Wolf"},{"name":"next","type":"Den"}],"lists":[{"name":"pack","type":"Wolf"}],
+"methods":[{"name":"find","arguments":[{"name":"by","type":"Wolf"}],"returns":"Wolf"}],"signals":[{"name":"left","arguments":[{"name":"who","type":"Wolf"}]}]},
+{"name":"Beast","parent":"Node2D","state":"game.Beast"},{"name":"Wolf","parent":"Beast","state":"game.Wolf"}]}"#
+
+test "a class of the game's own can be a type" {
+    let out = jobs_of(EACH_OTHER)
+    // Godot gets the class, and Blood the one of Godot's that it extends.
+    assert out.contains("rt.add_property(0, c\"wolf\", godot.raw.VARIANT_TYPE_OBJECT, c\"Wolf\", 34, c\"Wolf\"") && out.contains("c\"Den\", 34, c\"Den\"")
+    assert out.contains("rt.add_argument(c\"by\", godot.raw.VARIANT_TYPE_OBJECT, c\"Wolf\")") && out.contains("rt.add_argument(c\"who\", godot.raw.VARIANT_TYPE_OBJECT, c\"Wolf\")")
+    assert out.contains("priv fn object_Wolf(id: u64) -> Option<godot.Node2D> needs") && !out.contains("godot.Wolf") && !out.contains("godot.Den")
+    assert out.contains("pub fn Den.wolf(me: godot.Node2D) -> Option<godot.Node2D> needs")
+    assert out.contains("pub fn Den.call_find(node: godot.Node2D, by: Option<godot.Node2D>) -> Option<godot.Node2D> needs")
+    // What leaves Blood is checked.
+    assert out.contains("    if value is .Some(o) { o.as_object().must_stay(\"Wolf\", c\"Den.set_wolf\") }\n")
+    assert out.contains("match stay_Wolf(game.Den.find(mut s, me, object_Wolf(godot_runtime.arg_object(e, args, 0))), c\"Den.find\") {")
+    assert out.contains("    if o is .Some(it) { it.as_object().must_stay(\"Wolf\", what) }\n")
+    assert out.contains("    for n in nodes { n.as_object().must_stay(\"Wolf\", c\"Den.set_pack\") }\n")
+    assert !jobs_of(OTHERS).contains("must_stay")
+}
+
+test "mistakes with such types are explained" {
+    assert jobs_of(EACH_OTHER.replace("\"by\",\"type\":\"Wolf\"", "\"by\",\"type\":\"Wolff\"")) == "refused: argument by of method Den.find has unknown type \"Wolff\""
+    assert jobs_of(EACH_OTHER.replace("\"parent\":\"Beast\"", "\"parent\":\"Object\"")) == "refused: property Den.wolf has type Wolf, but only a Resource or a Node can be a property"
+    assert jobs_of(EACH_OTHER.replace("\"name\":\"Beast\",\"parent\":\"Node2D\"", "\"name\":\"Beast\",\"parent\":\"Wolf\"")).starts_with("refused: ")
+    let job = "\"jobs\":[{\"name\":\"plan\",\"arguments\":[{\"name\":\"it\",\"type\":\"Wolf\"}],\"returns\":\"int\"}],\"signals\""
+    assert jobs_of(EACH_OTHER.replace("\"signals\"", job)).starts_with("refused: argument it of job Den.plan has type Wolf, which can't go to another thread")
 }
 
 /// Two classes, the second one extending the first.

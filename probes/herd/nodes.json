@@ -2,6 +2,174 @@
  "functions": true,
  "classes": [
   {
+   "name": "TendonNest",
+   "parent": "Node2D",
+   "state": "herd.Nest",
+   "properties": [
+    {
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "name": "cat",
+     "type": "TendonCat"
+    },
+    {
+     "name": "next",
+     "type": "TendonNest"
+    },
+    {
+     "name": "lure",
+     "type": "TendonLure"
+    }
+   ],
+   "methods": [
+    {
+     "name": "same_cat",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonCat"
+      }
+     ],
+     "returns": "TendonCat"
+    },
+    {
+     "name": "same_nest",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonNest"
+      }
+     ],
+     "returns": "TendonNest"
+    },
+    {
+     "name": "same_lure",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonLure"
+      }
+     ],
+     "returns": "TendonLure"
+    },
+    {
+     "name": "same_tally",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonTally"
+      }
+     ],
+     "returns": "TendonTally"
+    },
+    {
+     "name": "same_thing",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonThing"
+      }
+     ],
+     "returns": "TendonThing"
+    },
+    {
+     "name": "ask",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonNest"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "fill",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonCat"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "tell",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonCat"
+      }
+     ]
+    },
+    {
+     "name": "give_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "TendonCat"
+    },
+    {
+     "name": "set_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "keep_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "ask_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "give_gone",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "TendonCat"
+      }
+     ],
+     "returns": "TendonCat"
+    }
+   ],
+   "signals": [
+    {
+     "name": "found",
+     "arguments": [
+      {
+       "name": "cat",
+       "type": "TendonCat"
+      }
+     ]
+    }
+   ],
+   "lists": [
+    {
+     "name": "cats",
+     "type": "TendonCat"
+    }
+   ]
+  },
+  {
    "name": "TendonBeast",
    "parent": "Node2D",
    "state": "herd.Beast",
@@ -339,6 +507,16 @@
       }
      ],
      "returns": "float"
+    },
+    {
+     "name": "give",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "RefCounted"
+      }
+     ],
+     "returns": "TendonTally"
     }
    ]
   },
@@ -469,6 +647,17 @@
        "type": "Node2D"
       }
      ]
+    }
+   ]
+  },
+  {
+   "name": "TendonLure",
+   "parent": "Resource",
+   "state": "herd.Lure",
+   "properties": [
+    {
+     "name": "power",
+     "type": "int"
     }
    ]
   }

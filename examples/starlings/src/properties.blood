@@ -12,6 +12,7 @@ pub fn Evening.next(me: godot.Resource) -> Option<godot.Resource> needs { godot.
     match me.as_object().get("next") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Evening.set_next(me: godot.Resource, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Evening", c"Evening.set_next") }
     me.as_object().set("next", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
@@ -253,6 +254,7 @@ pub fn Dusk.evening(me: godot.Node2D) -> Option<godot.Resource> needs { godot.Go
     match me.as_object().get("evening") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Dusk.set_evening(me: godot.Node2D, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Evening", c"Dusk.set_evening") }
     me.as_object().set("evening", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
@@ -260,6 +262,7 @@ pub fn Dusk.records(me: godot.Node2D) -> Option<godot.Resource> needs { godot.Go
     match me.as_object().get("records") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
 }
 pub fn Dusk.set_records(me: godot.Node2D, value: Option<godot.Resource>) needs { godot.Godot } {
+    if value is .Some(o) { o.as_object().must_stay("Records", c"Dusk.set_records") }
     me.as_object().set("records", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 

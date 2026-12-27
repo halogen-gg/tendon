@@ -105,6 +105,6 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- `Variant`, typed arrays, and Blood classes by name as the type of a property. Use `Array`, or the Godot class it extends.
+- `Variant` and typed arrays as the type of a property. Use `Array`.
 - Using a Blood object on another thread after the main thread has.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.

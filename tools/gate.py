@@ -58,7 +58,7 @@ RESOURCE_CHECKS = 38
 JOB_CHECKS = 36
 ANYWHERE_CHECKS = 61
 FAMILY_CHECKS = 78
-HERD_CHECKS = 37
+HERD_CHECKS = 63
 MIN_TESTS = 25
 LEVELS = ("core", "servers", "scene", "editor")
 LAUNCHES = 20
@@ -700,7 +700,8 @@ class Gate:
             self.checks(text, HERD_CHECKS)
             require(fine_at_first(text) and not left_behind(text), "Godot reported an error before the mistakes, or something was left behind")
             for message in ("This object isn't of the class that the function is for", "Godot could not make an object of this class", "already running", "Method called on a freed object",
-                            "at: Beast.age", "at: Beast.set_age", "at: Beast.call_grow", "at: Cat.call_sound", "at: Moody.make"):
+                            "at: Beast.age", "at: Beast.set_age", "at: Beast.call_grow", "at: Cat.call_sound", "at: Moody.make",
+                            "This object isn't of the class that nodes.json names", "at: Nest.give_wrong", "at: Nest.set_cat", "at: Hum.give", "at: Nest.set_cats"):
                 require(message in text, f"not reported: {message}")
         return f"{HERD_CHECKS} checks, in the editor's Godot and exported"
 

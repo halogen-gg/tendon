@@ -36,7 +36,7 @@ pub struct NodeClass {
 @derive(std.Json)
 pub struct NodeList {
     name: str
-    /// `Node` or a class of Godot's that extends it.
+    /// `Node` or a class that extends it.
     @std.Json(rename: "type") ty: str
 }
 
@@ -427,8 +427,11 @@ priv fn home_of(state: str) -> str {
     out
 }
 
+/// Blood only knows the class of Godot's, so an object for a type of the game's own is checked where it leaves Blood.
+priv fn stay(class: str, object: str, what: str) -> str { "$object.must_stay(\"$class\", $what)" }
+
 /// The two functions a game uses for a property Godot keeps.
-priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str, number: u64) -> str fails { GenError } {
+priv fn accessor(known: CallbackFile, c: NodeClass, engine: str, p: NodeProperty, kind: str, number: u64) -> str fails { GenError } {
     let parts = std.text.split(c.state, ".")
     let owner = parts[parts.len() - 1].clone()
     let me = if engine == "Object" { "me" } else { "me.as_object()" }
@@ -452,19 +455,23 @@ priv fn accessor(c: NodeClass, engine: str, p: NodeProperty, kind: str, number: 
         set = "$me.keep_${packed_name(p.ty)}($number, \"${p.name}\", value)"
     }
     if kind == "OBJECT" {
-        ty = "Option<godot.${p.ty}>"
-        get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.${p.ty}.cast(value) } else { .None }, _ => .None }"
+        let (engine_type, own) = known.engine_of(p.ty)
+        ty = "Option<godot.$engine_type>"
+        get = "match $me.get(\"${p.name}\") { .Object { value } => if value.is_alive() { godot.$engine_type.cast(value) } else { .None }, _ => .None }"
         set = "$me.set(\"${p.name}\", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })"
+        if own { set = "if value is .Some(o) { ${stay(p.ty, "o.as_object()", "c\"$owner.set_${p.name}\"")} }\n    $set" }
     }
     "\npub fn $owner.${function(p.name)}(me: godot.$engine) -> $ty needs { godot.Godot } {\n    $get\n}\npub fn $owner.set_${p.name}(me: godot.$engine, value: $ty) needs { godot.Godot } {\n    $set\n}\n"
 }
 
 /// The two functions a game uses for a list of nodes.
-priv fn list_functions(c: NodeClass, engine: str, l: NodeList, number: u64) -> str {
+priv fn list_functions(known: CallbackFile, c: NodeClass, engine: str, l: NodeList, number: u64) -> str {
     let parts = std.text.split(c.state, ".")
     let owner = parts[parts.len() - 1].clone()
     let me = if engine == "Object" { "me" } else { "me.as_object()" }
-    "\npub fn $owner.${function(l.name)}(me: godot.$engine) -> Vec<godot.${l.ty}> needs { godot.Godot } { godot.${l.ty}.kept_list($me, $number) }\npub fn $owner.set_${l.name}(me: godot.$engine, nodes: Vec<godot.${l.ty}>) needs { godot.Godot } { godot.${l.ty}.keep_list($me, $number, nodes) }\n"
+    let (ty, own) = known.engine_of(l.ty)
+    let first = if own { "\n    for n in nodes { ${stay(l.ty, "n.as_object()", "c\"$owner.set_${l.name}\"")} }\n   " } else { "" }
+    "\npub fn $owner.${function(l.name)}(me: godot.$engine) -> Vec<godot.$ty> needs { godot.Godot } { godot.$ty.kept_list($me, $number) }\npub fn $owner.set_${l.name}(me: godot.$engine, nodes: Vec<godot.$ty>) needs { godot.Godot } {$first godot.$ty.keep_list($me, $number, nodes)${if own { "\n" } else { " " }}}\n"
 }
 
 /// Functions that go in the game's own namespace can only have one.
@@ -491,32 +498,33 @@ priv fn owner_of(state: str) -> str {
 }
 
 /// A type in Blood, and the case of `godot.Variant` that holds one. `Variant` itself has none.
-priv fn in_blood(ty: str) -> (str, str) {
+priv fn in_blood(known: CallbackFile, ty: str) -> (str, str) {
     let item = packed_item(ty)
     if item != "" { return ("Vec<$item>", ty.clone()) }
     match ty {
         "bool" => ("bool", "Bool"), "int" => ("i64", "Int"), "float" => ("f64", "Float"), "String" => ("str", "Text"),
         "Array" => ("Vec<godot.Variant>", "Array"), "Variant" => ("godot.Variant", ""), "Dictionary" => ("godot.Dictionary", "Dictionary"),
-        _ => if any(PLAIN, ty) { ("godot.$ty", ty.clone()) } else { ("Option<godot.$ty>", "Object") },
+        _ => if any(PLAIN, ty) { ("godot.$ty", ty.clone()) } else { ("Option<godot.${known.engine_of(ty).0}>", "Object") },
     }
 }
 
 /// The value called `name` as a `godot.Variant`.
-priv fn to_variant(ty: str, name: str) -> str {
-    let (_, case) = in_blood(ty)
+priv fn to_variant(known: CallbackFile, ty: str, name: str) -> str {
+    let (_, case) = in_blood(known, ty)
     if case == "" { return "$name.clone()" }
-    if case == "Object" { return "match $name { .Some(o) => godot.Variant.Object { value: ${if ty == "Object" { "o" } else { "o.as_object()" }} }, .None => godot.Variant.Nil }" }
+    if case == "Object" { return "match $name { .Some(o) => godot.Variant.Object { value: ${if known.engine_of(ty).0 == "Object" { "o" } else { "o.as_object()" }} }, .None => godot.Variant.Nil }" }
     let value = if packed_item(ty) != "" || any(["String", "Array", "Dictionary"], ty) { "$name.clone()" } else { name.clone() }
     "godot.Variant.$case { value: $value }"
 }
 
 /// What the call `from` gives, as this type. Godot has checked the types, so only a script on the node that has a
 /// method of the same name can give another one.
-priv fn from_variant(ty: str, from: str) -> str {
-    let (blood, case) = in_blood(ty)
+priv fn from_variant(known: CallbackFile, ty: str, from: str) -> str {
+    let (blood, case) = in_blood(known, ty)
     if case == "" { return from.clone() }
     if case == "Object" {
-        let value = if ty == "Object" { ".Some(value)" } else { "godot.$ty.cast(value)" }
+        let (engine, _) = known.engine_of(ty)
+        let value = if engine == "Object" { ".Some(value)" } else { "godot.$engine.cast(value)" }
         return "match $from { .Object { value } => if value.is_alive() { $value } else { .None }, _ => .None }"
     }
     let other = match blood { "str" => "{ assert false; \"\" }", "godot.Dictionary" => "{ assert false; godot.Dictionary.new() }", _ => if blood.starts_with("Vec<") { "{ assert false; [] }" } else { "godot.never<$blood>()" } }
@@ -524,17 +532,17 @@ priv fn from_variant(ty: str, from: str) -> str {
 }
 
 /// Arguments of a function that `build` writes, and the values it passes on. `taken` is what it calls the node.
-priv fn pass_on(list: Option<Vec<NodeArgument>>, taken: str) -> (str, str) {
+priv fn pass_on(known: CallbackFile, list: Option<Vec<NodeArgument>>, taken: str) -> (str, str) {
     let takes = ""
     let gives = ""
     if list is .Some(args) {
         for a in args {
             let name = ident(a.name)
             if name == taken { name = "${taken}_" }
-            let (ty, _) = in_blood(a.ty)
+            let (ty, _) = in_blood(known, a.ty)
             takes.push(", $name: $ty")
             if gives != "" { gives.push(", ") }
-            gives.push(to_variant(a.ty, name))
+            gives.push(to_variant(known, a.ty, name))
         }
     }
     (takes, gives)
@@ -563,10 +571,10 @@ priv fn results_of(known: CallbackFile, job: NodeJob, what: str) -> Vec<str> fai
 }
 
 /// How the game starts a job.
-priv fn starter(c: NodeClass, engine: str, job: NodeJob) -> str {
+priv fn starter(known: CallbackFile, c: NodeClass, engine: str, job: NodeJob) -> str {
     let owner = owner_of(c.state)
     let me = if engine == "Object" { "me" } else { "me.as_object()" }
-    let (takes, gives) = pass_on(job.arguments, "me")
+    let (takes, gives) = pass_on(known, job.arguments, "me")
     let gets = "its result"
     if job.results is .Some(list) { gets = "its results: ${std.text.join([r.name.clone() for r in list], ", ")}" }
     let failed = if job.failed ?? false { " `${job.name}_failed` is called if either fails." } else { "" }
@@ -577,7 +585,7 @@ priv fn must_be(c: NodeClass, node: str, name: str) -> str { "$node.must_be(\"${
 
 /// How the game's classes use this one: making it, its properties in the state, and calling its methods. All go through
 /// Godot, by name, so they reach the version of the node's own class, and a node that is running refuses.
-priv fn functions_for_others(c: NodeClass, engine: str) -> str {
+priv fn functions_for_others(known: CallbackFile, c: NodeClass, engine: str) -> str {
     let owner = owner_of(c.state)
     let node = if engine == "Object" { "node" } else { "node.as_object()" }
     let made = "godot.Object.made(godot.ClassDB.singleton().instantiate(\"${c.name}\"), c\"$owner.make\")"
@@ -585,17 +593,17 @@ priv fn functions_for_others(c: NodeClass, engine: str) -> str {
     if c.properties is .Some(list) {
         for p in list {
             if in_godot(p) { continue }
-            let (ty, _) = in_blood(p.ty)
+            let (ty, _) = in_blood(known, p.ty)
             let name = function(p.name)
-            out.push("\npub fn $owner.$name(node: godot.$engine) -> $ty needs { godot.Godot } {\n    ${must_be(c, node, name)}\n    ${from_variant(p.ty, "$node.call(\"get_${p.name}\")")}\n}\n")
-            out.push("pub fn $owner.set_${p.name}(node: godot.$engine, value: $ty) needs { godot.Godot } {\n    ${must_be(c, node, "set_${p.name}")}\n    let _ = $node.call(\"set_${p.name}\", [${to_variant(p.ty, "value")}])\n}\n")
+            out.push("\npub fn $owner.$name(node: godot.$engine) -> $ty needs { godot.Godot } {\n    ${must_be(c, node, name)}\n    ${from_variant(known, p.ty, "$node.call(\"get_${p.name}\")")}\n}\n")
+            out.push("pub fn $owner.set_${p.name}(node: godot.$engine, value: $ty) needs { godot.Godot } {\n    ${must_be(c, node, "set_${p.name}")}\n    let _ = $node.call(\"set_${p.name}\", [${to_variant(known, p.ty, "value")}])\n}\n")
         }
     }
     if c.methods is .Some(list) {
         for m in list {
-            let (takes, gives) = pass_on(m.arguments, "node")
+            let (takes, gives) = pass_on(known, m.arguments, "node")
             let call = "$node.call(\"${m.name}\"${if gives == "" { "" } else { ", [$gives]" }})"
-            let (result, body) = match m.returns { .Some(ty) => (" -> ${in_blood(ty).0}", from_variant(ty, call)), .None => ("", "let _ = $call") }
+            let (result, body) = match m.returns { .Some(ty) => (" -> ${in_blood(known, ty).0}", from_variant(known, ty, call)), .None => ("", "let _ = $call") }
             out.push("\n/// Calls `${m.name}` of another node.\npub fn $owner.call_${m.name}(node: godot.$engine$takes)$result needs { godot.Godot } {\n    ${must_be(c, node, "call_${m.name}")}\n    $body\n}\n")
         }
     }
@@ -645,7 +653,8 @@ pub struct NodeCode {
     properties: str
 }
 
-pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeCode fails { GenError } {
+pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> NodeCode fails { GenError } {
+    let known = engine.with(file.classes)
     let home = ""
     let accessors = ""
     if file.classes.len() == 0 { fail GenError.Unsupported { why: "the file lists no classes" } }
@@ -660,6 +669,8 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
     let job_count: u64 = 0
     let plain = PlainArms { typed: "", get: "", set: "" }
     let objects: Vec<str> = []
+    // Classes of the game's own that a method returns.
+    let leaving: Vec<str> = []
     let class_names: Set<str> = Set.new()
     for c in file.classes { let _ = class_names.insert(c.name.clone()) }
     let families: Vec<Family> = []
@@ -764,7 +775,12 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if m.returns is .Some(ty) {
                     kind = variant_type(known, ty, "result of $what")?
                     if kind == "OBJECT" { class = ty.clone() }
-                    body = "            ${write_result(ty, call)}\n"
+                    let result = call.clone()
+                    if known.engine_of(ty).1 {
+                        if !any_text(leaving, ty) { leaving.push(ty.clone()) }
+                        result = "stay_$ty($call, c\"${owner_of(c.state)}.${m.name}\")"
+                    }
+                    body = "            ${write_result(ty, result)}\n"
                 }
                 if replaced != 0 {
                     versions.push(Version { id: family.methods[replaced - 1].id, classes: [], body: arm_body(family, body) })
@@ -823,7 +839,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 if kept && family.threads == 2 { fail GenError.Unsupported { why: "${c.name} has the property ${p.name}. Its methods run on other threads, where only numbers and plain values can be used" } }
                 let functions = if kept || family.threads != 0 { "functions" } else { "plain" }
                 register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $functions)\n")
-                if kept { accessors.push(accessor(c, family.engine, p, kind, next_list)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
+                if kept { accessors.push(accessor(known, c, family.engine, p, kind, next_list)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
                 register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", $functions)\n")
                 if kept { register.push("    rt.keep_value($next, $id, c\"$start\")\n") }
@@ -838,10 +854,10 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 let what = "list ${c.name}.${l.name}"
                 check_name(l.name, "list of ${c.name}")?
                 for name in [l.name.clone(), "set_${l.name}"] { add_member(mut family, families, extended, name)? }
-                if !any_text(known.above(l.ty), "Node") { fail GenError.Unsupported { why: "$what has type ${l.ty}, but a list can only keep nodes of a class of Godot's" } }
+                if !any_text(known.above(l.ty), "Node") { fail GenError.Unsupported { why: "$what has type ${l.ty}, but a list can only keep nodes" } }
                 if family.threads == 2 { fail GenError.Unsupported { why: "$what belongs to a class whose methods run on other threads without the engine, where nodes can't be used" } }
                 register.push("    rt.keep_list($id, $next_list)\n")
-                accessors.push(list_functions(c, family.engine, l, next_list))
+                accessors.push(list_functions(known, c, family.engine, l, next_list))
                 next_list += 1
             }
             share_home(c, list.len() > 0, false, mut home)?
@@ -884,7 +900,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
                 let failed = if tells { " else if godot_runtime.job_failed(e, $job_count, godot_runtime.arg_plain<i64>(args, 0)) {\n                ${c.state}.${job.name}_failed(mut s, me)\n            }" } else { "" }
                 let body = "            let given = godot_runtime.take_job(e, $job_count, godot_runtime.arg_plain<i64>(args, 0))\n            if given != 0 {\n                ${c.state}.${job.name}_done(mut s, me, $answer)\n            }$failed\n"
                 methods.push(arm("${next + 1}", family, body))
-                accessors.push(starter(c, family.engine, job))
+                accessors.push(starter(known, c, family.engine, job))
                 next += 2
                 job_count += 1
             }
@@ -893,7 +909,7 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
         if file.functions ?? false {
             check_functions(c)?
             share_home(c, true, true, mut home)?
-            accessors.push(functions_for_others(c, family.engine))
+            accessors.push(functions_for_others(known, c, family.engine))
         }
         for m in family.methods { if m.version != 0 { versions[m.version - 1].classes.push(id) } }
         if extended != 0 { for name in families[extended - 1].members { family.members.push(name.clone()) } }
@@ -953,7 +969,11 @@ pub fn emit_nodes(file: NodeFile, known: CallbackFile, namespace_: str) -> NodeC
             out.push("\npriv fn list_$item(list: Vec<godot.Variant>) -> Vec<$into>${if of == "" { " needs { std.Unsafe }" } else { "" }} {\n    let out: Vec<$into> = []\n    for x in list { out.push(match x { $one, _ => { assert false; continue } }) }\n    out\n}\n")
             continue
         }
-        out.push("\npriv fn object_$name(id: u64) -> Option<godot.$name> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.$name.from_id(id)) } }\n")
+        out.push("\npriv fn object_$name(id: u64) -> Option<godot.${known.engine_of(name).0}> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.${known.engine_of(name).0}.from_id(id)) } }\n")
+    }
+    for name in leaving {
+        let (engine_type, _) = known.engine_of(name)
+        out.push("\npriv fn stay_$name(o: Option<godot.$engine_type>, what: std.ffi.CStr) -> Option<godot.$engine_type> needs { godot.Godot } {\n    if o is .Some(it) { ${stay(name, if engine_type == "Object" { "it" } else { "it.as_object()" }, "what")} }\n    o\n}\n")
     }
     NodeCode { entry: out, properties: if accessors == "" { "" } else { "// Generated by Tendon from the project's list of nodes. Do not edit.\nnamespace $home\n$accessors" } }
 }

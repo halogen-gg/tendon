@@ -65,6 +65,8 @@ pub struct Inherits {
     parent: str
     /// Whether only the editor has it.
     editor: bool
+    /// For a class of the game's own: the one of Godot's that it extends, which is what Blood sees of it.
+    engine: Option<str>
 }
 
 @derive(std.Json)
@@ -158,7 +160,7 @@ pub fn callbacks(api: Api, engine: str) -> CallbackFile fails { GenError } {
     let classes: Vec<Inherits> = []
     let names = class_names(api)
     for c in api.classes {
-        classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" }, editor: c.api_type == "editor" })
+        classes.push(Inherits { name: c.name.clone(), parent: match c.inherits { .Some(p) => p.clone(), .None => "" }, editor: c.api_type == "editor", engine: .None })
     }
     let enums = blood_enums(normalize(api)?.enums)
     let found: Vec<Callback> = []
@@ -214,6 +216,32 @@ pub fn CallbackFile.above(file: CallbackFile, parent: str) -> Vec<str> {
         at = next
     }
     out
+}
+
+/// The same with the game's own classes, so that they can be types too. One that extends a class which isn't there, or
+/// comes later, is left out: `emit_nodes` explains that.
+pub fn CallbackFile.with(file: CallbackFile, own: Vec<NodeClass>) -> CallbackFile {
+    let all = file.clone()
+    let engines: Map<str, str> = Map.new()
+    for c in file.classes { engines.insert(c.name.clone(), c.name.clone()) }
+    for c in own {
+        if engines.contains(c.name) { continue }
+        let .Some(engine) = engines.lookup(c.parent) else { continue }
+        engines.insert(c.name.clone(), engine.clone())
+        all.classes.push(Inherits { name: c.name.clone(), parent: c.parent.clone(), editor: false, engine: .Some(engine) })
+    }
+    all
+}
+
+/// The class of Godot's that Blood has for this type, and whether the type is a class of the game's own.
+pub fn CallbackFile.engine_of(file: CallbackFile, ty: str) -> (str, bool) {
+    // The game's own are at the end.
+    for i in 0..file.classes.len() {
+        let c = file.classes[file.classes.len() - 1 - i]
+        let .Some(engine) = c.engine else { break }
+        if c.name == ty { return (engine.clone(), true) }
+    }
+    (ty.clone(), false)
 }
 
 /// The callback `name` (without underscore) of a class that extends `above`.

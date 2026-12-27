@@ -1195,6 +1195,10 @@ priv fn read_nested(base: u64, at: u64, above: u64) -> Variant needs { std.Unsaf
 pub fn Object.must_be(this: Object, class: str, what: std.ffi.CStr) needs { Godot } {
     if !this.is_class(class) { Godot.stop(c"This object isn't of the class that the function is for", what) }
 }
+/// Ends the callback if this is alive and not a `class`: before Godot gets it as one, from a class of the game's own.
+pub fn Object.must_stay(this: Object, class: str, what: std.ffi.CStr) needs { Godot } {
+    if this.is_alive() && !this.is_class(class) { Godot.stop(c"This object isn't of the class that nodes.json names", what) }
+}
 /// The object that `ClassDB.instantiate` made. Ends the callback if there is none.
 pub fn Object.made(from: Variant, what: std.ffi.CStr) -> Object needs { Godot } {
     match from { .Object { value } => value, _ => { Godot.stop(c"Godot could not make an object of this class", what); Object { id: 0 } } }
