@@ -8,8 +8,7 @@
       "properties": [
         { "name": "title", "type": "String", "default": "Untitled" },
         { "name": "rows", "type": "PackedStringArray" },
-        { "name": "par", "type": "int", "range": "1,99,1" },
-        { "name": "next", "type": "Puzzle" }
+        { "name": "par", "type": "int", "range": "1,99,1" }
       ]
     },
     {
@@ -38,10 +37,9 @@
       "state": "switchboard.Board",
       "callbacks": ["ready"],
       "properties": [
-        { "name": "first", "type": "String", "files": "*.tres" },
+        { "name": "puzzles", "type": "Array[Puzzle]" },
         { "name": "lamp", "type": "PackedScene" },
         { "name": "save_to", "type": "String", "default": "user://scores.tres" },
-        { "name": "puzzle", "type": "Puzzle" },
         { "name": "scores", "type": "Scores" },
         { "name": "moves", "type": "int" }
       ],

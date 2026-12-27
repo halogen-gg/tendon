@@ -15,14 +15,6 @@ pub fn Puzzle.set_rows(me: godot.Resource, value: Vec<str>) needs { godot.Godot 
     me.as_object().set_packed_string_array("rows", value)
 }
 
-pub fn Puzzle.next(me: godot.Resource) -> Option<godot.Resource> needs { godot.Godot } {
-    match me.as_object().get("next") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
-}
-pub fn Puzzle.set_next(me: godot.Resource, value: Option<godot.Resource>) needs { godot.Godot } {
-    if value is .Some(o) { o.as_object().must_stay("Puzzle", c"Puzzle.set_next") }
-    me.as_object().set("next", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
-}
-
 /// Makes a `Puzzle`.
 pub fn Puzzle.make() -> godot.Resource needs { godot.Godot } { godot.Resource.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("Puzzle"), c"Puzzle.make")) ?? godot.never<godot.Resource>() }
 
@@ -86,11 +78,12 @@ pub fn Lamp.call_turn(node: godot.Button, on: bool) needs { godot.Godot } {
     let _ = node.as_object().call("turn", [godot.Variant.Bool { value: on }])
 }
 
-pub fn Board.first(me: godot.Control) -> str needs { godot.Godot } {
-    match move me.as_object().get("first") { .Text { value } => value, _ => "" }
+pub fn Board.puzzles(me: godot.Control) -> Vec<godot.Resource> needs { godot.Godot } {
+    match move me.as_object().get("puzzles") { .Array { value } => godot.Resource.from_array(value), _ => { assert false; [] } }
 }
-pub fn Board.set_first(me: godot.Control, value: str) needs { godot.Godot } {
-    me.as_object().set("first", godot.Variant.Text { value: value.clone() })
+pub fn Board.set_puzzles(me: godot.Control, value: Vec<godot.Resource>) needs { godot.Godot } {
+    for x in value { x.as_object().must_stay("Puzzle", c"Board.set_puzzles") }
+    me.as_object().set("puzzles", godot.Variant.Array { value: [if x.is_alive() { godot.Variant.Object { value: x.as_object() } } else { godot.Variant.Nil } for x in value] })
 }
 
 pub fn Board.lamp(me: godot.Control) -> Option<godot.PackedScene> needs { godot.Godot } {
@@ -105,14 +98,6 @@ pub fn Board.save_to(me: godot.Control) -> str needs { godot.Godot } {
 }
 pub fn Board.set_save_to(me: godot.Control, value: str) needs { godot.Godot } {
     me.as_object().set("save_to", godot.Variant.Text { value: value.clone() })
-}
-
-pub fn Board.puzzle(me: godot.Control) -> Option<godot.Resource> needs { godot.Godot } {
-    match me.as_object().get("puzzle") { .Object { value } => if value.is_alive() { godot.Resource.cast(value) } else { .None }, _ => .None }
-}
-pub fn Board.set_puzzle(me: godot.Control, value: Option<godot.Resource>) needs { godot.Godot } {
-    if value is .Some(o) { o.as_object().must_stay("Puzzle", c"Board.set_puzzle") }
-    me.as_object().set("puzzle", match value { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil })
 }
 
 pub fn Board.scores(me: godot.Control) -> Option<godot.Resource> needs { godot.Godot } {

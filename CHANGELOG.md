@@ -5,7 +5,8 @@
 ## Unreleased
 
 - New: an array can [say what it holds](docs/getting-started.md#arrays-that-say-what-they-hold), as `Array[int]` or `Array[Evening]`: for
-  properties, signals, jobs, and the arguments and results of methods. The inspector only offers what fits, and Blood gets a `Vec` of the type
+  properties, signals, jobs, and the arguments and results of methods. The inspector only offers what fits, and Blood gets a `Vec` of the type.
+  [`examples/switchboard`](examples/switchboard) keeps its puzzles in one
 
 ## 1.8.0
 

@@ -1,6 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://lamp.tscn" id="1"]
+[ext_resource type="Puzzle" path="res://puzzles/1.tres" id="2"]
+[ext_resource type="Puzzle" path="res://puzzles/2.tres" id="3"]
+[ext_resource type="Puzzle" path="res://puzzles/3.tres" id="4"]
+[ext_resource type="Puzzle" path="res://puzzles/4.tres" id="5"]
+[ext_resource type="Puzzle" path="res://puzzles/5.tres" id="6"]
 
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(1, 0.985, 0.95, 1)
@@ -71,7 +76,7 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-first = "res://puzzles/1.tres"
+puzzles = Array[Puzzle]([ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])
 lamp = ExtResource("1")
 
 [node name="Paper" type="ColorRect" parent="." unique_id=2100024042]

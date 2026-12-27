@@ -1,7 +1,7 @@
 /// What is kept in files. `properties.blood` has the functions for text, lists and objects.
 namespace switchboard
 
-/// One level. In `rows`, `#` is a lamp that is on. `next` is the level after it.
+/// One level. In `rows`, `#` is a lamp that is on.
 @derive(Copy)
 pub struct Puzzle { par: i64 = 1 }
 

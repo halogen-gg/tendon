@@ -7,6 +7,8 @@ const LATER: u32 = 1
 @derive(Copy)
 pub struct Board {
     moves: i64 = 0
+    /// Which of its puzzles is played.
+    place: u64 = 0
     width: i32 = 0
     height: i32 = 0
     done: bool = false
@@ -32,8 +34,13 @@ pub fn Board.ready(mut b: Board, me: godot.Control) needs { godot.Godot } {
     if button(me, "Restart") is .Some(r) { let _ = r.as_object().connect("pressed", own.callable("on_restart")) }
     if button(me, "Next") is .Some(n) { let _ = n.as_object().connect("pressed", own.callable("on_next")) }
     Board.set_scores(me, load_scores(Board.save_to(me)))
-    Board.set_puzzle(me, godot.ResourceLoader.singleton().load(Board.first(me)))
     lay_out(mut b, me)
+}
+
+/// The puzzle that is played. There is none if the board has no puzzles, or an empty place among them.
+priv fn current(b: Board, me: godot.Control) -> Option<godot.Resource> needs { godot.Godot } {
+    let all = Board.puzzles(me)
+    if b.place < all.len() && all[b.place].is_alive() { .Some(all[b.place]) } else { .None }
 }
 
 /// Replaces the lamps with those of the current puzzle.
@@ -43,12 +50,12 @@ priv fn lay_out(mut b: Board, me: godot.Control) needs { godot.Godot } {
         all.as_node().remove_child(old)
         old.queue_free()
     }
-    let (.Some(puzzle), .Some(scene)) = (Board.puzzle(me), Board.lamp(me)) else {
+    let (.Some(puzzle), .Some(scene)) = (current(b, me), Board.lamp(me)) else {
         write(me, "Message", "This puzzle could not be loaded")
         return
     }
     let rows = Puzzle.rows(puzzle)
-    b = Board { moves: 0, done: false, height: rows.len().to_i32(), width: if rows.len() == 0 { 0 } else { rows[0].len().to_i32() } }
+    b = Board { moves: 0, done: false, place: b.place, height: rows.len().to_i32(), width: if rows.len() == 0 { 0 } else { rows[0].len().to_i32() } }
     if b.width == 0 {
         write(me, "Message", "This puzzle has no lamps")
         return
@@ -82,7 +89,7 @@ priv fn focus(all: godot.GridContainer, which: i32) needs { godot.Godot } {
 }
 
 priv fn show_counts(b: Board, me: godot.Control) needs { godot.Godot } {
-    let .Some(puzzle) = Board.puzzle(me) else { return }
+    let .Some(puzzle) = current(b, me) else { return }
     write(me, "Moves", "${b.moves}")
     write(me, "Par", "${Puzzle.par(puzzle)}")
     let best: Option<i64> = match Board.scores(me) { .Some(s) => best_of(s, Puzzle.title(puzzle)), .None => .None }
@@ -116,10 +123,10 @@ pub fn Board.on_switched(mut b: Board, me: godot.Control, place: godot.Vector2i)
 
 priv fn finish(mut b: Board, me: godot.Control, all: godot.GridContainer) needs { godot.Godot } {
     b.done = true
-    let .Some(puzzle) = Board.puzzle(me) else { return }
+    let .Some(puzzle) = current(b, me) else { return }
     if Board.scores(me) is .Some(scores) { keep_best(scores, Puzzle.title(puzzle), b.moves, Board.save_to(me)) }
     for lamp in lamps(all) { lamp.as_base_button().set_disabled(true) }
-    let last = Puzzle.next(puzzle) is .None
+    let last = b.place + 1 == Board.puzzles(me).len()
     write(me, "Message", if last { "That was the last one. Good night" } else { "All dark. Well done" })
     if button(me, "Next") is .Some(n) {
         n.set_text(if last { "Start over" } else { "Next puzzle" })
@@ -132,10 +139,8 @@ priv fn finish(mut b: Board, me: godot.Control, all: godot.GridContainer) needs 
 pub fn Board.on_restart(mut b: Board, me: godot.Control) needs { godot.Godot } { lay_out(mut b, me) }
 
 pub fn Board.on_next(mut b: Board, me: godot.Control) needs { godot.Godot } {
-    let .Some(puzzle) = Board.puzzle(me) else { return }
-    let next = Puzzle.next(puzzle)
-    if next is .None { next = godot.ResourceLoader.singleton().load(Board.first(me)) }
-    Board.set_puzzle(me, next)
+    b.place += 1
+    if b.place >= Board.puzzles(me).len() { b.place = 0 }
     lay_out(mut b, me)
 }
 

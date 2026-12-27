@@ -93,8 +93,8 @@ func _ready() -> void:
 	game = get_tree().current_scene
 	game.solved.connect(func(moves: int) -> void: solved.append(moves))
 
-	check(text("Title") == "One switch" and lamps().size() == 9 and pattern() == ".#.###.#.", "the first puzzle comes from its file")
-	check(game.puzzle is Puzzle and game.puzzle.next.title == "Corners" and text("Par") == "1" and text("Best") == "–", "with its par and the next one")
+	check(text("Title") == "One switch" and lamps().size() == 9 and pattern() == ".#.###.#.", "the first puzzle of the list comes from its file")
+	check(game.puzzles.size() == 5 and game.puzzles[1].title == "Corners" and text("Par") == "1" and text("Best") == "–", "with its par and the next one")
 	check(get_viewport().gui_get_focus_owner() == lamps()[0], "the keyboard starts on the first lamp")
 	await press(0, 3)
 	check(pattern() == "#...##.#." and text("Moves") == "1", "a press changes the lamp and its neighbours")

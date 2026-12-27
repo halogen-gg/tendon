@@ -177,6 +177,7 @@ In Blood that's a `Vec` of the type, here `Vec<godot.Node2D>`. This passes on a 
     let cats = Shelf.call_same_friends(shelf, [friend])
 ```
 
+- [The puzzle game](../examples/switchboard) keeps its puzzles in an `Array[Puzzle]`, which you fill and sort in the inspector.
 - It works for properties, signals, jobs, and the arguments and results of methods.
 - The inspector only offers what fits. In a script, `shelf.friends` is an `Array[TendonCat]`.
 - A script or scene can also pass a plain array if every item fits. Godot's usual rules apply, so an `int` fits an `Array[float]`.

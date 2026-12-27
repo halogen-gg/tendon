@@ -1,9 +1,6 @@
-[gd_resource type="Puzzle" load_steps=2 format=3]
-
-[ext_resource type="Puzzle" path="res://puzzles/3.tres" id="1"]
+[gd_resource type="Puzzle" format=3]
 
 [resource]
 title = "Corners"
 rows = PackedStringArray("#.#", "...", "#.#")
 par = 4
-next = ExtResource("1")
