@@ -564,6 +564,11 @@ priv fn accessor(known: CallbackFile, c: NodeClass, engine: str, p: NodeProperty
         get = "$me.kept_${packed_name(p.ty)}($number, \"${p.name}\")"
         set = "$me.keep_${packed_name(p.ty)}($number, \"${p.name}\", value)"
     }
+    if kind == "ANY" {
+        ty = "godot.Variant"
+        get = "$me.get(\"${p.name}\")"
+        set = "$me.set(\"${p.name}\", value)"
+    }
     let holds = held(p.ty)
     if holds != "" {
         ty = in_blood(known, p.ty).0
@@ -940,9 +945,8 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                     add_member(mut family, families, extended, name)?
                 }
                 let kind = variant_type(known, p.ty, what)?
-                if kind == "ANY" { fail GenError.Unsupported { why: "$what has type Variant, which a property can't have yet" } }
                 let object = kind == "OBJECT"
-                let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY"], kind) || packed_item(p.ty) != ""
+                let kept = any(["OBJECT", "STRING", "ARRAY", "DICTIONARY", "ANY"], kind) || packed_item(p.ty) != ""
                 let class = details(p.ty, kind)
                 let holds = held(p.ty)
                 let holds_object = holds != "" && number_of(holds) == AN_OBJECT
@@ -991,13 +995,13 @@ pub fn emit_nodes(file: NodeFile, engine: CallbackFile, namespace_: str) -> Node
                 }
                 if kept && family.threads == 2 { fail GenError.Unsupported { why: "${c.name} has the property ${p.name}. Its methods run on other threads, where only numbers and plain values can be used" } }
                 let functions = if kept || family.threads != 0 { "functions" } else { "plain" }
-                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"$class\", $functions)\n")
+                register.push("    rt.add_method($next, $id, c\"get_${p.name}\", c\"${c.name}.${p.name}\", ${kind_constant(kind)}, c\"$class\", $functions)\n")
                 if kept { accessors.push(accessor(known, c, family.engine, p, kind, next_list)?) } else { plain_property(c, family, p, next, mut methods, mut plain) }
-                register.push("    rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_$kind, c\"$class\")\n")
+                register.push("    rt.add_argument(c\"value\", ${kind_constant(kind)}, c\"$class\")\n")
                 register.push("    rt.add_method(${next + 1}, $id, c\"set_${p.name}\", c\"${c.name}.${p.name}\", godot.raw.VARIANT_TYPE_NIL, c\"\", $functions)\n")
                 if kept { register.push("    rt.keep_value($next, $id, c\"$start\")\n") }
                 if packed_item(p.ty) != "" && packed_item(p.ty) != "str" { register.push("    rt.keep_array($id, $next_list, $next)\n"); next_list += 1 }
-                register.push("    rt.add_property($id, c\"${p.name}\", godot.raw.VARIANT_TYPE_$kind, c\"${if object { class } else { "" }}\", $shown, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
+                register.push("    rt.add_property($id, c\"${p.name}\", ${kind_constant(kind)}, c\"${if object { class } else { "" }}\", $shown, c\"$hint\", c\"set_${p.name}\", c\"get_${p.name}\")\n")
                 next += 2
             }
             share_home(c, accessors.len() > before, false, mut home)?

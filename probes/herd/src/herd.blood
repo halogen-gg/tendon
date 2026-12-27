@@ -395,6 +395,36 @@ pub fn Atlas.ask_wrong(mut s: Atlas, me: godot.Node2D, it: Option<godot.Node2D>)
     s.steps += 1
 }
 
+/// Has properties that can be anything.
+@derive(Copy)
+pub struct Chest { looks: i64 = 0 }
+pub fn Chest.new() -> Chest { Chest { } }
+pub fn Chest.look(mut s: Chest, me: godot.Node2D) -> str needs { godot.Godot } {
+    s.looks += 1
+    match Chest.inside(me) {
+        .Nil => "nothing",
+        .Int { value } => "int $value",
+        .Text { value } => "text $value",
+        .Vector2 { value } => "vector ${value.x} ${value.y}",
+        .Array { value } => "${value.len()} items",
+        .Dictionary { value } => "${value.keys().len()} entries",
+        .Object { value } => if value.is_alive() { value.get_class() } else { "nothing" },
+        _ => "other",
+    }
+}
+pub fn Chest.put(mut s: Chest, me: godot.Node2D, it: godot.Variant) needs { godot.Godot } { Chest.set_inside(me, it) }
+pub fn Chest.swap(mut s: Chest, me: godot.Node2D, other: Option<godot.Node2D>) needs { godot.Godot } {
+    let .Some(chest) = other else { return }
+    let mine = Chest.inside(me)
+    Chest.set_inside(me, Chest.inside(chest))
+    Chest.set_inside(chest, mine)
+}
+pub fn Chest.add(mut s: Chest, me: godot.Node2D, item: i64) needs { godot.Godot } {
+    let items: Vec<godot.Variant> = match move Chest.inside(me) { .Array { value } => value, _ => [] }
+    items.push(godot.Variant.Int { value: item })
+    Chest.set_inside(me, godot.Variant.Array { value: items })
+}
+
 @derive(Copy)
 pub struct Lure { power: i64 = 2 }
 pub fn Lure.new() -> Lure { Lure { } }

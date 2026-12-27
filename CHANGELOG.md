@@ -2,6 +2,10 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- New: a property in nodes.json can be a `Variant`, [for any value](docs/getting-started.md#text-lists-and-objects-as-properties)
+
 ## 1.9.0
 
 Works with the same Godot and Blood versions as 1.8.0. [Get the new version](docs/support.md#upgrading) and build your game again.

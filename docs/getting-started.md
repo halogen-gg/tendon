@@ -96,7 +96,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 ### Text, lists and objects as properties
 
 A Blood struct can't hold these, so Godot keeps the value and it isn't a field. The type can be `String`,
-`Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), a packed array, or any `Resource` or `Node` class, also one of yours. `build` writes two functions for
+`Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, [`Dictionary[String, int]`](#dictionaries-that-say-what-they-hold), a packed array, any `Resource` or `Node` class, also one of yours, or `Variant` for any value. `build` writes two functions for
 each into `src/properties.blood`:
 
 ```blood
@@ -121,6 +121,19 @@ could read, also of other nodes:
 | `me.as_object().property_entry("info", key)` | The value for one key of a dictionary, or `.None`. The key is a `godot.Variant` |
 
 If a callback fails, changes to these values stay, unlike changes to the struct.
+
+A `Variant` starts as null, and the inspector lets you choose its type. In Blood it's a `godot.Variant`:
+
+```blood
+pub fn Chest.add(mut s: Chest, me: godot.Node2D, item: i64) needs { godot.Godot } {
+    let items: Vec<godot.Variant> = match move Chest.inside(me) { .Array { value } => value, _ => [] }
+    items.push(godot.Variant.Int { value: item })
+    Chest.set_inside(me, godot.Variant.Array { value: items })
+}
+```
+
+Blood can't read a `Callable` or a `Signal`. The property keeps one that a script put there, but if Blood reads it and stores
+it again, it becomes null.
 
 A packed array of numbers, vectors or colors is quick to read and store, also a small one, because Blood doesn't ask Godot
 for it. So a script's `_get` and `_set` aren't called for that.

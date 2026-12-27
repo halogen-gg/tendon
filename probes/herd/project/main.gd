@@ -25,6 +25,82 @@ func count_directly(shelf: TendonShelf, list: Array) -> void: shelf.count(list)
 func store_directly(shelf: TendonShelf, list: Array) -> void: shelf.marks = list
 func count_entries(atlas: TendonAtlas, map: Dictionary) -> void: atlas.count(map)
 func store_entries(atlas: TendonAtlas, map: Dictionary) -> void: atlas.prices = map
+func noted_by(atlas: TendonAtlas) -> Signal: return atlas.noted
+
+
+## The same as a script has it.
+class Twin:
+	@export var inside: Variant
+
+
+## A property that can be anything.
+func chests(cat: TendonCat, lure: TendonLure, atlas: TendonAtlas) -> void:
+	var chest := TendonChest.new()
+	add_child(chest)
+	var twin := Twin.new()
+	check(chest.inside == null and chest.spare == null and chest.look() == "nothing", "a Variant starts as null", chest.look())
+	for value: Variant in [true, -7, 0.1, "grüß dich", &"name", ^"a/b:c", Vector2(1.5, -2), Vector2i(3, -4), Color(0.5, 0.25, 1, 0.75), Transform3D(Basis(), Vector3(0, 0, 3)), [1, "two", [3]], {"a": 1, 2: null},
+			PackedInt64Array([1, -2]), PackedStringArray(["a", ""]), PackedByteArray(), [1, 2] as Array[int], count_entries, noted_by(atlas), RID(), cat, lure, null]:
+		chest.inside = value
+		twin.inside = value
+		same(chest.inside, twin.inside, "%s is kept as in GDScript" % type_string(typeof(value)))
+		chest.set("inside", null)
+		chest.set("inside", value)
+		same(chest.get("inside"), value, "%s also by name" % type_string(typeof(value)))
+	same([chest.spare, chest.note], [null, ""], "the properties next to it stay as they are")
+	var shared: Array = [1]
+	chest.inside = shared
+	shared.append(2)
+	check(is_same(chest.inside, shared) and chest.inside == [1, 2], "an array in it is shared, as in GDScript", chest.inside)
+	var looks: Array[String] = []
+	for value: Variant in [2, "text", Vector2(1, 2), [1, 2], {"a": 1}, cat, lure, count_entries, null]:
+		chest.inside = value
+		looks.append(chest.look())
+	same(looks, ["int 2", "text text", "vector 1.0 2.0", "2 items", "1 entries", "TendonCat", "TendonLure", "other", "nothing"] as Array[String], "Blood reads any of them")
+	for value: Variant in [2, "text", Vector2(1, 2), [1, "b"], {"a": 1}, cat, lure, null]:
+		chest.put(value)
+		same(chest.inside, value, "Blood stores %s" % type_string(typeof(value)))
+	chest.put(count_entries)
+	same(chest.inside, null, "but a callable becomes null on its way through Blood")
+	chest.add(3)
+	chest.add(4)
+	same(chest.inside, [3, 4], "and changes what is there")
+	var full := TendonChest.new()
+	full.inside = "full"
+	chest.swap(full)
+	same([chest.inside, full.inside], ["full", [3, 4]], "and what another node has")
+	var held := TendonLure.new()
+	# In Godot 4.7, GDScript itself can still hold a new object once more here.
+	var first := held.get_reference_count()
+	full.inside = held
+	full.spare = held
+	same(held.get_reference_count(), first + 2, "it keeps a resource alive")
+	full.inside = 1
+	same(held.get_reference_count(), first + 1, "until it has another value")
+	full.free()
+	same(held.get_reference_count(), first, "or the node is freed")
+	var gone := Node.new()
+	chest.inside = gone
+	gone.free()
+	same(chest.look(), "nothing", "a freed node is nothing to Blood")
+	chest.inside = null
+	var own := {}
+	for p in chest.get_property_list():
+		own[p.name] = [p.type, p.hint, p.hint_string, p.usage & PROPERTY_USAGE_DEFAULT, p.usage & PROPERTY_USAGE_NIL_IS_VARIANT]
+	for p in twin.get_property_list():
+		if p.name == "inside":
+			same(own.inside, [p.type, p.hint, p.hint_string, p.usage & PROPERTY_USAGE_DEFAULT, p.usage & PROPERTY_USAGE_NIL_IS_VARIANT], "the inspector gets what it gets for a GDScript variable")
+	check($Chest.inside == Vector2(1, 2) and $Chest.spare is TendonLure and $Chest.spare.power == 5 and $Chest.note == "oak", "a scene stores it", [$Chest.inside, $Chest.spare, $Chest.note])
+	var copy: TendonChest = $Chest.duplicate()
+	same([copy.inside, copy.spare.power], [Vector2(1, 2), 5], "a copy of the node has it too")
+	copy.free()
+	$Chest.inside = {"a": [1, 2.5]}
+	var saved := PackedScene.new()
+	saved.pack(self)
+	var again := saved.instantiate()
+	check(again.get_node("Chest").inside == {"a": [1, 2.5]} and again.get_node("Chest").spare.power == 5, "and so has a scene that is saved again", again.get_node("Chest").inside)
+	again.free()
+	chest.free()
 
 
 func _ready() -> void:
@@ -244,6 +320,8 @@ func _ready() -> void:
 	var stored: TendonAtlas = again.get_node("Atlas")
 	check(stored.friends == {"best": again.get_node("Nest/Cat")} and stored.prices == {"oats": 2} and stored.lures[1].power == 5, "and so has a scene that is saved again", [stored.friends, stored.prices, stored.lures])
 	again.free()
+
+	chests(cat, lure, atlas)
 
 	print("mistakes start")
 	printerr("mistakes start")

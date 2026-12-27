@@ -895,3 +895,51 @@ pub fn Atlas.call_ask_wrong(node: godot.Node2D, it: Option<godot.Node2D>) needs 
     node.as_object().must_be("TendonAtlas", c"Atlas.call_ask_wrong")
     let _ = node.as_object().call("ask_wrong", [match it { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
 }
+
+pub fn Chest.inside(me: godot.Node2D) -> godot.Variant needs { godot.Godot } {
+    me.as_object().get("inside")
+}
+pub fn Chest.set_inside(me: godot.Node2D, value: godot.Variant) needs { godot.Godot } {
+    me.as_object().set("inside", value)
+}
+
+pub fn Chest.note(me: godot.Node2D) -> str needs { godot.Godot } {
+    match move me.as_object().get("note") { .Text { value } => value, _ => "" }
+}
+pub fn Chest.set_note(me: godot.Node2D, value: str) needs { godot.Godot } {
+    me.as_object().set("note", godot.Variant.Text { value: value.clone() })
+}
+
+pub fn Chest.spare(me: godot.Node2D) -> godot.Variant needs { godot.Godot } {
+    me.as_object().get("spare")
+}
+pub fn Chest.set_spare(me: godot.Node2D, value: godot.Variant) needs { godot.Godot } {
+    me.as_object().set("spare", value)
+}
+
+/// Makes a `TendonChest`.
+pub fn Chest.make() -> godot.Node2D needs { godot.Godot } { godot.Node2D.cast(godot.Object.made(godot.ClassDB.singleton().instantiate("TendonChest"), c"Chest.make")) ?? godot.never<godot.Node2D>() }
+
+/// Calls `look` of another node.
+pub fn Chest.call_look(node: godot.Node2D) -> str needs { godot.Godot } {
+    node.as_object().must_be("TendonChest", c"Chest.call_look")
+    match move node.as_object().call("look") { .Text { value } => value, _ => { assert false; "" } }
+}
+
+/// Calls `put` of another node.
+pub fn Chest.call_put(node: godot.Node2D, it: godot.Variant) needs { godot.Godot } {
+    node.as_object().must_be("TendonChest", c"Chest.call_put")
+    let _ = node.as_object().call("put", [it.clone()])
+}
+
+/// Calls `swap` of another node.
+pub fn Chest.call_swap(node: godot.Node2D, other: Option<godot.Node2D>) needs { godot.Godot } {
+    node.as_object().must_be("TendonChest", c"Chest.call_swap")
+    let _ = node.as_object().call("swap", [match other { .Some(o) => godot.Variant.Object { value: o.as_object() }, .None => godot.Variant.Nil }])
+}
+
+/// Calls `add` of another node.
+pub fn Chest.call_add(node: godot.Node2D, item: i64) needs { godot.Godot } {
+    node.as_object().must_be("TendonChest", c"Chest.call_add")
+    let _ = node.as_object().call("add", [godot.Variant.Int { value: item }])
+}

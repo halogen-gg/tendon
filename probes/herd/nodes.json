@@ -1258,6 +1258,58 @@
      ]
     }
    ]
+  },
+  {
+   "name": "TendonChest",
+   "parent": "Node2D",
+   "state": "herd.Chest",
+   "properties": [
+    {
+     "name": "inside",
+     "type": "Variant"
+    },
+    {
+     "name": "note",
+     "type": "String"
+    },
+    {
+     "name": "spare",
+     "type": "Variant"
+    }
+   ],
+   "methods": [
+    {
+     "name": "look",
+     "returns": "String"
+    },
+    {
+     "name": "put",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Variant"
+      }
+     ]
+    },
+    {
+     "name": "swap",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "add",
+     "arguments": [
+      {
+       "name": "item",
+       "type": "int"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

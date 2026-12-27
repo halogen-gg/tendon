@@ -85,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(11, 164, 3) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(12, 174, 3) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -473,6 +473,29 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_result(godot.raw.VARIANT_TYPE_DICTIONARY)
     rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_method(163, 10, c"_sum_finished", c"TendonAtlas.sum_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_class(11, c"TendonChest", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Chest>(), false, functions)
+    rt.add_method(164, 11, c"look", c"TendonChest.look", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"it", godot_runtime.ANY, c"")
+    rt.add_method(165, 11, c"put", c"TendonChest.put", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(166, 11, c"swap", c"TendonChest.swap", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"item", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(167, 11, c"add", c"TendonChest.add", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(168, 11, c"get_inside", c"TendonChest.inside", godot_runtime.ANY, c"", functions)
+    rt.add_argument(c"value", godot_runtime.ANY, c"")
+    rt.add_method(169, 11, c"set_inside", c"TendonChest.inside", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(168, 11, c"")
+    rt.add_property(11, c"inside", godot_runtime.ANY, c"", 0, c"", c"set_inside", c"get_inside")
+    rt.add_method(170, 11, c"get_note", c"TendonChest.note", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_method(171, 11, c"set_note", c"TendonChest.note", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(170, 11, c"")
+    rt.add_property(11, c"note", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_note", c"get_note")
+    rt.add_method(172, 11, c"get_spare", c"TendonChest.spare", godot_runtime.ANY, c"", functions)
+    rt.add_argument(c"value", godot_runtime.ANY, c"")
+    rt.add_method(173, 11, c"set_spare", c"TendonChest.spare", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(172, 11, c"")
+    rt.add_property(11, c"spare", godot_runtime.ANY, c"", 0, c"", c"set_spare", c"get_spare")
 }
 
 @c_fn("tendon_create")
@@ -578,6 +601,11 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
                 let first = herd.Atlas.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Atlas>(m.state).write(first) }
+            }
+            11 => {
+                let first = herd.Chest.new()
+                made = godot_runtime.begin_node(class, old)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Chest>(m.state).write(first) }
             }
             _ => {}
         }
@@ -1650,6 +1678,30 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             let me = godot.Node2D.from_id(e.object_id)
             herd.Atlas.ask_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Atlas>(e.state).write(s) }
+        }
+        164 => {
+            let s = std.ffi.Ptr.from_raw<herd.Chest>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, herd.Chest.look(mut s, me))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Chest>(e.state).write(s) }
+        }
+        165 => {
+            let s = std.ffi.Ptr.from_raw<herd.Chest>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Chest.put(mut s, me, godot_runtime.arg_variant(e, args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Chest>(e.state).write(s) }
+        }
+        166 => {
+            let s = std.ffi.Ptr.from_raw<herd.Chest>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Chest.swap(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Chest>(e.state).write(s) }
+        }
+        167 => {
+            let s = std.ffi.Ptr.from_raw<herd.Chest>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Chest.add(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Chest>(e.state).write(s) }
         }
         _ => {}
     }

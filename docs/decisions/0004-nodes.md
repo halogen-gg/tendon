@@ -91,6 +91,8 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - Objects can't be keys. A freed one would become an empty key, and several of them the same one.
 - 10,000 entries in and out took 2.3 ms with numbers as keys and values, and 3.1 ms as a plain `Dictionary`. With text as keys it was
   8.1 ms and 6.6 ms. That was on Windows, where `duplicate()` in Godot itself took 2 ms.
+- A property can be a `Variant`. It uses the same slot as the others, and Godot gets the description that it has for a script's own, so the
+  inspector offers every type. Arrays in it are shared with scripts, as in GDScript.
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.
 
@@ -122,6 +124,5 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- `Variant` as the type of a property. Use `Array` or `Dictionary`.
 - Using a Blood object on another thread after the main thread has.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.

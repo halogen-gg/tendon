@@ -29,3 +29,8 @@ friends = {
 "best": NodePath("../Nest/Cat")
 }
 lures = Dictionary[int, TendonLure]({1: SubResource("lure")})
+
+[node name="Chest" type="TendonChest" parent="."]
+inside = Vector2(1, 2)
+note = "oak"
+spare = SubResource("lure")

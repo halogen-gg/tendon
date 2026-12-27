@@ -1,6 +1,6 @@
 namespace godot_runtime
 
-// Properties a Blood struct can't hold: text, lists and objects. Godot keeps each value as a Variant in
+// Properties a Blood struct can't hold: text, lists, objects, and those that can be anything. Godot keeps each value as a Variant in
 // a slot behind the node's state. Getting or setting one runs no game code, so it also works while the
 // node is running.
 
@@ -104,6 +104,11 @@ priv fn start_slots(rt: Runtime, base: u64, class: ClassRecord, slots: u64, list
         let m = methods.read_at(id)
         id += 1
         if m.slot == 0 || m.count != 0 { continue }
+        if m.returns == ANY {
+            rt.table().variant_new_nil(slots + done * SLOT)
+            done += 1
+            continue
+        }
         for i in 0..CELL / 8 { std.ffi.MutPtr.from_raw<u64>(cell).write_at(i, NOTHING) }
         if m.returns == godot.raw.VARIANT_TYPE_STRING { rt.table().string_new_with_utf8_chars(cell, m.text) } else if is_container(m.returns) {
             // The setter comes next, and knows what an array or dictionary holds.
@@ -161,6 +166,11 @@ pub fn kept_ptrcall(m: MethodRecord, handle: u64, args: u64, ret: u64) needs { s
     if m.count == 0 {
         if m.returns == godot.raw.VARIANT_TYPE_OBJECT {
             give_object(rt, ret, rt.table().variant_get_object_instance_id(slot))
+        } else if m.returns == ANY {
+            let base = rt.visit()
+            rt.table().variant_destroy(ret)
+            rt.table().variant_new_copy(ret, slot)
+            rt.part(base)
         } else {
             // Godot put an empty value there.
             let base = rt.visit()
@@ -174,7 +184,8 @@ pub fn kept_ptrcall(m: MethodRecord, handle: u64, args: u64, ret: u64) needs { s
     if !takes_lists(base, m, args) { rt.part(base); return }
     let fresh = rt.alloc(SLOT)
     assert fresh != 0
-    to_variant(rt, m.types[0], fresh, address(args, 0))
+    // An argument that can be anything has this type, and is a Variant already.
+    if m.types[0] == godot.raw.VARIANT_TYPE_NIL { rt.table().variant_new_copy(fresh, address(args, 0)) } else { to_variant(rt, m.types[0], fresh, address(args, 0)) }
     if is_typed(m.types[0], m.wanted[0]) { godot.retype_in(base, fresh, m.wanted[0]) }
     replace(rt, slot, fresh)
     rt.part(base)
@@ -201,7 +212,7 @@ priv fn kept_by_name(rt: Runtime, base: u64, m: MethodRecord, slot: u64, args: u
         let kind = m.types[0]
         let fresh = rt.alloc(SLOT + CELL)
         assert fresh != 0
-        if t.variant_get_type(given) == kind {
+        if kind == godot.raw.VARIANT_TYPE_NIL || t.variant_get_type(given) == kind {
             t.variant_new_copy(fresh, given)
         } else {
             let cell = fresh + SLOT
