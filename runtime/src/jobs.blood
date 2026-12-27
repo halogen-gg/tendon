@@ -123,7 +123,7 @@ pub fn Runtime.add_result(rt: Runtime, kind: i32) needs { std.Unsafe } {
 /// Starts a job for a typed call.
 pub fn start_job(m: MethodRecord, handle: u64, args: u64) needs { std.Unsafe, godot.raw.Calls, godot.Godot } {
     let rt = Runtime.from_userdata(m.runtime)
-    if !may_start(rt, m, handle) { return }
+    if !may_start(rt, m, handle) || !takes_lists(rt.user(), m, args) { return }
     let job = new_job(rt, m, handle)
     let between = godot.Context.reserve(rt.user(), SLOT)
     for i in 0..m.count {
@@ -132,6 +132,7 @@ pub fn start_job(m: MethodRecord, handle: u64, args: u64) needs { std.Unsafe, go
         rt.table().variant_destroy(between)
     }
     godot.Context.give_back(rt.user(), between)
+    own_lists(rt, m, job)
     queue(rt, m, job)
 }
 
@@ -142,6 +143,7 @@ pub fn start_job_by_name(m: MethodRecord, handle: u64, args: u64, count: i64, er
     if !accepts(rt.user(), rt.table(), m, args, count, error) { return }
     let job = new_job(rt, m, handle)
     for i in 0..m.count { from_variant(rt, m.types[i], cell_at(job, i), address(args, i)) }
+    own_lists(rt, m, job)
     queue(rt, m, job)
     error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
 }
@@ -185,6 +187,11 @@ priv fn new_job(rt: Runtime, m: MethodRecord, handle: u64) -> u64 needs { std.Un
     }
     for i in 0..m.count { if is_container(m.types[i]) { godot.Context.warm(rt.user(), m.types[i]) } }
     job
+}
+
+/// Copies its arrays. Godot shares them, so a script could change one while the worker reads it.
+priv fn own_lists(rt: Runtime, m: MethodRecord, job: u64) needs { std.Unsafe, godot.raw.Calls } {
+    for i in 0..m.count { if m.types[i] == godot.raw.VARIANT_TYPE_ARRAY && m.wanted[i] != 0 { godot.retype(rt.user(), cell_at(job, i), m.wanted[i]) } }
 }
 
 /// Puts a job at the end of the list.

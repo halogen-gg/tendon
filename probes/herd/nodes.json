@@ -170,6 +170,309 @@
    ]
   },
   {
+   "name": "TendonShelf",
+   "parent": "Node2D",
+   "state": "herd.Shelf",
+   "properties": [
+    {
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "name": "marks",
+     "type": "Array[int]"
+    },
+    {
+     "name": "parts",
+     "type": "Array[float]"
+    },
+    {
+     "name": "words",
+     "type": "Array[String]"
+    },
+    {
+     "name": "spots",
+     "type": "Array[Vector2]"
+    },
+    {
+     "name": "rows",
+     "type": "Array[Array]"
+    },
+    {
+     "name": "friends",
+     "type": "Array[TendonCat]"
+    },
+    {
+     "name": "lures",
+     "type": "Array[TendonLure]"
+    }
+   ],
+   "methods": [
+    {
+     "name": "same_flags",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[bool]"
+      }
+     ],
+     "returns": "Array[bool]"
+    },
+    {
+     "name": "same_marks",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[int]"
+      }
+     ],
+     "returns": "Array[int]"
+    },
+    {
+     "name": "same_parts",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[float]"
+      }
+     ],
+     "returns": "Array[float]"
+    },
+    {
+     "name": "same_words",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[String]"
+      }
+     ],
+     "returns": "Array[String]"
+    },
+    {
+     "name": "same_spots",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Vector2]"
+      }
+     ],
+     "returns": "Array[Vector2]"
+    },
+    {
+     "name": "same_turns",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Transform3D]"
+      }
+     ],
+     "returns": "Array[Transform3D]"
+    },
+    {
+     "name": "same_packs",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[PackedInt64Array]"
+      }
+     ],
+     "returns": "Array[PackedInt64Array]"
+    },
+    {
+     "name": "same_rows",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Array]"
+      }
+     ],
+     "returns": "Array[Array]"
+    },
+    {
+     "name": "same_books",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Dictionary]"
+      }
+     ],
+     "returns": "Array[Dictionary]"
+    },
+    {
+     "name": "same_friends",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[TendonCat]"
+      }
+     ],
+     "returns": "Array[TendonCat]"
+    },
+    {
+     "name": "same_nodes",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Node]"
+      }
+     ],
+     "returns": "Array[Node]"
+    },
+    {
+     "name": "same_lures",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[TendonLure]"
+      }
+     ],
+     "returns": "Array[TendonLure]"
+    },
+    {
+     "name": "same_any",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[Object]"
+      }
+     ],
+     "returns": "Array[Object]"
+    },
+    {
+     "name": "tidy",
+     "arguments": [
+      {
+       "name": "other",
+       "type": "TendonShelf"
+      },
+      {
+       "name": "cat",
+       "type": "TendonCat"
+      }
+     ],
+     "returns": "String"
+    },
+    {
+     "name": "tell",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[TendonCat]"
+      }
+     ]
+    },
+    {
+     "name": "count",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Array[int]"
+      }
+     ],
+     "returns": "int"
+    },
+    {
+     "name": "start",
+     "arguments": [
+      {
+       "name": "parts",
+       "type": "Array[float]"
+      }
+     ]
+    },
+    {
+     "name": "give_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ],
+     "returns": "Array[TendonCat]"
+    },
+    {
+     "name": "set_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "tell_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    },
+    {
+     "name": "ask_wrong",
+     "arguments": [
+      {
+       "name": "it",
+       "type": "Node2D"
+      }
+     ]
+    }
+   ],
+   "signals": [
+    {
+     "name": "shown",
+     "arguments": [
+      {
+       "name": "friends",
+       "type": "Array[TendonCat]"
+      },
+      {
+       "name": "marks",
+       "type": "Array[int]"
+      },
+      {
+       "name": "plain",
+       "type": "Array"
+      }
+     ]
+    },
+    {
+     "name": "labelled",
+     "arguments": [
+      {
+       "name": "spots",
+       "type": "Array[Vector2]"
+      }
+     ]
+    }
+   ],
+   "jobs": [
+    {
+     "name": "label",
+     "arguments": [
+      {
+       "name": "parts",
+       "type": "Array[float]"
+      },
+      {
+       "name": "words",
+       "type": "Array[String]"
+      }
+     ],
+     "results": [
+      {
+       "name": "words",
+       "type": "Array[String]"
+      },
+      {
+       "name": "spots",
+       "type": "Array[Vector2]"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "name": "TendonBeast",
    "parent": "Node2D",
    "state": "herd.Beast",

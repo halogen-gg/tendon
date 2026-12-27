@@ -21,6 +21,10 @@ func attempt(node: Object, method: String, arguments := []) -> void:
 	node.callv(method, arguments)
 
 
+func count_directly(shelf: TendonShelf, list: Array) -> void: shelf.count(list)
+func store_directly(shelf: TendonShelf, list: Array) -> void: shelf.marks = list
+
+
 func _ready() -> void:
 	var keeper := TendonKeeper.new()
 	var beast := TendonBeast.new()
@@ -71,6 +75,91 @@ func _ready() -> void:
 	hum.loud = 0.5
 	check(nest.give_gone(TendonCat.new()) == null, "a freed one is nothing")
 
+	# Lists that say what they hold.
+	var shelf := TendonShelf.new()
+	var spare := TendonShelf.new()
+	add_child(shelf)
+	var flags: Array[bool] = [true, false]
+	var marks: Array[int] = [3, -9223372036854775807]
+	var parts: Array[float] = [0.1, 2.0]
+	var words: Array[String] = ["grüß", ""]
+	var spots: Array[Vector2] = [Vector2(1, 2)]
+	var turns: Array[Transform3D] = [Transform3D(Basis(), Vector3(0, 0, 3)), Transform3D()]
+	var packs: Array[PackedInt64Array] = [PackedInt64Array([1, 2]), PackedInt64Array()]
+	var rows: Array[Array] = [[1, "a"], []]
+	var books: Array[Dictionary] = [{"a": 1}, {}]
+	var friends: Array[TendonCat] = [cat, null]
+	var nodes: Array[Node] = [cat, self]
+	var lures: Array[TendonLure] = [lure]
+	var objects: Array[Object] = [thing, tally, null]
+	var given := {"flags": flags, "marks": marks, "parts": parts, "words": words, "spots": spots, "turns": turns, "packs": packs, "rows": rows, "books": books, "friends": friends, "nodes": nodes, "lures": lures, "any": objects}
+	for key: String in given:
+		var list: Array = given[key]
+		var back: Array = shelf.call("same_" + key, list)
+		check(back == list and back.is_same_typed(list), "Array of %s comes back as it was" % key, back)
+		check(shelf.call("same_" + key, []).is_same_typed(list), "%s: an empty one too" % key)
+		var plain_list: Array = Array(list, TYPE_NIL, &"", null)
+		back = shelf.call("same_" + key, plain_list)
+		check(back == list and back.is_same_typed(list), "%s: a plain array is fine if all items fit" % key, back)
+	# The same without looking the method up by name.
+	var direct_marks: Array[int] = shelf.same_marks(marks)
+	var direct_friends: Array[TendonCat] = shelf.same_friends(friends)
+	var loose: Array = [1, 2]
+	var direct_parts: Array[float] = shelf.same_parts(loose)
+	check(direct_marks == marks and direct_friends == friends and typeof(direct_parts[0]) == TYPE_FLOAT and direct_parts == [1.0, 2.0], "and with types a script knows", [direct_marks, direct_friends, direct_parts])
+	check(shelf.call("same_marks", PackedInt32Array([5, 6])) == [5, 6], "a packed array fits too")
+	check(tally.get_reference_count() == 2 and lure.get_reference_count() > 1, "without keeping a reference", tally.get_reference_count())
+
+	for key: String in ["marks", "parts", "words", "spots", "rows", "friends", "lures"]:
+		check(shelf.get(key) == [] and shelf.get(key).is_same_typed(given[key]), "%s starts empty, with its type" % key)
+	shelf.marks = marks
+	marks.append(8)
+	same(shelf.marks, marks, "a list with the right type is shared, as in GDScript")
+	shelf.set("parts", [1, 2.5])
+	check(shelf.parts == [1.0, 2.5] and shelf.parts.is_same_typed(parts), "a plain one is stored with the type", shelf.parts)
+	shelf.set("lures", [lure])
+	shelf.lures = lures
+	check(shelf.lures == lures, "also one of resources", shelf.lures)
+	same(spare.tidy(shelf, cat), '[7] [a, ü] 18 [0.5, 2.0] 1 3 1', "Blood reads, stores and passes them on")
+	check(shelf.words == ["a", "ü"] and shelf.words.is_same_typed(words) and shelf.friends == [cat, cat] and shelf.friends.is_same_typed(friends) and spare.marks == [7], "and scripts see what it stored", [shelf.words, shelf.friends, spare.marks])
+	same(shelf.steps, 1, "and it ran there once")
+	var heard := []
+	shelf.shown.connect(func(who: Array[TendonCat], numbers: Array[int], plain_list: Array) -> void: heard.append([who, numbers, plain_list]))
+	shelf.tell([cat, cat])
+	check(heard == [[[cat, cat], [4, 5], [6, "b"]]] and not heard[0][2].is_typed(), "a signal has them, for a function that wants the type", heard)
+	var ends := []
+	shelf.labelled.connect(func(at: Array[Vector2]) -> void: ends.append(at))
+	shelf.start([1, 2.5])
+	for i in 600:
+		if ends: break
+		await get_tree().process_frame
+	check(ends == [[Vector2(1, 0), Vector2(2.5, 0)]] and shelf.words == ["x1.0", "y2.5"] and shelf.spots == ends[0], "a job takes and gives them", [ends, shelf.words])
+	ends.clear()
+	var changing: Array[float] = [1.0, 2.0]
+	shelf.start_label(changing, words)
+	changing.clear()
+	for i in 600:
+		if ends: break
+		await get_tree().process_frame
+	check(ends == [[Vector2(1, 0), Vector2(2, 0)]], "and has its own copy", ends)
+	said = {}
+	for p in shelf.get_property_list():
+		said[p.name] = [p.type, p.hint, p.hint_string]
+	same([said.marks, said.spots, said.friends, said.lures], [[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "int"], [TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "Vector2"], [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "24/34:TendonCat"], [TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "24/17:TendonLure"]], "the inspector knows what they hold")
+	for m in shelf.get_method_list():
+		if m.name == "same_friends":
+			same([m.args[0].hint, m.args[0].hint_string, m.return.hint, m.return.hint_string], [PROPERTY_HINT_ARRAY_TYPE, "TendonCat", PROPERTY_HINT_ARRAY_TYPE, "TendonCat"], "and so does a script")
+	check($Shelf.marks == [1, 2] and $Shelf.marks.is_same_typed(marks) and $Shelf.friends == [$Nest/Cat] and $Shelf.lures[0].power == 5 and $Shelf.parts == [1.0, 2.0], "a scene stores them", [$Shelf.marks, $Shelf.friends, $Shelf.lures, $Shelf.parts])
+	var twin: TendonShelf = $Shelf.duplicate()
+	check(twin.marks == [1, 2] and twin.marks.is_same_typed(marks), "and a copy of the node has them", twin.marks)
+	twin.free()
+	var saved := PackedScene.new()
+	saved.pack(self)
+	var again := saved.instantiate()
+	var kept: TendonShelf = again.get_node("Shelf")
+	check(kept.friends == [again.get_node("Nest/Cat")] and kept.marks == [1, 2] and kept.lures[0].power == 5, "and a scene that is saved again too", [kept.friends, kept.marks, kept.lures])
+	again.free()
+
 	print("mistakes start")
 	printerr("mistakes start")
 	var plain := Node2D.new()
@@ -103,7 +192,25 @@ func _ready() -> void:
 	same(nest.fill(cat), 18, "and the nest still works")
 	attempt(hum, "give", [lure])
 	same([hum.loud, hum.louder(0.25)], [0.5, 0.75], "one of the sound thread can also be used after such a mistake")
-	for node: Object in [keeper, beast, cat, plain, nest, other, thing]:
+	shelf.steps = 0
+	shelf.marks = [1, 2] as Array[int]
+	for bad: Array in [[1, "x"], [null], [1, 2, cat]]:
+		attempt(shelf, "count", [bad])
+		count_directly(shelf, bad)
+		shelf.set("marks", bad)
+		store_directly(shelf, bad)
+		same([shelf.steps, shelf.marks], [0, [1, 2]], "%s: an item that doesn't fit changes nothing" % [bad.size()])
+	attempt(shelf, "start_label", [["x"], words])
+	attempt(shelf, "same_friends", [[cat, beast]])
+	shelf.friends = [cat] as Array[TendonCat]
+	shelf.set("friends", [plain])
+	same(shelf.friends, [cat], "nor does an object of another class")
+	heard.clear()
+	for method in ["give_wrong", "set_wrong", "tell_wrong", "ask_wrong"]:
+		attempt(shelf, method, [plain])
+		same([shelf.steps, shelf.friends, heard], [0, [cat], []], "%s: another class ends the callback" % method)
+	same([shelf.count([1]), shelf.steps], [1, 1], "and the shelf still works")
+	for node: Object in [shelf, spare, keeper, beast, cat, plain, nest, other, thing]:
 		node.free()
 	print("done: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)

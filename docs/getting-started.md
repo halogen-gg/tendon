@@ -88,7 +88,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 | `state` | The Blood struct, with its namespace |
 | `callbacks` | Godot's overridable methods without the underscore, such as `ready`, `process`, `input` or `draw`. See below |
 | `properties` | `name` is also the field. Types: `bool`, `int`, `float`, or a value type like `Vector2` or `Color`. For text, lists and objects see below. Numbers can have a `range` |
-| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, `Dictionary`, packed arrays, `Variant` for any value, and a class name for objects, also [one of yours](#your-own-classes-as-types) |
+| `methods` | Up to 8 `arguments`, and `returns`. Also takes `String`, `Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, packed arrays, `Variant` for any value, and a class name for objects, also [one of yours](#your-own-classes-as-types) |
 | `lists` | Lists of nodes to remember, with `name` and `type`. See below |
 | `functions` | Not in a class, but next to `classes`. See [Using your other classes](#using-your-other-classes) |
 | `signals` | Emit with `me.as_object().emit_signal("name", [...])` |
@@ -96,7 +96,7 @@ priv fn greet_with(g: Greeter, me: godot.Label, who: str) needs { godot.Godot } 
 ### Text, lists and objects as properties
 
 A Blood struct can't hold these, so Godot keeps the value and it isn't a field. The type can be `String`,
-`Array`, `Dictionary`, a packed array, or any `Resource` or `Node` class, also one of yours. `build` writes two functions for
+`Array`, [`Array[int]`](#arrays-that-say-what-they-hold), `Dictionary`, a packed array, or any `Resource` or `Node` class, also one of yours. `build` writes two functions for
 each into `src/properties.blood`:
 
 ```blood
@@ -162,6 +162,31 @@ frame.
 - Godot and scripts don't see the list, and it isn't saved. It starts empty, also in a duplicate of the node.
 - A node in it can be freed. It stays in the list, and `is_alive()` is false then.
 - You get a copy. Change it, then set it back. If a callback fails, a list that it has set stays.
+
+### Arrays that say what they hold
+
+As in GDScript, a type can be `Array[int]`, `Array[String]`, `Array[Vector2]` or `Array[Node2D]`, also with one of your classes:
+
+```json
+{ "name": "friends", "type": "Array[TendonCat]" }
+```
+
+In Blood that's a `Vec` of the type, here `Vec<godot.Node2D>`. This passes on a list, and then counts what comes back:
+
+```blood
+    let cats = Shelf.call_same_friends(shelf, [friend])
+```
+
+- It works for properties, signals, jobs, and the arguments and results of methods.
+- The inspector only offers what fits. In a script, `shelf.friends` is an `Array[TendonCat]`.
+- A script or scene can also pass a plain array if every item fits. Godot's usual rules apply, so an `int` fits an `Array[float]`.
+  If an item doesn't fit, the error names its place, your code isn't called, and a property keeps its old value.
+- An array with the right type is shared with the script that stores it in a property, as in GDScript. A plain one is copied.
+- An empty place in a list of objects is an object for which `is_alive()` is false.
+- Emit a signal as always, with `godot.Variant.Array`. Tendon gives the list its type, and ends the callback if an item doesn't fit.
+- It can hold any type that a property can have, but not another typed array. In a job it can hold numbers, text and value types.
+
+For many numbers, a packed array is still much quicker.
 
 ### Your own classes as types
 
@@ -327,8 +352,8 @@ Tendon writes that function.
 
 - The first function has no node and no `godot.Godot`, because the engine belongs to the main thread. Using it
   there doesn't compile.
-- A job works on copies of its arguments. It can take and return numbers, text, value types such as `Vector2`, and
-  packed arrays.
+- A job works on copies of its arguments. It can take and return numbers, text, value types such as `Vector2`,
+  packed arrays, and arrays that say they hold numbers, text or value types.
 - Results come in the order the jobs end, in a later frame or at the end of this one.
 - If the node is freed, its result is dropped. If a job fails, the error is logged and there is no result.
 - To hear about that, add `"failed": true` to the job in `nodes.json`, and write a third function. See below.

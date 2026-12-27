@@ -240,6 +240,70 @@ pub fn Nest.give_gone(mut n: Nest, me: godot.Node2D, it: Option<godot.Node2D>) -
     it
 }
 
+/// Lists that say what they hold, in every place that can have one.
+@derive(Copy)
+pub struct Shelf { steps: i64 = 0 }
+pub fn Shelf.new() -> Shelf { Shelf { } }
+pub fn Shelf.same_flags(mut s: Shelf, me: godot.Node2D, it: Vec<bool>) -> Vec<bool> { it.clone() }
+pub fn Shelf.same_marks(mut s: Shelf, me: godot.Node2D, it: Vec<i64>) -> Vec<i64> { it.clone() }
+pub fn Shelf.same_parts(mut s: Shelf, me: godot.Node2D, it: Vec<f64>) -> Vec<f64> { it.clone() }
+pub fn Shelf.same_words(mut s: Shelf, me: godot.Node2D, it: Vec<str>) -> Vec<str> { it.clone() }
+pub fn Shelf.same_spots(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Vector2>) -> Vec<godot.Vector2> { it.clone() }
+pub fn Shelf.same_turns(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Transform3D>) -> Vec<godot.Transform3D> { it.clone() }
+pub fn Shelf.same_packs(mut s: Shelf, me: godot.Node2D, it: Vec<Vec<i64>>) -> Vec<Vec<i64>> { it.clone() }
+pub fn Shelf.same_rows(mut s: Shelf, me: godot.Node2D, it: Vec<Vec<godot.Variant>>) -> Vec<Vec<godot.Variant>> { it.clone() }
+pub fn Shelf.same_books(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Dictionary>) -> Vec<godot.Dictionary> { it.clone() }
+pub fn Shelf.same_friends(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Node2D>) -> Vec<godot.Node2D> { it.clone() }
+pub fn Shelf.same_nodes(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Node>) -> Vec<godot.Node> { it.clone() }
+pub fn Shelf.same_lures(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Resource>) -> Vec<godot.Resource> { it.clone() }
+pub fn Shelf.same_any(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Object>) -> Vec<godot.Object> { it.clone() }
+/// Uses its own properties, and those and the methods of another one.
+pub fn Shelf.tidy(mut s: Shelf, me: godot.Node2D, other: Option<godot.Node2D>, cat: Option<godot.Node2D>) -> str needs { godot.Godot } {
+    let (.Some(shelf), .Some(friend)) = (other, cat) else { return "nothing" }
+    let marks = Shelf.marks(me)
+    marks.push(7)
+    Shelf.set_marks(me, marks)
+    Shelf.set_words(shelf, ["a", "ü"])
+    Shelf.set_friends(shelf, [friend, friend])
+    let lives: i64 = 0
+    for c in Shelf.friends(shelf) { lives += Cat.lives(c) }
+    let back = Shelf.call_same_parts(shelf, [0.5, 2.0])
+    let cats = Shelf.call_same_friends(shelf, [friend])
+    "$marks ${Shelf.words(shelf)} $lives $back ${cats.len()} ${Shelf.call_count(shelf, [1, 2, 3])} ${Shelf.lures(shelf).len()}"
+}
+pub fn Shelf.tell(mut s: Shelf, me: godot.Node2D, it: Vec<godot.Node2D>) needs { godot.Godot } {
+    let friends = [godot.Variant.Object { value: c.as_object() } for c in it]
+    let _ = me.as_object().emit_signal("shown", [godot.Variant.Array { value: friends }, godot.Variant.Array { value: [whole(4), whole(5)] }, godot.Variant.Array { value: [whole(6), text("b")] }])
+}
+pub fn Shelf.count(mut s: Shelf, me: godot.Node2D, it: Vec<i64>) -> i64 {
+    s.steps += 1
+    it.len().to_i64()
+}
+pub fn Shelf.start(mut s: Shelf, me: godot.Node2D, parts: Vec<f64>) needs { godot.Godot } { Shelf.start_label(me, parts, ["x", "y"]) }
+/// On another thread.
+pub fn Shelf.label(parts: Vec<f64>, words: Vec<str>) -> (Vec<str>, Vec<godot.Vector2>) {
+    (["${words[i % words.len()]}${parts[i]}" for i in 0..parts.len()], [godot.Vector2 { x: p.to_f32(), y: 0.0 } for p in parts])
+}
+pub fn Shelf.label_done(mut s: Shelf, me: godot.Node2D, words: Vec<str>, spots: Vec<godot.Vector2>) needs { godot.Godot } {
+    Shelf.set_words(me, words)
+    Shelf.set_spots(me, spots)
+    let _ = me.as_object().emit_signal("labelled", [godot.Variant.Array { value: [godot.Variant.Vector2 { value: at } for at in spots] }])
+}
+// Each of these has to end at the mistake.
+pub fn Shelf.give_wrong(mut s: Shelf, me: godot.Node2D, it: Option<godot.Node2D>) -> Vec<godot.Node2D> { s.steps += 1; [one(it)] }
+pub fn Shelf.set_wrong(mut s: Shelf, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } { s.steps += 1; Shelf.set_friends(me, [one(it)]) }
+pub fn Shelf.tell_wrong(mut s: Shelf, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    s.steps += 1
+    let _ = me.as_object().emit_signal("shown", [godot.Variant.Array { value: [godot.Variant.Object { value: one(it).as_object() }] }, godot.Variant.Array { value: [] }, godot.Variant.Array { value: [] }])
+}
+pub fn Shelf.ask_wrong(mut s: Shelf, me: godot.Node2D, it: Option<godot.Node2D>) needs { godot.Godot } {
+    s.steps += 1
+    let other = Shelf.make()
+    me.as_node().add_child(other.as_node())
+    let _ = Shelf.call_same_friends(other, [one(it)])
+    s.steps += 1
+}
+
 @derive(Copy)
 pub struct Lure { power: i64 = 2 }
 pub fn Lure.new() -> Lure { Lure { } }

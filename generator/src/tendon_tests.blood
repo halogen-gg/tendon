@@ -109,7 +109,7 @@ test "names become snake case" {
 
 /// Everything the generator writes after the fixed support code for the API above.
 const GOLDEN: str = r#"
-pub const METHOD_COUNT: u64 = 153
+pub const METHOD_COUNT: u64 = 154
 
 /// 8 bytes, laid out like Godot's.
 @repr(C)
@@ -218,6 +218,12 @@ pub fn Node.keep_list(owner: Object, list: u64, nodes: Vec<Node>) needs { Godot 
     Godot.size_list(at, 1, nodes.len())
     for i in 0..nodes.len() { Godot.put_list_item(at, i, nodes[i].id) }
 }
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn Node.from_array(list: Vec<Variant>) -> Vec<Node> needs { Godot } {
+    let out: Vec<Node> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { assert Godot.is_kind(value.id, 0, c"Node"); Node { id: value.id } }, _ => Node { id: 0 } }) }
+    out
+}
 pub fn Node.new() -> Node needs { Godot } { Node { id: Godot.construct(c"Node") } }
 pub fn Node.as_object(this: Node) -> Object { Object { id: this.id } }
 pub fn Node.r#match(this: Node, this_: i32, r#for: Side, node: Node) -> NodeProcessFlags needs { Godot } {
@@ -324,6 +330,12 @@ pub fn Node2D.keep_list(owner: Object, list: u64, nodes: Vec<Node2D>) needs { Go
     Godot.size_list(at, 2, nodes.len())
     for i in 0..nodes.len() { Godot.put_list_item(at, i, nodes[i].id) }
 }
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn Node2D.from_array(list: Vec<Variant>) -> Vec<Node2D> needs { Godot } {
+    let out: Vec<Node2D> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { assert Godot.is_kind(value.id, 1, c"Node2D"); Node2D { id: value.id } }, _ => Node2D { id: 0 } }) }
+    out
+}
 pub fn Node2D.new() -> Node2D needs { Godot } { Node2D { id: Godot.construct(c"Node2D") } }
 pub fn Node2D.as_node(this: Node2D) -> Node { Node { id: this.id } }
 pub fn Node2D.as_object(this: Node2D) -> Object { Object { id: this.id } }
@@ -350,6 +362,12 @@ pub fn Object.from_id(id: u64) -> Object needs { std.Unsafe } { Object { id } }
 /// Frees the object now. For a node, `queue_free` is usually safer.
 pub fn Object.destroy(this: Object) needs { Godot } { Godot.destroy(this.id) }
 pub fn Object.callable(this: Object, method: str) -> Callable { Callable { object: this.id, method: method.clone() } }
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn Object.from_array(list: Vec<Variant>) -> Vec<Object> needs { Godot } {
+    let out: Vec<Object> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { Object { id: value.id } }, _ => Object { id: 0 } }) }
+    out
+}
 pub fn Object.new() -> Object needs { Godot } { Object { id: Godot.construct(c"Object") } }
 pub const Object.NOTIFICATION_POSTINITIALIZE: i64 = 0
 pub fn Object.is_class(this: Object) needs { Godot } {
@@ -372,6 +390,12 @@ pub fn RefCounted.from_id(id: u64) -> RefCounted needs { std.Unsafe } { RefCount
 pub fn RefCounted.cast(from: Object) -> Option<RefCounted> needs { Godot } {
     if Godot.is_kind(from.id, 3, c"RefCounted") { .Some(RefCounted { id: from.id }) } else { .None }
 }
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn RefCounted.from_array(list: Vec<Variant>) -> Vec<RefCounted> needs { Godot } {
+    let out: Vec<RefCounted> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { assert Godot.is_kind(value.id, 3, c"RefCounted"); RefCounted { id: value.id } }, _ => RefCounted { id: 0 } }) }
+    out
+}
 /// Keeps the object after this callback, until `release`.
 pub fn RefCounted.keep(this: RefCounted) needs { Godot } { Godot.keep(this.id) }
 pub fn RefCounted.release(this: RefCounted) needs { Godot } { Godot.release(this.id) }
@@ -386,6 +410,12 @@ pub fn Resource.is_alive(this: Resource) -> bool needs { Godot } { Godot.alive(t
 pub fn Resource.from_id(id: u64) -> Resource needs { std.Unsafe } { Resource { id } }
 pub fn Resource.cast(from: Object) -> Option<Resource> needs { Godot } {
     if Godot.is_kind(from.id, 4, c"Resource") { .Some(Resource { id: from.id }) } else { .None }
+}
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn Resource.from_array(list: Vec<Variant>) -> Vec<Resource> needs { Godot } {
+    let out: Vec<Resource> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { assert Godot.is_kind(value.id, 4, c"Resource"); Resource { id: value.id } }, _ => Resource { id: 0 } }) }
+    out
 }
 /// Keeps the object after this callback, until `release`.
 pub fn Resource.keep(this: Resource) needs { Godot } { Godot.keep(this.id) }
@@ -402,6 +432,12 @@ pub fn World.is_alive(this: World) -> bool needs { Godot } { Godot.alive(this.id
 pub fn World.from_id(id: u64) -> World needs { std.Unsafe } { World { id } }
 pub fn World.cast(from: Object) -> Option<World> needs { Godot } {
     if Godot.is_kind(from.id, 5, c"World") { .Some(World { id: from.id }) } else { .None }
+}
+/// For the functions that `build` writes for an array in nodes.json. An empty place becomes an object that isn't alive.
+pub fn World.from_array(list: Vec<Variant>) -> Vec<World> needs { Godot } {
+    let out: Vec<World> = Vec.with_capacity(list.len())
+    for x in list { out.push(match x { .Object { value } => { assert Godot.is_kind(value.id, 5, c"World"); World { id: value.id } }, _ => World { id: 0 } }) }
+    out
 }
 pub fn World.singleton() -> World needs { Godot } { World { id: Godot.singleton(c"World") } }
 pub fn World.as_object(this: World) -> Object { Object { id: this.id } }
@@ -749,6 +785,37 @@ test "mistakes with such types are explained" {
     assert jobs_of(EACH_OTHER.replace("\"name\":\"Beast\",\"parent\":\"Node2D\"", "\"name\":\"Beast\",\"parent\":\"Wolf\"")).starts_with("refused: ")
     let job = "\"jobs\":[{\"name\":\"plan\",\"arguments\":[{\"name\":\"it\",\"type\":\"Wolf\"}],\"returns\":\"int\"}],\"signals\""
     assert jobs_of(EACH_OTHER.replace("\"signals\"", job)).starts_with("refused: argument it of job Den.plan has type Wolf, which can't go to another thread")
+}
+
+/// Arrays that say what they hold, in every place that can have one.
+const HOLDING: str = r#"{"functions":true,"classes":[
+{"name":"Den","parent":"Node2D","state":"game.Den","properties":[{"name":"marks","type":"Array[int]"},{"name":"pack","type":"Array[Wolf]"}],
+"methods":[{"name":"find","arguments":[{"name":"by","type":"Array[Wolf]"},{"name":"at","type":"Array[Vector2]"}],"returns":"Array[Wolf]"}],"signals":[{"name":"left","arguments":[{"name":"who","type":"Array[Wolf]"}]}],
+"jobs":[{"name":"plan","arguments":[{"name":"way","type":"Array[float]"}],"returns":"Array[String]"}]},
+{"name":"Wolf","parent":"Node2D","state":"game.Wolf"}]}"#
+
+test "an array can say what it holds" {
+    let out = jobs_of(HOLDING)
+    // Godot gets the type, and the runtime its number.
+    assert out.contains("rt.add_property(0, c\"marks\", godot.raw.VARIANT_TYPE_ARRAY, c\"\", 31, c\"int\"") && out.contains("c\"\", 23, c\"24/34:Wolf\"")
+    assert out.contains("rt.add_argument(c\"value\", godot.raw.VARIANT_TYPE_ARRAY, c\"2:int\")") && out.contains("rt.add_argument(c\"who\", godot.raw.VARIANT_TYPE_ARRAY, c\"24:Wolf\")")
+    assert out.contains("rt.add_argument(c\"at\", godot.raw.VARIANT_TYPE_ARRAY, c\"5:Vector2\")")
+    // Blood gets a list of the type.
+    assert out.contains("pub fn Den.marks(me: godot.Node2D) -> Vec<i64> needs") && out.contains("pub fn Den.set_pack(me: godot.Node2D, value: Vec<godot.Node2D>) needs")
+    assert out.contains("pub fn Den.call_find(node: godot.Node2D, by: Vec<godot.Node2D>, at: Vec<godot.Vector2>) -> Vec<godot.Node2D> needs")
+    assert out.contains("pub fn Den.start_plan(me: godot.Node2D, way: Vec<f64>) needs")
+    // What leaves Blood is checked, and what comes in by address, which Godot doesn't look at.
+    assert out.contains("    for x in value { x.as_object().must_stay(\"Wolf\", c\"Den.set_pack\") }\n") && out.contains("stay_all_Wolf(game.Den.find(")
+    assert out.contains("if !godot_runtime.takes_lists(") && !jobs_of(EACH_OTHER).contains("takes_lists(")
+}
+
+priv fn with(ty: str) -> str { jobs_of(HOLDING.replace("Array[int]", ty)) }
+
+test "mistakes in such an array are explained" {
+    assert with("Array[Variant]") == "refused: property Den.marks has type Array[Variant]. Use Array for one that can hold anything"
+    for bad in ["Array[]", "Array[int", "Array[Wolff]", "Array[Array[int]]", "Array[int]]", "typedarray::int", "Array[StringName]"] { assert with(bad) == "refused: property Den.marks has unknown type \"$bad\"" }
+    assert with("Array[Object]") == "refused: property Den.marks has type Array[Object], but only a Resource or a Node can be in one"
+    assert jobs_of(HOLDING.replace("Array[float]", "Array[Wolf]")).starts_with("refused: argument way of job Den.plan has type Array[Wolf], which can't go to another thread")
 }
 
 /// Two classes, the second one extending the first.

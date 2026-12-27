@@ -2,6 +2,11 @@
 
 [docs/support.md](docs/support.md) says what a version number promises and how to upgrade.
 
+## Unreleased
+
+- New: an array can [say what it holds](docs/getting-started.md#arrays-that-say-what-they-hold), as `Array[int]` or `Array[Evening]`: for
+  properties, signals, jobs, and the arguments and results of methods. The inspector only offers what fits, and Blood gets a `Vec` of the type
+
 ## 1.8.0
 
 Works with the same Godot and Blood versions as 1.7.0. [Get the new version](docs/support.md#upgrading) and build your game again.

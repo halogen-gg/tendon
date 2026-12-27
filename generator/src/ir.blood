@@ -181,14 +181,16 @@ const PACKED: [(str, str); 10] = [
     ("PackedVector3Array", "Vector3"), ("PackedColorArray", "Color"), ("PackedVector4Array", "Vector4"),
 ]
 
-/// The builtin methods the support code calls. They have the same signature on every container.
+/// The builtin methods the support code calls. The first four have the same signature on every container.
 priv fn container_hashes(api: Api) -> Vec<EnumValue> fails { GenError } {
     let out: Vec<EnumValue> = []
     for b in api.builtin_classes {
         if b.name != "Array" && b.name != "Dictionary" && !b.name.starts_with("Packed") { continue }
         let .Some(methods) = b.methods else { continue }
         for m in methods {
-            if !any(["size", "resize", "keys", "values"], m.name) { continue }
+            if !any(["size", "resize", "keys", "values", "is_same_typed"], m.name) { continue }
+            // The only one whose argument is a container.
+            if m.name == "is_same_typed" && b.name != "Array" { continue }
             let name = "HASH_${std.text.ascii_upper_str(m.name)}"
             let known = false
             for h in out {
@@ -199,7 +201,7 @@ priv fn container_hashes(api: Api) -> Vec<EnumValue> fails { GenError } {
             if !known { out.push(EnumValue { name, value: m.hash.to_i64() }) }
         }
     }
-    if out.len() != 4 { fail GenError.Unsupported { why: "extension_api.json lacks size, resize, keys or values" } }
+    if out.len() < 4 { fail GenError.Unsupported { why: "extension_api.json lacks size, resize, keys or values" } }
     out
 }
 

@@ -21,6 +21,9 @@ pub extern service Symbols {
     @c_symbol("tendon_guarded_drop") fn guarded_drop_ptr() -> std.ffi.CFn<fn(u64, u64) -> ()>;
     @c_symbol("tendon_guarded_clean") fn guarded_clean_ptr() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>;
     @c_symbol("tendon_guarded_ptrcall") fn guarded_ptrcall_ptr() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64) -> u64>;
+    @c_symbol("tendon_job") fn job_ptr() -> std.ffi.CFn<fn(u64) -> ()>;
+    @c_symbol("tendon_job_over") fn job_over_ptr() -> std.ffi.CFn<fn(u64, u64, i64, u64, std.ffi.MutPtr<godot.raw.CallError>) -> ()>;
+    @c_symbol("tendon_guarded_job") fn guarded_job_ptr() -> std.ffi.CFn<fn(u64) -> u64>;
 }
 
 /// The guarded functions below, by address.
@@ -37,6 +40,7 @@ pub extern service Guarded {
     @indirect fn ordinary_call(fp: u64, userdata: u64, handle: u64, args: u64, count: i64, ret: u64, error: u64);
     @indirect fn kind_of(fp: u64, variant: u64) -> i32;
     @indirect fn convert(fp: u64, to: u64, from: u64);
+    @indirect fn job(fp: u64, at: u64) -> u64;
 }
 
 /// The symbol Godot loads. Returns 0, having changed nothing, if this engine doesn't fit.
@@ -68,6 +72,7 @@ pub fn initialize(userdata: u64, level: i32) {
 pub fn deinitialize(userdata: u64, level: i32) {
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         let .Some(rt) = godot_runtime.Runtime.behind(userdata) else { return }
+        if level == godot.raw.INITIALIZATION_SCENE && rt.user() != 0 { provide { godot.Godot.At(rt.user()) } { rt.finish_jobs() } }
         if level == godot.raw.INITIALIZATION_SCENE { rt.end_classes() }
         if level == godot.raw.INITIALIZATION_CORE { rt.stop() }
     } }
@@ -80,7 +85,7 @@ pub fn guarded_register(userdata: u64, level: i32) {
 
 priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symbols, godot_runtime.Traps, godot.raw.Calls } {
     if level != godot.raw.INITIALIZATION_SCENE && level != godot.raw.INITIALIZATION_EDITOR { return }
-    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(9, 88, 3) { return }
+    if level == godot.raw.INITIALIZATION_SCENE && !rt.begin_classes(10, 127, 3) { return }
     let functions = godot_runtime.Callbacks {
         create: Symbols.create_ptr(), recreate: Symbols.recreate_ptr(), free: Symbols.free_ptr(), get_virtual: Symbols.get_virtual_ptr(),
         call_virtual: Symbols.call_virtual_ptr(), call: Symbols.call_ptr(), ptrcall: Symbols.ptrcall_ptr(), ordinary: Symbols.ptrcall_ptr().raw(), ordinary_call: Symbols.call_ptr().raw(),
@@ -140,43 +145,139 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.keep_value(19, 0, c"")
     rt.add_property(0, c"lure", godot.raw.VARIANT_TYPE_OBJECT, c"TendonLure", 17, c"TendonLure", c"set_lure", c"get_lure")
     rt.keep_list(0, 0)
-    rt.add_class(1, c"TendonBeast", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Beast>(), false, functions)
-    rt.add_callback(0, 0, 1, c"_ready", c"TendonBeast._ready", 3218959716, 0, functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_BOOL, c"")
-    rt.add_method(21, 1, c"same_bool", c"TendonBeast.same_bool", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(22, 1, c"same_whole", c"TendonBeast.same_whole", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(23, 1, c"same_part", c"TendonBeast.same_part", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(24, 1, c"same_text", c"TendonBeast.same_text", godot.raw.VARIANT_TYPE_STRING, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(25, 1, c"same_place", c"TendonBeast.same_place", godot.raw.VARIANT_TYPE_VECTOR2, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_VECTOR2I, c"")
-    rt.add_method(26, 1, c"same_cell", c"TendonBeast.same_cell", godot.raw.VARIANT_TYPE_VECTOR2I, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_COLOR, c"")
-    rt.add_method(27, 1, c"same_color", c"TendonBeast.same_color", godot.raw.VARIANT_TYPE_COLOR, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"")
-    rt.add_method(28, 1, c"same_turn", c"TendonBeast.same_turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"")
-    rt.add_method(29, 1, c"same_list", c"TendonBeast.same_list", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"")
-    rt.add_method(30, 1, c"same_book", c"TendonBeast.same_book", godot.raw.VARIANT_TYPE_DICTIONARY, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY, c"")
-    rt.add_method(31, 1, c"same_numbers", c"TendonBeast.same_numbers", godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"")
-    rt.add_method(32, 1, c"same_points", c"TendonBeast.same_points", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"", functions)
-    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"")
-    rt.add_method(33, 1, c"same_names", c"TendonBeast.same_names", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"", functions)
-    rt.add_argument(c"it", godot_runtime.ANY, c"")
-    rt.add_method(34, 1, c"same_any", c"TendonBeast.same_any", godot_runtime.ANY, c"", functions)
+    rt.add_class(1, c"TendonShelf", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Shelf>(), false, functions)
+    rt.add_argument(c"friends", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat")
+    rt.add_argument(c"marks", godot.raw.VARIANT_TYPE_ARRAY, c"2:int")
+    rt.add_argument(c"plain", godot.raw.VARIANT_TYPE_ARRAY, c"")
+    rt.add_signal(1, c"shown")
+    rt.add_argument(c"spots", godot.raw.VARIANT_TYPE_ARRAY, c"5:Vector2")
+    rt.add_signal(1, c"labelled")
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"1:bool")
+    rt.add_method(21, 1, c"same_flags", c"TendonShelf.same_flags", godot.raw.VARIANT_TYPE_ARRAY, c"1:bool", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"2:int")
+    rt.add_method(22, 1, c"same_marks", c"TendonShelf.same_marks", godot.raw.VARIANT_TYPE_ARRAY, c"2:int", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"3:float")
+    rt.add_method(23, 1, c"same_parts", c"TendonShelf.same_parts", godot.raw.VARIANT_TYPE_ARRAY, c"3:float", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"4:String")
+    rt.add_method(24, 1, c"same_words", c"TendonShelf.same_words", godot.raw.VARIANT_TYPE_ARRAY, c"4:String", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"5:Vector2")
+    rt.add_method(25, 1, c"same_spots", c"TendonShelf.same_spots", godot.raw.VARIANT_TYPE_ARRAY, c"5:Vector2", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"18:Transform3D")
+    rt.add_method(26, 1, c"same_turns", c"TendonShelf.same_turns", godot.raw.VARIANT_TYPE_ARRAY, c"18:Transform3D", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"31:PackedInt64Array")
+    rt.add_method(27, 1, c"same_packs", c"TendonShelf.same_packs", godot.raw.VARIANT_TYPE_ARRAY, c"31:PackedInt64Array", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"28:Array")
+    rt.add_method(28, 1, c"same_rows", c"TendonShelf.same_rows", godot.raw.VARIANT_TYPE_ARRAY, c"28:Array", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"27:Dictionary")
+    rt.add_method(29, 1, c"same_books", c"TendonShelf.same_books", godot.raw.VARIANT_TYPE_ARRAY, c"27:Dictionary", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat")
+    rt.add_method(30, 1, c"same_friends", c"TendonShelf.same_friends", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"24:Node")
+    rt.add_method(31, 1, c"same_nodes", c"TendonShelf.same_nodes", godot.raw.VARIANT_TYPE_ARRAY, c"24:Node", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonLure")
+    rt.add_method(32, 1, c"same_lures", c"TendonShelf.same_lures", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonLure", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"24:Object")
+    rt.add_method(33, 1, c"same_any", c"TendonShelf.same_any", godot.raw.VARIANT_TYPE_ARRAY, c"24:Object", functions)
+    rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"TendonShelf")
+    rt.add_argument(c"cat", godot.raw.VARIANT_TYPE_OBJECT, c"TendonCat")
+    rt.add_method(34, 1, c"tidy", c"TendonShelf.tidy", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat")
+    rt.add_method(35, 1, c"tell", c"TendonShelf.tell", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"2:int")
+    rt.add_method(36, 1, c"count", c"TendonShelf.count", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_argument(c"parts", godot.raw.VARIANT_TYPE_ARRAY, c"3:float")
+    rt.add_method(37, 1, c"start", c"TendonShelf.start", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(35, 1, c"same_friend", c"TendonBeast.same_friend", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", functions)
+    rt.add_method(38, 1, c"give_wrong", c"TendonShelf.give_wrong", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(39, 1, c"set_wrong", c"TendonShelf.set_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(40, 1, c"tell_wrong", c"TendonShelf.tell_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(41, 1, c"ask_wrong", c"TendonShelf.ask_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(42, 1, c"get_steps", c"TendonShelf.steps", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(43, 1, c"set_steps", c"TendonShelf.steps", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(1, c"steps", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_steps", c"get_steps")
+    rt.add_method(44, 1, c"get_marks", c"TendonShelf.marks", godot.raw.VARIANT_TYPE_ARRAY, c"2:int", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"2:int")
+    rt.add_method(45, 1, c"set_marks", c"TendonShelf.marks", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(44, 1, c"")
+    rt.add_property(1, c"marks", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"int", c"set_marks", c"get_marks")
+    rt.add_method(46, 1, c"get_parts", c"TendonShelf.parts", godot.raw.VARIANT_TYPE_ARRAY, c"3:float", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"3:float")
+    rt.add_method(47, 1, c"set_parts", c"TendonShelf.parts", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(46, 1, c"")
+    rt.add_property(1, c"parts", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"float", c"set_parts", c"get_parts")
+    rt.add_method(48, 1, c"get_words", c"TendonShelf.words", godot.raw.VARIANT_TYPE_ARRAY, c"4:String", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"4:String")
+    rt.add_method(49, 1, c"set_words", c"TendonShelf.words", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(48, 1, c"")
+    rt.add_property(1, c"words", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"String", c"set_words", c"get_words")
+    rt.add_method(50, 1, c"get_spots", c"TendonShelf.spots", godot.raw.VARIANT_TYPE_ARRAY, c"5:Vector2", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"5:Vector2")
+    rt.add_method(51, 1, c"set_spots", c"TendonShelf.spots", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(50, 1, c"")
+    rt.add_property(1, c"spots", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"Vector2", c"set_spots", c"get_spots")
+    rt.add_method(52, 1, c"get_rows", c"TendonShelf.rows", godot.raw.VARIANT_TYPE_ARRAY, c"28:Array", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"28:Array")
+    rt.add_method(53, 1, c"set_rows", c"TendonShelf.rows", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(52, 1, c"")
+    rt.add_property(1, c"rows", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"Array", c"set_rows", c"get_rows")
+    rt.add_method(54, 1, c"get_friends", c"TendonShelf.friends", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonCat")
+    rt.add_method(55, 1, c"set_friends", c"TendonShelf.friends", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(54, 1, c"")
+    rt.add_property(1, c"friends", godot.raw.VARIANT_TYPE_ARRAY, c"", 23, c"24/34:TendonCat", c"set_friends", c"get_friends")
+    rt.add_method(56, 1, c"get_lures", c"TendonShelf.lures", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonLure", functions)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_ARRAY, c"24:TendonLure")
+    rt.add_method(57, 1, c"set_lures", c"TendonShelf.lures", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(56, 1, c"")
+    rt.add_property(1, c"lures", godot.raw.VARIANT_TYPE_ARRAY, c"", 31, c"24/17:TendonLure", c"set_lures", c"get_lures")
+    rt.add_argument(c"parts", godot.raw.VARIANT_TYPE_ARRAY, c"3:float")
+    rt.add_argument(c"words", godot.raw.VARIANT_TYPE_ARRAY, c"4:String")
+    rt.add_method(58, 1, c"start_label", c"TendonShelf.start_label", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_job(58, 0, c"TendonShelf.label", godot.raw.VARIANT_TYPE_ARRAY, c"_label_finished", false, Symbols.job_ptr(), Symbols.job_over_ptr().raw(), Symbols.guarded_job_ptr().raw(), functions)
+    rt.add_result(godot.raw.VARIANT_TYPE_ARRAY)
+    rt.add_argument(c"job", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(59, 1, c"_label_finished", c"TendonShelf.label_done", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_class(2, c"TendonBeast", c"Node2D", c"Node2D", 0, std.mem.size_of<herd.Beast>(), false, functions)
+    rt.add_callback(0, 0, 2, c"_ready", c"TendonBeast._ready", 3218959716, 0, functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_BOOL, c"")
+    rt.add_method(60, 2, c"same_bool", c"TendonBeast.same_bool", godot.raw.VARIANT_TYPE_BOOL, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(61, 2, c"same_whole", c"TendonBeast.same_whole", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_FLOAT, c"")
+    rt.add_method(62, 2, c"same_part", c"TendonBeast.same_part", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_STRING, c"")
+    rt.add_method(63, 2, c"same_text", c"TendonBeast.same_text", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_VECTOR2, c"")
+    rt.add_method(64, 2, c"same_place", c"TendonBeast.same_place", godot.raw.VARIANT_TYPE_VECTOR2, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_VECTOR2I, c"")
+    rt.add_method(65, 2, c"same_cell", c"TendonBeast.same_cell", godot.raw.VARIANT_TYPE_VECTOR2I, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_COLOR, c"")
+    rt.add_method(66, 2, c"same_color", c"TendonBeast.same_color", godot.raw.VARIANT_TYPE_COLOR, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"")
+    rt.add_method(67, 2, c"same_turn", c"TendonBeast.same_turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_ARRAY, c"")
+    rt.add_method(68, 2, c"same_list", c"TendonBeast.same_list", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_DICTIONARY, c"")
+    rt.add_method(69, 2, c"same_book", c"TendonBeast.same_book", godot.raw.VARIANT_TYPE_DICTIONARY, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY, c"")
+    rt.add_method(70, 2, c"same_numbers", c"TendonBeast.same_numbers", godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"")
+    rt.add_method(71, 2, c"same_points", c"TendonBeast.same_points", godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"")
+    rt.add_method(72, 2, c"same_names", c"TendonBeast.same_names", godot.raw.VARIANT_TYPE_PACKED_STRING_ARRAY, c"", functions)
+    rt.add_argument(c"it", godot_runtime.ANY, c"")
+    rt.add_method(73, 2, c"same_any", c"TendonBeast.same_any", godot_runtime.ANY, c"", functions)
+    rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
+    rt.add_method(74, 2, c"same_friend", c"TendonBeast.same_friend", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D", functions)
     rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"Object")
-    rt.add_method(36, 1, c"same_thing", c"TendonBeast.same_thing", godot.raw.VARIANT_TYPE_OBJECT, c"Object", functions)
-    rt.add_method(37, 1, c"sound", c"TendonBeast.sound", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(75, 2, c"same_thing", c"TendonBeast.same_thing", godot.raw.VARIANT_TYPE_OBJECT, c"Object", functions)
+    rt.add_method(76, 2, c"sound", c"TendonBeast.sound", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"node", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(38, 1, c"grow", c"TendonBeast.grow", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(77, 2, c"grow", c"TendonBeast.grow", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"a0", godot.raw.VARIANT_TYPE_BOOL, c"")
     rt.add_argument(c"a1", godot.raw.VARIANT_TYPE_INT, c"")
     rt.add_argument(c"a2", godot.raw.VARIANT_TYPE_FLOAT, c"")
@@ -185,103 +286,103 @@ priv fn register(rt: godot_runtime.Runtime, level: i32) needs { std.Unsafe, Symb
     rt.add_argument(c"a5", godot.raw.VARIANT_TYPE_VECTOR2I, c"")
     rt.add_argument(c"a6", godot.raw.VARIANT_TYPE_COLOR, c"")
     rt.add_argument(c"a7", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"")
-    rt.add_method(39, 1, c"eight", c"TendonBeast.eight", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(78, 2, c"eight", c"TendonBeast.eight", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"keeper", godot.raw.VARIANT_TYPE_OBJECT, c"Node")
-    rt.add_method(40, 1, c"ask_back", c"TendonBeast.ask_back", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(41, 1, c"fail", c"TendonBeast.fail", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(42, 1, c"fail_quietly", c"TendonBeast.fail_quietly", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(43, 1, c"get_tame", c"TendonBeast.tame", godot.raw.VARIANT_TYPE_BOOL, c"", plain)
+    rt.add_method(79, 2, c"ask_back", c"TendonBeast.ask_back", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(80, 2, c"fail", c"TendonBeast.fail", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(81, 2, c"fail_quietly", c"TendonBeast.fail_quietly", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(82, 2, c"get_tame", c"TendonBeast.tame", godot.raw.VARIANT_TYPE_BOOL, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_BOOL, c"")
-    rt.add_method(44, 1, c"set_tame", c"TendonBeast.tame", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(1, c"tame", godot.raw.VARIANT_TYPE_BOOL, c"", 0, c"", c"set_tame", c"get_tame")
-    rt.add_method(45, 1, c"get_age", c"TendonBeast.age", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(83, 2, c"set_tame", c"TendonBeast.tame", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(2, c"tame", godot.raw.VARIANT_TYPE_BOOL, c"", 0, c"", c"set_tame", c"get_tame")
+    rt.add_method(84, 2, c"get_age", c"TendonBeast.age", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(46, 1, c"set_age", c"TendonBeast.age", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(1, c"age", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_age", c"get_age")
-    rt.add_method(47, 1, c"get_speed", c"TendonBeast.speed", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
+    rt.add_method(85, 2, c"set_age", c"TendonBeast.age", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(2, c"age", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_age", c"get_age")
+    rt.add_method(86, 2, c"get_speed", c"TendonBeast.speed", godot.raw.VARIANT_TYPE_FLOAT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(48, 1, c"set_speed", c"TendonBeast.speed", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(1, c"speed", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_speed", c"get_speed")
-    rt.add_method(49, 1, c"get_den", c"TendonBeast.den", godot.raw.VARIANT_TYPE_VECTOR2, c"", plain)
+    rt.add_method(87, 2, c"set_speed", c"TendonBeast.speed", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(2, c"speed", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_speed", c"get_speed")
+    rt.add_method(88, 2, c"get_den", c"TendonBeast.den", godot.raw.VARIANT_TYPE_VECTOR2, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_VECTOR2, c"")
-    rt.add_method(50, 1, c"set_den", c"TendonBeast.den", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(1, c"den", godot.raw.VARIANT_TYPE_VECTOR2, c"", 0, c"", c"set_den", c"get_den")
-    rt.add_method(51, 1, c"get_turn", c"TendonBeast.turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", plain)
+    rt.add_method(89, 2, c"set_den", c"TendonBeast.den", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(2, c"den", godot.raw.VARIANT_TYPE_VECTOR2, c"", 0, c"", c"set_den", c"get_den")
+    rt.add_method(90, 2, c"get_turn", c"TendonBeast.turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"")
-    rt.add_method(52, 1, c"set_turn", c"TendonBeast.turn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(1, c"turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", 0, c"", c"set_turn", c"get_turn")
-    rt.add_method(53, 1, c"get_title", c"TendonBeast.title", godot.raw.VARIANT_TYPE_STRING, c"", functions)
+    rt.add_method(91, 2, c"set_turn", c"TendonBeast.turn", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(2, c"turn", godot.raw.VARIANT_TYPE_TRANSFORM3D, c"", 0, c"", c"set_turn", c"get_turn")
+    rt.add_method(92, 2, c"get_title", c"TendonBeast.title", godot.raw.VARIANT_TYPE_STRING, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_STRING, c"")
-    rt.add_method(54, 1, c"set_title", c"TendonBeast.title", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.keep_value(53, 1, c"")
-    rt.add_property(1, c"title", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_title", c"get_title")
-    rt.add_class(2, c"TendonCat", c"TendonBeast", c"Node2D", 2, std.mem.size_of<herd.Cat>().wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0), false, functions)
-    rt.add_callback(1, 0, 2, c"_ready", c"TendonBeast._ready", 3218959716, 0, functions)
-    rt.add_method(55, 2, c"get_lives", c"TendonCat.lives", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(93, 2, c"set_title", c"TendonBeast.title", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.keep_value(92, 2, c"")
+    rt.add_property(2, c"title", godot.raw.VARIANT_TYPE_STRING, c"", 0, c"", c"set_title", c"get_title")
+    rt.add_class(3, c"TendonCat", c"TendonBeast", c"Node2D", 3, std.mem.size_of<herd.Cat>().wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0), false, functions)
+    rt.add_callback(1, 0, 3, c"_ready", c"TendonBeast._ready", 3218959716, 0, functions)
+    rt.add_method(94, 3, c"get_lives", c"TendonCat.lives", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(56, 2, c"set_lives", c"TendonCat.lives", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(2, c"lives", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_lives", c"get_lives")
-    rt.add_class(3, c"TendonThing", c"Object", c"Object", 0, std.mem.size_of<herd.Thing>(), false, functions)
-    rt.add_method(57, 3, c"next", c"TendonThing.next", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(58, 3, c"get_count", c"TendonThing.count", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(95, 3, c"set_lives", c"TendonCat.lives", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(3, c"lives", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_lives", c"get_lives")
+    rt.add_class(4, c"TendonThing", c"Object", c"Object", 0, std.mem.size_of<herd.Thing>(), false, functions)
+    rt.add_method(96, 4, c"next", c"TendonThing.next", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(97, 4, c"get_count", c"TendonThing.count", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(59, 3, c"set_count", c"TendonThing.count", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(3, c"count", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_count", c"get_count")
-    rt.add_class(4, c"TendonTally", c"RefCounted", c"RefCounted", 0, std.mem.size_of<herd.Tally>(), false, functions)
-    rt.add_method(60, 4, c"next", c"TendonTally.next", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(61, 4, c"get_count", c"TendonTally.count", godot.raw.VARIANT_TYPE_INT, c"", plain)
-    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(62, 4, c"set_count", c"TendonTally.count", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_method(98, 4, c"set_count", c"TendonThing.count", godot.raw.VARIANT_TYPE_NIL, c"", plain)
     rt.add_property(4, c"count", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_count", c"get_count")
-    rt.add_class(5, c"TendonHum", c"AudioStreamPlayback", c"AudioStreamPlayback", 0, std.mem.size_of<herd.Hum>(), false, functions)
-    rt.set_apart(5)
-    rt.add_callback(2, 2, 5, c"_mix", c"TendonHum._mix", 925936155, 8, functions)
+    rt.add_class(5, c"TendonTally", c"RefCounted", c"RefCounted", 0, std.mem.size_of<herd.Tally>(), false, functions)
+    rt.add_method(99, 5, c"next", c"TendonTally.next", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(100, 5, c"get_count", c"TendonTally.count", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
+    rt.add_method(101, 5, c"set_count", c"TendonTally.count", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(5, c"count", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_count", c"get_count")
+    rt.add_class(6, c"TendonHum", c"AudioStreamPlayback", c"AudioStreamPlayback", 0, std.mem.size_of<herd.Hum>(), false, functions)
+    rt.set_apart(6)
+    rt.add_callback(2, 2, 6, c"_mix", c"TendonHum._mix", 925936155, 8, functions)
     rt.open_apart(2, [])
     rt.add_argument(c"by", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(63, 5, c"louder", c"TendonHum.louder", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
+    rt.add_method(102, 6, c"louder", c"TendonHum.louder", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
     rt.add_argument(c"it", godot.raw.VARIANT_TYPE_OBJECT, c"RefCounted")
-    rt.add_method(64, 5, c"give", c"TendonHum.give", godot.raw.VARIANT_TYPE_OBJECT, c"TendonTally", functions)
-    rt.add_method(65, 5, c"get_loud", c"TendonHum.loud", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
+    rt.add_method(103, 6, c"give", c"TendonHum.give", godot.raw.VARIANT_TYPE_OBJECT, c"TendonTally", functions)
+    rt.add_method(104, 6, c"get_loud", c"TendonHum.loud", godot.raw.VARIANT_TYPE_FLOAT, c"", functions)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_FLOAT, c"")
-    rt.add_method(66, 5, c"set_loud", c"TendonHum.loud", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_property(5, c"loud", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_loud", c"get_loud")
-    rt.add_class(6, c"TendonMoody", c"Node", c"Node", 0, std.mem.size_of<herd.Moody>(), false, functions)
-    rt.add_class(7, c"TendonKeeper", c"Node", c"Node", 0, std.mem.size_of<herd.Keeper>(), false, functions)
-    rt.add_method(67, 7, c"values", c"TendonKeeper.values", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_method(105, 6, c"set_loud", c"TendonHum.loud", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_property(6, c"loud", godot.raw.VARIANT_TYPE_FLOAT, c"", 0, c"", c"set_loud", c"get_loud")
+    rt.add_class(7, c"TendonMoody", c"Node", c"Node", 0, std.mem.size_of<herd.Moody>(), false, functions)
+    rt.add_class(8, c"TendonKeeper", c"Node", c"Node", 0, std.mem.size_of<herd.Keeper>(), false, functions)
+    rt.add_method(106, 8, c"values", c"TendonKeeper.values", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
     rt.add_argument(c"beast", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(68, 7, c"same", c"TendonKeeper.same", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
-    rt.add_method(69, 7, c"family", c"TendonKeeper.family", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
-    rt.add_method(70, 7, c"others", c"TendonKeeper.others", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_method(107, 8, c"same", c"TendonKeeper.same", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_method(108, 8, c"family", c"TendonKeeper.family", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
+    rt.add_method(109, 8, c"others", c"TendonKeeper.others", godot.raw.VARIANT_TYPE_ARRAY, c"", functions)
     rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(71, 7, c"read_wrong", c"TendonKeeper.read_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(110, 8, c"read_wrong", c"TendonKeeper.read_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(72, 7, c"write_wrong", c"TendonKeeper.write_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(111, 8, c"write_wrong", c"TendonKeeper.write_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(73, 7, c"call_wrong", c"TendonKeeper.call_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(112, 8, c"call_wrong", c"TendonKeeper.call_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"other", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(74, 7, c"cat_wrong", c"TendonKeeper.cat_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(75, 7, c"read_self", c"TendonKeeper.read_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(76, 7, c"write_self", c"TendonKeeper.write_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(77, 7, c"call_self", c"TendonKeeper.call_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(78, 7, c"steps_twice", c"TendonKeeper.steps_twice", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(113, 8, c"cat_wrong", c"TendonKeeper.cat_wrong", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(114, 8, c"read_self", c"TendonKeeper.read_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(115, 8, c"write_self", c"TendonKeeper.write_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(116, 8, c"call_self", c"TendonKeeper.call_self", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(117, 8, c"steps_twice", c"TendonKeeper.steps_twice", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"beast", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(79, 7, c"visit", c"TendonKeeper.visit", godot.raw.VARIANT_TYPE_INT, c"", functions)
-    rt.add_method(80, 7, c"make_moody", c"TendonKeeper.make_moody", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(118, 8, c"visit", c"TendonKeeper.visit", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(119, 8, c"make_moody", c"TendonKeeper.make_moody", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"beast", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(81, 7, c"call_failing", c"TendonKeeper.call_failing", godot.raw.VARIANT_TYPE_INT, c"", functions)
+    rt.add_method(120, 8, c"call_failing", c"TendonKeeper.call_failing", godot.raw.VARIANT_TYPE_INT, c"", functions)
     rt.add_argument(c"beast", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(82, 7, c"read_gone", c"TendonKeeper.read_gone", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(121, 8, c"read_gone", c"TendonKeeper.read_gone", godot.raw.VARIANT_TYPE_NIL, c"", functions)
     rt.add_argument(c"beast", godot.raw.VARIANT_TYPE_OBJECT, c"Node2D")
-    rt.add_method(83, 7, c"call_failing_quietly", c"TendonKeeper.call_failing_quietly", godot.raw.VARIANT_TYPE_NIL, c"", functions)
-    rt.add_method(84, 7, c"get_steps", c"TendonKeeper.steps", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(122, 8, c"call_failing_quietly", c"TendonKeeper.call_failing_quietly", godot.raw.VARIANT_TYPE_NIL, c"", functions)
+    rt.add_method(123, 8, c"get_steps", c"TendonKeeper.steps", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(85, 7, c"set_steps", c"TendonKeeper.steps", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(7, c"steps", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_steps", c"get_steps")
-    rt.add_class(8, c"TendonLure", c"Resource", c"Resource", 0, std.mem.size_of<herd.Lure>(), false, functions)
-    rt.add_method(86, 8, c"get_power", c"TendonLure.power", godot.raw.VARIANT_TYPE_INT, c"", plain)
+    rt.add_method(124, 8, c"set_steps", c"TendonKeeper.steps", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(8, c"steps", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_steps", c"get_steps")
+    rt.add_class(9, c"TendonLure", c"Resource", c"Resource", 0, std.mem.size_of<herd.Lure>(), false, functions)
+    rt.add_method(125, 9, c"get_power", c"TendonLure.power", godot.raw.VARIANT_TYPE_INT, c"", plain)
     rt.add_argument(c"value", godot.raw.VARIANT_TYPE_INT, c"")
-    rt.add_method(87, 8, c"set_power", c"TendonLure.power", godot.raw.VARIANT_TYPE_NIL, c"", plain)
-    rt.add_property(8, c"power", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_power", c"get_power")
+    rt.add_method(126, 9, c"set_power", c"TendonLure.power", godot.raw.VARIANT_TYPE_NIL, c"", plain)
+    rt.add_property(9, c"power", godot.raw.VARIANT_TYPE_INT, c"", 0, c"", c"set_power", c"get_power")
 }
 
 @c_fn("tendon_create")
@@ -339,41 +440,46 @@ pub fn guarded_create(class: u64, notify: u8, old: u64) -> u64 {
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Nest>(m.state).write(first) }
             }
             1 => {
+                let first = herd.Shelf.new()
+                made = godot_runtime.begin_node(class, old)
+                if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Shelf>(m.state).write(first) }
+            }
+            2 => {
                 let first = herd.Beast.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Beast>(m.state).write(first) }
             }
-            2 => {
+            3 => {
                 let first = herd.Cat.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Cat>(m.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).write(first); std.ffi.MutPtr.from_raw<herd.Beast>(m.state).write(first.base) }
             }
-            3 => {
+            4 => {
                 let first = herd.Thing.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Thing>(m.state).write(first) }
             }
-            4 => {
+            5 => {
                 let first = herd.Tally.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Tally>(m.state).write(first) }
             }
-            5 => {
+            6 => {
                 let first = herd.Hum.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Hum>(m.state).write(first) }
             }
-            6 => {
+            7 => {
                 let first = herd.Moody.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Moody>(m.state).write(first) }
             }
-            7 => {
+            8 => {
                 let first = herd.Keeper.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Keeper>(m.state).write(first) }
             }
-            8 => {
+            9 => {
                 let first = herd.Lure.new()
                 made = godot_runtime.begin_node(class, old)
                 if made is .Some(m) { std.ffi.MutPtr.from_raw<herd.Lure>(m.state).write(first) }
@@ -559,12 +665,22 @@ pub fn guarded_ptrcall(userdata: u64, handle: u64, args: u64, ret: u64, node: u6
     provide { std.Unsafe } { provide { godot.raw.Calls } {
         // Read field by field: a record is 200 bytes, and copying it costs as much as a small method.
         let at = std.ffi.Ptr.from_raw<godot_runtime.MethodRecord>(userdata)
+        if at.read().job != 0 {
+            provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(at.read().runtime).user()) } { godot_runtime.start_job(at.read(), handle, args) }
+            return 1
+        }
         if at.read().open == 0 {
             godot_runtime.kept_ptrcall(at.read(), handle, args, ret)
             return 1
         }
         let e = godot_runtime.begin(at.read().runtime, at.read().class, handle, node)
         if e.open() {
+            if !godot_runtime.takes_lists(e.context, at.read(), args) {
+                let _ = e.finish()
+                e.leave()
+                godot_runtime.no_method_result(userdata, ret)
+                return 1
+            }
             provide { godot.Godot.At(e.context) } { run_method(e, at.read().id, args, ret) }
             e.leave()
         } else { godot_runtime.no_method_result(userdata, ret) }
@@ -664,6 +780,10 @@ pub fn guarded_call(userdata: u64, handle: u64, args: u64, count: i64, ret: u64,
             return 1
         }
         let m = at.read()
+        if m.job != 0 {
+            provide { godot.Godot.At(godot_runtime.Runtime.from_userdata(m.runtime).user()) } { godot_runtime.start_job_by_name(m, handle, args, count, status) }
+            return 1
+        }
         if m.open == 0 {
             godot_runtime.kept_call(m, handle, args, count, ret, status)
             return 1
@@ -710,95 +830,112 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             std.ffi.MutPtr.from_raw<herd.Nest>(e.state).write(herd.Nest { steps: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Nest>(e.state).read() })
             let _ = e.finish()
         }
+        42 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).read().steps)
+            let _ = e.finish()
+        }
         43 => {
-            godot_runtime.ret_bool(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().tame)
-            let _ = e.finish()
-        }
-        44 => {
-            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { tame: godot_runtime.arg_bool(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
-            let _ = e.finish()
-        }
-        45 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().age)
-            let _ = e.finish()
-        }
-        46 => {
-            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { age: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
-            let _ = e.finish()
-        }
-        47 => {
-            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().speed)
-            let _ = e.finish()
-        }
-        48 => {
-            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { speed: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
-            let _ = e.finish()
-        }
-        49 => {
-            godot_runtime.ret_plain<godot.Vector2>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().den)
-            let _ = e.finish()
-        }
-        50 => {
-            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { den: godot_runtime.arg_plain<godot.Vector2>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
-            let _ = e.finish()
-        }
-        51 => {
-            godot_runtime.ret_plain<godot.Transform3D>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().turn)
-            let _ = e.finish()
-        }
-        52 => {
-            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { turn: godot_runtime.arg_plain<godot.Transform3D>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
-            let _ = e.finish()
-        }
-        55 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).read().lives)
-            let _ = e.finish()
-        }
-        56 => {
-            std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).write(herd.Cat { lives: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).read() })
-            let _ = e.finish()
-        }
-        58 => {
-            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Thing>(e.state).read().count)
+            std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(herd.Shelf { steps: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).read() })
             let _ = e.finish()
         }
         59 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            let given = godot_runtime.take_job(e, 0, godot_runtime.arg_plain<i64>(args, 0))
+            if given != 0 {
+                herd.Shelf.label_done(mut s, me, [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_list(e, given, 0, c"4:String")], godot_runtime.arg_plain_list<godot.Vector2>(e, given, 1, c"5:Vector2"))
+            }
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        82 => {
+            godot_runtime.ret_bool(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().tame)
+            let _ = e.finish()
+        }
+        83 => {
+            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { tame: godot_runtime.arg_bool(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
+            let _ = e.finish()
+        }
+        84 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().age)
+            let _ = e.finish()
+        }
+        85 => {
+            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { age: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
+            let _ = e.finish()
+        }
+        86 => {
+            godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().speed)
+            let _ = e.finish()
+        }
+        87 => {
+            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { speed: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
+            let _ = e.finish()
+        }
+        88 => {
+            godot_runtime.ret_plain<godot.Vector2>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().den)
+            let _ = e.finish()
+        }
+        89 => {
+            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { den: godot_runtime.arg_plain<godot.Vector2>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
+            let _ = e.finish()
+        }
+        90 => {
+            godot_runtime.ret_plain<godot.Transform3D>(ret, std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read().turn)
+            let _ = e.finish()
+        }
+        91 => {
+            std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(herd.Beast { turn: godot_runtime.arg_plain<godot.Transform3D>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Beast>(e.state).read() })
+            let _ = e.finish()
+        }
+        94 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).read().lives)
+            let _ = e.finish()
+        }
+        95 => {
+            std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).write(herd.Cat { lives: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).read() })
+            let _ = e.finish()
+        }
+        97 => {
+            godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Thing>(e.state).read().count)
+            let _ = e.finish()
+        }
+        98 => {
             std.ffi.MutPtr.from_raw<herd.Thing>(e.state).write(herd.Thing { count: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Thing>(e.state).read() })
             let _ = e.finish()
         }
-        61 => {
+        100 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Tally>(e.state).read().count)
             let _ = e.finish()
         }
-        62 => {
+        101 => {
             std.ffi.MutPtr.from_raw<herd.Tally>(e.state).write(herd.Tally { count: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Tally>(e.state).read() })
             let _ = e.finish()
         }
-        65 => {
+        104 => {
             e.hold()
             godot_runtime.ret_plain<f64>(ret, std.ffi.MutPtr.from_raw<herd.Hum>(e.state).read().loud)
             e.let_go()
             let _ = e.finish()
         }
-        66 => {
+        105 => {
             e.hold()
             std.ffi.MutPtr.from_raw<herd.Hum>(e.state).write(herd.Hum { loud: godot_runtime.arg_plain<f64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Hum>(e.state).read() })
             e.let_go()
             let _ = e.finish()
         }
-        84 => {
+        123 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).read().steps)
             let _ = e.finish()
         }
-        85 => {
+        124 => {
             std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(herd.Keeper { steps: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).read() })
             let _ = e.finish()
         }
-        86 => {
+        125 => {
             godot_runtime.ret_plain<i64>(ret, std.ffi.MutPtr.from_raw<herd.Lure>(e.state).read().power)
             let _ = e.finish()
         }
-        87 => {
+        126 => {
             std.ffi.MutPtr.from_raw<herd.Lure>(e.state).write(herd.Lure { power: godot_runtime.arg_plain<i64>(args, 0), ..std.ffi.MutPtr.from_raw<herd.Lure>(e.state).read() })
             let _ = e.finish()
         }
@@ -881,103 +1018,229 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Nest>(e.state).write(s) }
         }
         21 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Bool { value: x } for x in herd.Shelf.same_flags(mut s, me, [match x { .Bool { value } => value, _ => godot.never<bool>() } for x in godot_runtime.arg_list(e, args, 0, c"1:bool")])], c"1:bool")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        22 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain_list<i64>(e, ret, herd.Shelf.same_marks(mut s, me, godot_runtime.arg_plain_list<i64>(e, args, 0, c"2:int")), c"2:int")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        23 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain_list<f64>(e, ret, herd.Shelf.same_parts(mut s, me, godot_runtime.arg_plain_list<f64>(e, args, 0, c"3:float")), c"3:float")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        24 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Text { value: x.clone() } for x in herd.Shelf.same_words(mut s, me, [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_list(e, args, 0, c"4:String")])], c"4:String")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        25 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain_list<godot.Vector2>(e, ret, herd.Shelf.same_spots(mut s, me, godot_runtime.arg_plain_list<godot.Vector2>(e, args, 0, c"5:Vector2")), c"5:Vector2")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        26 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain_list<godot.Transform3D>(e, ret, herd.Shelf.same_turns(mut s, me, godot_runtime.arg_plain_list<godot.Transform3D>(e, args, 0, c"18:Transform3D")), c"18:Transform3D")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        27 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.PackedInt64Array { value: x.clone() } for x in herd.Shelf.same_packs(mut s, me, [match x { .PackedInt64Array { value } => value.clone(), _ => { assert false; [] } } for x in godot_runtime.arg_list(e, args, 0, c"31:PackedInt64Array")])], c"31:PackedInt64Array")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        28 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Array { value: x.clone() } for x in herd.Shelf.same_rows(mut s, me, [match x { .Array { value } => value.clone(), _ => { assert false; [] } } for x in godot_runtime.arg_list(e, args, 0, c"28:Array")])], c"28:Array")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        29 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Dictionary { value: x.clone() } for x in herd.Shelf.same_books(mut s, me, [match x { .Dictionary { value } => value.clone(), _ => { assert false; godot.Dictionary.new() } } for x in godot_runtime.arg_list(e, args, 0, c"27:Dictionary")])], c"27:Dictionary")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        30 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in stay_all_TendonCat(herd.Shelf.same_friends(mut s, me, [godot.Node2D.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_list(e, args, 0, c"24:TendonCat")]), c"Shelf.same_friends")], c"24:TendonCat")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        31 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in herd.Shelf.same_nodes(mut s, me, [godot.Node.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_list(e, args, 0, c"24:Node")])], c"24:Node")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        32 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in stay_all_TendonLure(herd.Shelf.same_lures(mut s, me, [godot.Resource.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_list(e, args, 0, c"24:TendonLure")]), c"Shelf.same_lures")], c"24:TendonLure")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        33 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in herd.Shelf.same_any(mut s, me, [godot.Object.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_list(e, args, 0, c"24:Object")])], c"24:Object")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        34 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_text(e, ret, herd.Shelf.tidy(mut s, me, object_TendonShelf(godot_runtime.arg_object(e, args, 0)), object_TendonCat(godot_runtime.arg_object(e, args, 1))))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        35 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Shelf.tell(mut s, me, [godot.Node2D.from_id(match x { .Object { value } => value.instance_id(), _ => 0 }) for x in godot_runtime.arg_list(e, args, 0, c"24:TendonCat")])
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        36 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_plain<i64>(ret, herd.Shelf.count(mut s, me, godot_runtime.arg_plain_list<i64>(e, args, 0, c"2:int")))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        37 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Shelf.start(mut s, me, godot_runtime.arg_plain_list<f64>(e, args, 0, c"3:float"))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        38 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            godot_runtime.ret_list(e, ret, [godot.Variant.Object { value: godot.Object.from_id(x.instance_id()) } for x in stay_all_TendonCat(herd.Shelf.give_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))), c"Shelf.give_wrong")], c"24:TendonCat")
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        39 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Shelf.set_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        40 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Shelf.tell_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        41 => {
+            let s = std.ffi.Ptr.from_raw<herd.Shelf>(e.state).read()
+            let me = godot.Node2D.from_id(e.object_id)
+            herd.Shelf.ask_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
+            if e.finish() { std.ffi.MutPtr.from_raw<herd.Shelf>(e.state).write(s) }
+        }
+        60 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_bool(ret, herd.Beast.same_bool(mut s, me, godot_runtime.arg_bool(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        22 => {
+        61 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Beast.same_whole(mut s, me, godot_runtime.arg_plain<i64>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        23 => {
+        62 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<f64>(ret, herd.Beast.same_part(mut s, me, godot_runtime.arg_plain<f64>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        24 => {
+        63 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, herd.Beast.same_text(mut s, me, godot_runtime.arg_text(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        25 => {
+        64 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<godot.Vector2>(ret, herd.Beast.same_place(mut s, me, godot_runtime.arg_plain<godot.Vector2>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        26 => {
+        65 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<godot.Vector2i>(ret, herd.Beast.same_cell(mut s, me, godot_runtime.arg_plain<godot.Vector2i>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        27 => {
+        66 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<godot.Color>(ret, herd.Beast.same_color(mut s, me, godot_runtime.arg_plain<godot.Color>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        28 => {
+        67 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<godot.Transform3D>(ret, herd.Beast.same_turn(mut s, me, godot_runtime.arg_plain<godot.Transform3D>(args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        29 => {
+        68 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, herd.Beast.same_list(mut s, me, godot_runtime.arg_array(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        30 => {
+        69 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_dictionary(e, ret, herd.Beast.same_book(mut s, me, godot_runtime.arg_dictionary(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        31 => {
+        70 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_items<i64>(e, ret, herd.Beast.same_numbers(mut s, me, godot_runtime.arg_items<i64>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY)), godot.raw.VARIANT_TYPE_PACKED_INT64_ARRAY)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        32 => {
+        71 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_items<godot.Vector2>(e, ret, herd.Beast.same_points(mut s, me, godot_runtime.arg_items<godot.Vector2>(e, args, 0, godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY)), godot.raw.VARIANT_TYPE_PACKED_VECTOR2_ARRAY)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        33 => {
+        72 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_texts(e, ret, herd.Beast.same_names(mut s, me, godot_runtime.arg_texts(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        34 => {
+        73 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_variant(e, ret, herd.Beast.same_any(mut s, me, godot_runtime.arg_variant(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        35 => {
+        74 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_object(e, ret, match herd.Beast.same_friend(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))) { .Some(o) => o.instance_id(), .None => 0 })
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        36 => {
+        75 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_object(e, ret, match herd.Beast.same_thing(mut s, me, object_Object(godot_runtime.arg_object(e, args, 0))) { .Some(o) => o.instance_id(), .None => 0 })
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        37 => match e.kind() {
-        2 => {
+        76 => match e.kind() {
+        3 => {
             let s = herd.Cat { base: std.ffi.Ptr.from_raw<herd.Beast>(e.state).read(), ..std.ffi.Ptr.from_raw<herd.Cat>(e.state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).read() }
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, herd.Cat.sound(mut s, me))
@@ -990,49 +1253,49 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
         }
-        38 => {
+        77 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             herd.Beast.grow(mut s, me, godot_runtime.arg_plain<i64>(args, 0))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        39 => {
+        78 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_text(e, ret, herd.Beast.eight(mut s, me, godot_runtime.arg_bool(args, 0), godot_runtime.arg_plain<i64>(args, 1), godot_runtime.arg_plain<f64>(args, 2), godot_runtime.arg_text(e, args, 3), godot_runtime.arg_plain<godot.Vector2>(args, 4), godot_runtime.arg_plain<godot.Vector2i>(args, 5), godot_runtime.arg_plain<godot.Color>(args, 6), godot_runtime.arg_plain<godot.Transform3D>(args, 7)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        40 => {
+        79 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Beast.ask_back(mut s, me, object_Node(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        41 => {
+        80 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Beast.r#fail(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        42 => {
+        81 => {
             let s = std.ffi.Ptr.from_raw<herd.Beast>(e.state).read()
             let me = godot.Node2D.from_id(e.object_id)
             herd.Beast.fail_quietly(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Beast>(e.state).write(s) }
         }
-        57 => {
+        96 => {
             let s = std.ffi.Ptr.from_raw<herd.Thing>(e.state).read()
             let me = godot.Object.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Thing.next(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Thing>(e.state).write(s) }
         }
-        60 => {
+        99 => {
             let s = std.ffi.Ptr.from_raw<herd.Tally>(e.state).read()
             let me = godot.RefCounted.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Tally.next(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Tally>(e.state).write(s) }
         }
-        63 => {
+        102 => {
             e.claim()
             let s = std.ffi.Ptr.from_raw<herd.Hum>(e.state).read()
             godot_runtime.ret_plain<f64>(ret, herd.Hum.louder(mut s, godot_runtime.arg_plain<f64>(args, 0)))
@@ -1040,7 +1303,7 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             e.unclaim()
             e.done()
         }
-        64 => {
+        103 => {
             e.claim()
             let s = std.ffi.Ptr.from_raw<herd.Hum>(e.state).read()
             godot_runtime.ret_object(e, ret, match stay_TendonTally(herd.Hum.give(mut s, object_RefCounted(godot_runtime.arg_object(e, args, 0))), c"Hum.give") { .Some(o) => o.instance_id(), .None => 0 })
@@ -1048,103 +1311,103 @@ priv fn run_method(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) ne
             e.unclaim()
             e.done()
         }
-        67 => {
+        106 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, herd.Keeper.values(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        68 => {
+        107 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, herd.Keeper.same(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        69 => {
+        108 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, herd.Keeper.family(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        70 => {
+        109 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_array(e, ret, herd.Keeper.others(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        71 => {
+        110 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.read_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        72 => {
+        111 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.write_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        73 => {
+        112 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.call_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        74 => {
+        113 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.cat_wrong(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        75 => {
+        114 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.read_self(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        76 => {
+        115 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.write_self(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        77 => {
+        116 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.call_self(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        78 => {
+        117 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Keeper.steps_twice(mut s, me))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        79 => {
+        118 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Keeper.visit(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        80 => {
+        119 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.make_moody(mut s, me)
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        81 => {
+        120 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             godot_runtime.ret_plain<i64>(ret, herd.Keeper.call_failing(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0))))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        82 => {
+        121 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.read_gone(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
             if e.finish() { std.ffi.MutPtr.from_raw<herd.Keeper>(e.state).write(s) }
         }
-        83 => {
+        122 => {
             let s = std.ffi.Ptr.from_raw<herd.Keeper>(e.state).read()
             let me = godot.Node.from_id(e.object_id)
             herd.Keeper.call_failing_quietly(mut s, me, object_Node2D(godot_runtime.arg_object(e, args, 0)))
@@ -1180,83 +1443,91 @@ pub fn ptrcall_plain(userdata: u64, handle: u64, args: u64, ret: u64) {
                 std.ffi.store_unchecked<herd.Nest>(state, herd.Nest { steps: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Nest>(state) })
                 return
             }
+            if m.id == 42 {
+                std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Shelf>(state).steps)
+                return
+            }
             if m.id == 43 {
+                std.ffi.store_unchecked<herd.Shelf>(state, herd.Shelf { steps: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Shelf>(state) })
+                return
+            }
+            if m.id == 82 {
                 std.ffi.store_unchecked<bool>(ret, std.ffi.load_unchecked<herd.Beast>(state).tame)
                 return
             }
-            if m.id == 44 {
+            if m.id == 83 {
                 std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { tame: std.ffi.load_unchecked<u8>(std.ffi.load_unchecked<u64>(args)) != 0, ..std.ffi.load_unchecked<herd.Beast>(state) })
                 return
             }
-            if m.id == 45 {
+            if m.id == 84 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Beast>(state).age)
                 return
             }
-            if m.id == 46 {
+            if m.id == 85 {
                 std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { age: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Beast>(state) })
                 return
             }
-            if m.id == 47 {
+            if m.id == 86 {
                 std.ffi.store_unchecked<f64>(ret, std.ffi.load_unchecked<herd.Beast>(state).speed)
                 return
             }
-            if m.id == 48 {
+            if m.id == 87 {
                 std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { speed: std.ffi.load_unchecked<f64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Beast>(state) })
                 return
             }
-            if m.id == 49 {
+            if m.id == 88 {
                 std.ffi.store_unchecked<godot.Vector2>(ret, std.ffi.load_unchecked<herd.Beast>(state).den)
                 return
             }
-            if m.id == 50 {
+            if m.id == 89 {
                 std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { den: std.ffi.load_unchecked<godot.Vector2>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Beast>(state) })
                 return
             }
-            if m.id == 51 {
+            if m.id == 90 {
                 std.ffi.store_unchecked<godot.Transform3D>(ret, std.ffi.load_unchecked<herd.Beast>(state).turn)
                 return
             }
-            if m.id == 52 {
+            if m.id == 91 {
                 std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { turn: std.ffi.load_unchecked<godot.Transform3D>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Beast>(state) })
                 return
             }
-            if m.id == 55 {
+            if m.id == 94 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).lives)
                 return
             }
-            if m.id == 56 {
+            if m.id == 95 {
                 std.ffi.store_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0), herd.Cat { lives: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)) })
                 return
             }
-            if m.id == 58 {
+            if m.id == 97 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Thing>(state).count)
                 return
             }
-            if m.id == 59 {
+            if m.id == 98 {
                 std.ffi.store_unchecked<herd.Thing>(state, herd.Thing { count: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Thing>(state) })
                 return
             }
-            if m.id == 61 {
+            if m.id == 100 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Tally>(state).count)
                 return
             }
-            if m.id == 62 {
+            if m.id == 101 {
                 std.ffi.store_unchecked<herd.Tally>(state, herd.Tally { count: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Tally>(state) })
                 return
             }
-            if m.id == 84 {
+            if m.id == 123 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Keeper>(state).steps)
                 return
             }
-            if m.id == 85 {
+            if m.id == 124 {
                 std.ffi.store_unchecked<herd.Keeper>(state, herd.Keeper { steps: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Keeper>(state) })
                 return
             }
-            if m.id == 86 {
+            if m.id == 125 {
                 std.ffi.store_unchecked<i64>(ret, std.ffi.load_unchecked<herd.Lure>(state).power)
                 return
             }
-            if m.id == 87 {
+            if m.id == 126 {
                 std.ffi.store_unchecked<herd.Lure>(state, herd.Lure { power: std.ffi.load_unchecked<i64>(std.ffi.load_unchecked<u64>(args)), ..std.ffi.load_unchecked<herd.Lure>(state) })
                 return
             }
@@ -1293,61 +1564,67 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 43 {
+                if m.id == 42 {
+                    std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Shelf>(state).steps)
+                    Guarded.convert(convert, ret, m.cell)
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+                if m.id == 82 {
                     std.ffi.store_unchecked<bool>(m.cell, std.ffi.load_unchecked<herd.Beast>(state).tame)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 45 {
+                if m.id == 84 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Beast>(state).age)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 47 {
+                if m.id == 86 {
                     std.ffi.store_unchecked<f64>(m.cell, std.ffi.load_unchecked<herd.Beast>(state).speed)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 49 {
+                if m.id == 88 {
                     std.ffi.store_unchecked<godot.Vector2>(m.cell, std.ffi.load_unchecked<herd.Beast>(state).den)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 51 {
+                if m.id == 90 {
                     std.ffi.store_unchecked<godot.Transform3D>(m.cell, std.ffi.load_unchecked<herd.Beast>(state).turn)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 55 {
+                if m.id == 94 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)).lives)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 58 {
+                if m.id == 97 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Thing>(state).count)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 61 {
+                if m.id == 100 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Tally>(state).count)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 84 {
+                if m.id == 123 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Keeper>(state).steps)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 86 {
+                if m.id == 125 {
                     std.ffi.store_unchecked<i64>(m.cell, std.ffi.load_unchecked<herd.Lure>(state).power)
                     Guarded.convert(convert, ret, m.cell)
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -1364,61 +1641,67 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 44 && kind == godot.raw.VARIANT_TYPE_BOOL && convert != 0 {
+                if m.id == 43 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                    Guarded.convert(convert, m.cell, given)
+                    std.ffi.store_unchecked<herd.Shelf>(state, herd.Shelf { steps: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Shelf>(state) })
+                    std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
+                    return
+                }
+                if m.id == 83 && kind == godot.raw.VARIANT_TYPE_BOOL && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { tame: std.ffi.load_unchecked<u8>(m.cell) != 0, ..std.ffi.load_unchecked<herd.Beast>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 46 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 85 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { age: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Beast>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 48 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
+                if m.id == 87 && kind == godot.raw.VARIANT_TYPE_FLOAT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { speed: std.ffi.load_unchecked<f64>(m.cell), ..std.ffi.load_unchecked<herd.Beast>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 50 && kind == godot.raw.VARIANT_TYPE_VECTOR2 && convert != 0 {
+                if m.id == 89 && kind == godot.raw.VARIANT_TYPE_VECTOR2 && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { den: std.ffi.load_unchecked<godot.Vector2>(m.cell), ..std.ffi.load_unchecked<herd.Beast>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 52 && kind == godot.raw.VARIANT_TYPE_TRANSFORM3D && convert != 0 {
+                if m.id == 91 && kind == godot.raw.VARIANT_TYPE_TRANSFORM3D && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Beast>(state, herd.Beast { turn: std.ffi.load_unchecked<godot.Transform3D>(m.cell), ..std.ffi.load_unchecked<herd.Beast>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 56 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 95 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0), herd.Cat { lives: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Cat>(state.wrapping_add(std.mem.size_of<herd.Beast>().wrapping_add(15) & 0xFFFF_FFFF_FFFF_FFF0)) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 59 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 98 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Thing>(state, herd.Thing { count: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Thing>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 62 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 101 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Tally>(state, herd.Tally { count: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Tally>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 85 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 124 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Keeper>(state, herd.Keeper { steps: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Keeper>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
                     return
                 }
-                if m.id == 87 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
+                if m.id == 126 && kind == godot.raw.VARIANT_TYPE_INT && convert != 0 {
                     Guarded.convert(convert, m.cell, given)
                     std.ffi.store_unchecked<herd.Lure>(state, herd.Lure { power: std.ffi.load_unchecked<i64>(m.cell), ..std.ffi.load_unchecked<herd.Lure>(state) })
                     std.ffi.store_unchecked<godot.raw.CallError>(error, godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 })
@@ -1429,6 +1712,50 @@ pub fn call_plain(userdata: u64, handle: u64, args: u64, count: i64, ret: u64, e
         let ordinary = m.ordinary_call
         if ordinary != 0 { Guarded.ordinary_call(ordinary, userdata, handle, args, count, ret, error) }
     } }
+}
+/// On one of Godot's worker threads.
+@c_fn("tendon_job")
+pub fn job(at: u64) {
+    provide { std.Unsafe } { provide { Guarded, godot_runtime.Traps, godot.raw.Calls } {
+        let calls = std.ffi.Ptr.from_raw<godot_runtime.Guarded>(at).read()
+        let done = Guarded.job(calls.first, at) != 0
+        if !done && godot_runtime.Traps.trapped(calls.trapped) != 0 {
+            godot_runtime.Traps.print_error(calls.print_error, godot_runtime.Traps.message(calls.message), calls.label, calls.label, 0, 0)
+        }
+        godot_runtime.tell(at, done)
+    } }
+}
+
+/// On the main thread again. Also after a job that trapped, so that the next one can start.
+@c_fn("tendon_job_over")
+pub fn job_over(door: u64, args: u64, count: i64, ret: u64, error: std.ffi.MutPtr<godot.raw.CallError>) {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        if !error.is_null() { error.write(godot.raw.CallError { error: godot.raw.CALL_OK, argument: 0, expected: 0 }) }
+        let .Some(rt) = godot_runtime.Runtime.behind(door) else { return }
+        if rt.user() == 0 { return }
+        provide { godot.Godot.At(rt.user()) } { rt.deliver(args) }
+    } }
+}
+
+@c_fn("tendon_guarded_job")
+pub fn guarded_job(at: u64) -> u64 {
+    provide { std.Unsafe } { provide { godot.raw.Calls } {
+        let c = godot_runtime.enter_job(at)
+        run_job(c.entered, c.which, c.args, c.ret)
+        1
+    } }
+}
+
+/// Without `godot.Godot`, because the engine belongs to the main thread.
+priv fn run_job(e: godot_runtime.Entered, which: u64, args: u64, ret: u64) needs { std.Unsafe, godot.raw.Calls } {
+    match which {
+        0 => {
+            let (r0, r1) = herd.Shelf.label(godot_runtime.arg_plain_list<f64>(e, args, 0, c"3:float"), [match x { .Text { value } => value.clone(), _ => { assert false; "" } } for x in godot_runtime.arg_list(e, args, 1, c"4:String")])
+            godot_runtime.ret_list(e, ret + 0, [godot.Variant.Text { value: x.clone() } for x in r0], c"4:String")
+            godot_runtime.ret_plain_list<godot.Vector2>(e, ret + 64, r1, c"5:Vector2")
+        }
+        _ => {}
+    }
 }
 priv fn object_TendonCat(id: u64) -> Option<godot.Node2D> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node2D.from_id(id)) } }
 
@@ -1441,6 +1768,8 @@ priv fn object_TendonTally(id: u64) -> Option<godot.RefCounted> needs { std.Unsa
 priv fn object_TendonThing(id: u64) -> Option<godot.Object> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Object.from_id(id)) } }
 
 priv fn object_Node2D(id: u64) -> Option<godot.Node2D> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node2D.from_id(id)) } }
+
+priv fn object_TendonShelf(id: u64) -> Option<godot.Node2D> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Node2D.from_id(id)) } }
 
 priv fn object_Object(id: u64) -> Option<godot.Object> needs { std.Unsafe } { if id == 0 { .None } else { .Some(godot.Object.from_id(id)) } }
 
@@ -1471,4 +1800,14 @@ priv fn stay_TendonTally(o: Option<godot.RefCounted>, what: std.ffi.CStr) -> Opt
 priv fn stay_TendonThing(o: Option<godot.Object>, what: std.ffi.CStr) -> Option<godot.Object> needs { godot.Godot } {
     if o is .Some(it) { it.must_stay("TendonThing", what) }
     o
+}
+
+priv fn stay_all_TendonCat(list: Vec<godot.Node2D>, what: std.ffi.CStr) -> Vec<godot.Node2D> needs { godot.Godot } {
+    for x in list { x.as_object().must_stay("TendonCat", what) }
+    list.clone()
+}
+
+priv fn stay_all_TendonLure(list: Vec<godot.Resource>, what: std.ffi.CStr) -> Vec<godot.Resource> needs { godot.Godot } {
+    for x in list { x.as_object().must_stay("TendonLure", what) }
+    list.clone()
 }

@@ -74,6 +74,18 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 - Packed arrays cross in blocks of 64 items, and a list goes into a property without a second copy. An `Array` crosses one item at a time, so it costs far more per item.
 - `Object.property_len`, `property_item` and `property_entry` read a part of a list in a property. They look it up each time and copy only what they return, so Blood never holds a list that a script could change or free. One item took about 0.8 µs on Windows, whatever the length, and copying an `Array` of 100,000 numbers 3.7 ms. Reading most of a list is faster with a copy.
 - A null object in a typed array is a handle that is not alive.
+- In nodes.json, `Array[int]` names what an array holds. Godot only checks that it gets an array, for a typed call too, so the runtime
+  looks at the items before the game's code runs, by Godot's own rule for converting values. Godot's own setters do the same,
+  but leave the property empty if an item doesn't fit. Ours keeps the old value.
+- In a method, numbers and value types go straight between Godot's array and the `Vec`. 10,000 numbers in and out took 0.13 ms on
+  Windows, 0.31 ms as a plain `Array` and 0.01 ms as a packed array. Other items cross one at a time, as in an `Array`, and for
+  objects the class is checked too: 2.9 ms for 10,000 of the game's own.
+- Such a property always holds an array with that type. One that has it already is shared, any other one copied.
+- A script's function that wants an `Array[int]` refuses a plain array from a signal. So `emit_signal` gives lists their types on the way.
+  Emitting in another way, such as `call_deferred("emit_signal", ...)`, doesn't.
+- A job gets a copy of its own. Godot shares arrays, and a script could change one while the worker reads it.
+- A scene only stores the nodes in an array if the property describes it as a script does, with `PROPERTY_HINT_TYPE_STRING`. With
+  `PROPERTY_HINT_ARRAY_TYPE`, which Godot's own classes use, they were lost when the scene was saved or exported.
 - An array or dictionary that contains itself has no copy. Reading one is refused, and so is nesting more than 100 deep.
 - Like with text, a call refused halfway leaves its copy allocated.
 
@@ -105,6 +117,6 @@ They cross as copies: a packed array is a `Vec` of its items, an `Array` a `Vec<
 ## Not supported yet
 
 - 16 methods that return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists every method left out and why.
-- `Variant` and typed arrays as the type of a property. Use `Array`.
+- `Variant` as the type of a property, and typed dictionaries. Use `Array` and `Dictionary`.
 - Using a Blood object on another thread after the main thread has.
 - `StringName` and `NodePath` in a Blood method; take a `String` instead. `Callable` and `Signal` too, for which there is no way around yet.

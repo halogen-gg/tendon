@@ -29,12 +29,15 @@ pub const SUPPORT: str = """
         own_object: u64
         /// Address of the `Lists`, or 0 if no class keeps any.
         lists: u64
+        /// Address of the first `TypedSignal`, or 0.
+        signals: u64
     }
 
     /// Where `Context.own_id` is, in words.
     const OWN_AT: u64 = 12
     /// And `Context.lists`.
     const LISTS_AT: u64 = 14
+    const SIGNALS_AT: u64 = 15
 
     /// A value whose type is only known at run time.
     pub enum Variant {
@@ -202,7 +205,7 @@ pub const SUPPORT: str = """
             free_string_name: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_STRING_NAME),
             free_node_path: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_NODE_PATH),
             free_callable: table.variant_get_ptr_destructor(raw.VARIANT_TYPE_CALLABLE),
-            own_id: 0, own_object: 0, lists: 0,
+            own_id: 0, own_object: 0, lists: 0, signals: 0,
         })
     }
 
@@ -844,6 +847,276 @@ pub const SUPPORT: str = """
         let t = context(base).table
         for i in 0..list.len() { write_variant(base, t.array_operator_index(at, i.to_i64()), list[i]) }
     }
+
+    // Arrays that say what they hold. `holds` is the address of text in C from nodes.json: the number of the type, then
+    // its name, such as "2:int" or "24:Node".
+
+    /// What `misfit` gives for an array whose items all fit.
+    pub const ALL_FIT: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+    /// The number in `holds`, and where the name starts.
+    priv fn holding(holds: u64) -> (i32, u64) needs { std.Unsafe } {
+        let text = std.ffi.Ptr.from_raw<u8>(holds)
+        let kind: i32 = 0
+        let i: u64 = 0
+        while text.read_at(i) != 58 { kind = kind * 10 + text.read_at(i).to_i32() - 48; i += 1 }
+        (kind, holds + i + 1)
+    }
+
+    /// An empty array for these items at `at`, which must not hold one yet.
+    pub fn make_list(base: u64, at: u64, holds: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let (kind, name) = holding(holds)
+        make(base, at, raw.VARIANT_TYPE_ARRAY)
+        // The class, and no script.
+        let class = Context.reserve(base, 8 + raw.SIZE_VARIANT)
+        t.string_name_new_with_latin1_chars(class, if kind == raw.VARIANT_TYPE_OBJECT { name } else { c"".as_ptr() }, 0)
+        t.variant_new_nil(class + 8)
+        t.array_set_typed(at, kind, class, class + 8)
+        raw.Calls.call_ptr_destructor(context(base).free_string_name, class)
+        Context.give_back(base, class)
+    }
+
+    /// Whether Godot sees the array at `at` as one for these items.
+    pub fn is_list_of(base: u64, at: u64, holds: u64) -> bool needs { std.Unsafe, raw.Calls } {
+        let other = Context.reserve(base, 24)
+        make_list(base, other, holds)
+        word(other).write_at(1, other)
+        word(other).write_at(2, 0)
+        call_builtin(base, METHOD_SAME_TYPE, raw.VARIANT_TYPE_ARRAY, c"is_same_typed", HASH_IS_SAME_TYPED, at, other + 8, other + 16, 1)
+        let out = std.ffi.Ptr.from_raw<u8>(other + 16).read() != 0
+        end(base, other, raw.VARIANT_TYPE_ARRAY)
+        Context.give_back(base, other)
+        out
+    }
+
+    /// The place of the first item that isn't one of these and can't become one, by Godot's own rule, or `ALL_FIT`.
+    pub fn misfit(base: u64, at: u64, holds: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        if count == 0 || is_list_of(base, at, holds) { return ALL_FIT }
+        let t = context(base).table
+        let (kind, name) = holding(holds)
+        let class = Context.reserve(base, 8)
+        t.string_name_new_with_latin1_chars(class, name, 0)
+        let out = ALL_FIT
+        for i in 0..count {
+            let item = t.array_operator_index_const(at, i.to_i64())
+            let have = t.variant_get_type(item)
+            let fits = have == kind || t.variant_can_convert_strict(have, kind) != 0
+            if fits && kind == raw.VARIANT_TYPE_OBJECT {
+                // Nothing fits, and so does an object that is gone.
+                let object = object_in(t, item)
+                fits = object == 0 || extends(base, object, class)
+            }
+            if !fits { out = i; break }
+        }
+        raw.Calls.call_ptr_destructor(context(base).free_string_name, class)
+        Context.give_back(base, class)
+        out
+    }
+    /// The same for a Variant that has any kind of array.
+    pub fn misfit_in(base: u64, at: u64, holds: u64) -> u64 needs { std.Unsafe, raw.Calls } {
+        let inside = unwrap(base, at, raw.VARIANT_TYPE_ARRAY)
+        let out = misfit(base, inside, holds)
+        end(base, inside, raw.VARIANT_TYPE_ARRAY)
+        Context.give_back(base, inside)
+        out
+    }
+
+    /// Makes a Variant at `to` of the one at `from`, which fits. An object that is gone becomes nothing.
+    priv fn convert_item(base: u64, to: u64, from: u64, kind: i32) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        if kind == raw.VARIANT_TYPE_OBJECT {
+            if object_in(t, from) == 0 { t.variant_new_nil(to) } else { t.variant_new_copy(to, from) }
+            return
+        }
+        if t.variant_get_type(from) == kind { t.variant_new_copy(to, from); return }
+        // The largest value in a Variant is a Projection.
+        let value = Context.reserve(base, 64)
+        raw.Calls.call_type_from_variant_constructor_func(t.get_variant_to_type_constructor(kind), value, from)
+        raw.Calls.call_variant_from_type_constructor_func(t.get_variant_from_type_constructor(kind), to, value)
+        let cleanup = t.variant_get_ptr_destructor(kind)
+        if cleanup != 0 { raw.Calls.call_ptr_destructor(cleanup, value) }
+        Context.give_back(base, value)
+    }
+
+    /// Replaces the array at `at` with a new one for these items. All of them have to fit.
+    pub fn retype(base: u64, at: u64, holds: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let (kind, _) = holding(holds)
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        let made = Context.reserve(base, 16)
+        make_list(base, made, holds)
+        if count > 0 { resize(base, raw.VARIANT_TYPE_ARRAY, made, count) }
+        for i in 0..count {
+            // Godot has filled the new array with empty values of the type.
+            let to = t.array_operator_index(made, i.to_i64())
+            t.variant_destroy(to)
+            convert_item(base, to, t.array_operator_index_const(at, i.to_i64()), kind)
+        }
+        end(base, at, raw.VARIANT_TYPE_ARRAY)
+        word(at).write(word(made).read())
+        Context.give_back(base, made)
+    }
+    /// Gives the array in the Variant at `at` this type, unless it has it. All items have to fit.
+    pub fn retype_in(base: u64, at: u64, holds: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let inside = unwrap(base, at, raw.VARIANT_TYPE_ARRAY)
+        if is_list_of(base, inside, holds) { end(base, inside, raw.VARIANT_TYPE_ARRAY); Context.give_back(base, inside); return }
+        retype(base, inside, holds)
+        t.variant_destroy(at)
+        wrap(base, at, inside, raw.VARIANT_TYPE_ARRAY)
+    }
+
+    /// The items as this type. All of them have to fit.
+    pub fn read_list(base: u64, at: u64, holds: u64) -> Vec<Variant> needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let (kind, _) = holding(holds)
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        let out: Vec<Variant> = Vec.with_capacity(count)
+        if count == 0 { return out }
+        let note = step_into(base, at, 0)
+        for i in 0..count {
+            let item = t.array_operator_index_const(at, i.to_i64())
+            let have = t.variant_get_type(item)
+            if have == kind || have == raw.VARIANT_TYPE_NIL { out.push(read_nested(base, item, note)); continue }
+            let fitting = Context.reserve(base, raw.SIZE_VARIANT)
+            convert_item(base, fitting, item, kind)
+            out.push(read_nested(base, fitting, note))
+            t.variant_destroy(fitting)
+            Context.give_back(base, fitting)
+        }
+        Context.give_back(base, note)
+        out
+    }
+    /// Like `write_array`, for items that are of this type already.
+    pub fn write_list(base: u64, at: u64, list: Vec<Variant>, holds: u64) needs { std.Unsafe, raw.Calls } {
+        make_list(base, at, holds)
+        if list.len() == 0 { return }
+        resize(base, raw.VARIANT_TYPE_ARRAY, at, list.len())
+        let t = context(base).table
+        for i in 0..list.len() {
+            let to = t.array_operator_index(at, i.to_i64())
+            t.variant_destroy(to)
+            // An object that is gone leaves its place empty.
+            let gone = match list[i] { .Object { value } => t.object_get_instance_from_id(value.id) == 0, _ => false }
+            write_variant(base, to, if gone { Variant.Nil } else { list[i].clone() })
+        }
+    }
+
+    /// The same two for numbers and value types, without a `Variant` in Blood for each, which took nine times as long.
+    pub fn read_plain_list<T: std.Copy>(base: u64, at: u64, holds: u64) -> Vec<T> needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let count = length(base, raw.VARIANT_TYPE_ARRAY, at)
+        let out: Vec<T> = Vec.with_capacity(count)
+        if count == 0 { return out }
+        // Also turns what fits into the type.
+        let into = t.get_variant_to_type_constructor(holding(holds).0)
+        let value = Context.reserve(base, 64)
+        for i in 0..count {
+            raw.Calls.call_type_from_variant_constructor_func(into, value, t.array_operator_index_const(at, i.to_i64()))
+            out.push(std.ffi.Ptr.from_raw<T>(value).read())
+        }
+        Context.give_back(base, value)
+        out
+    }
+    pub fn write_plain_list<T: std.Copy>(base: u64, at: u64, list: Vec<T>, holds: u64) needs { std.Unsafe, raw.Calls } {
+        make_list(base, at, holds)
+        if list.len() == 0 { return }
+        resize(base, raw.VARIANT_TYPE_ARRAY, at, list.len())
+        let t = context(base).table
+        let from = t.get_variant_from_type_constructor(holding(holds).0)
+        let value = Context.reserve(base, 64)
+        for i in 0..list.len() {
+            let to = t.array_operator_index(at, i.to_i64())
+            // Godot keeps larger values elsewhere, and has made an empty one.
+            if std.mem.size_of<T>() > 16 { t.variant_destroy(to) }
+            std.ffi.MutPtr.from_raw<T>(value).write(list[i].clone())
+            raw.Calls.call_variant_from_type_constructor_func(from, to, value)
+        }
+        Context.give_back(base, value)
+    }
+
+    /// Reports which item of a list doesn't fit. `label` is the address of the function's name in C.
+    pub fn report_misfit(base: u64, place: u64, holds: u64, label: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let (_, name) = holding(holds)
+        let letters: Vec<u8> = []
+        while std.ffi.Ptr.from_raw<u8>(name).read_at(letters.len()) != 0 { letters.push(std.ffi.Ptr.from_raw<u8>(name).read_at(letters.len())) }
+        let message = "This list can only hold $${std.text.from_utf8_lossy(letters)}, but the item at index $$place is something else"
+        let at = Context.reserve(base, message.len() + 1)
+        for k in 0..message.len() { std.ffi.MutPtr.from_raw<u8>(at).write_at(k, message.byte(k)) }
+        std.ffi.MutPtr.from_raw<u8>(at).write_at(message.len(), 0)
+        t.print_error(at, label, c"api.blood".as_ptr(), 0, 0)
+        Context.give_back(base, at)
+    }
+
+    /// A signal with lists that say what they hold. The runtime makes these.
+    @repr(C)
+    @derive(Copy)
+    pub struct TypedSignal {
+        next: u64
+        /// Address of the class's name as a `StringName`, or 0 once the class is gone.
+        class: u64
+        /// The signal's name in C.
+        name: u64
+        /// For each argument what its list holds, or 0.
+        holds: [u64; 8]
+    }
+    pub fn Context.add_signal(base: u64, at: u64) needs { std.Unsafe } {
+        std.ffi.MutPtr.from_raw<TypedSignal>(at).write(TypedSignal { next: context(base).signals, ..std.ffi.Ptr.from_raw<TypedSignal>(at).read() })
+        word(base).write_at(SIGNALS_AT, at)
+    }
+
+    /// The class whose name is at `class` is gone.
+    pub fn Context.end_signals(base: u64, class: u64) needs { std.Unsafe } {
+        let at = context(base).signals
+        while at != 0 {
+            let s = std.ffi.MutPtr.from_raw<TypedSignal>(at)
+            at = s.read().next
+            if s.read().class == class { s.write(TypedSignal { class: 0, ..s.read() }) }
+        }
+    }
+    pub fn Context.forget_signals(base: u64) needs { std.Unsafe, raw.Calls } {
+        let at = context(base).signals
+        word(base).write_at(SIGNALS_AT, 0)
+        while at != 0 {
+            let next = std.ffi.Ptr.from_raw<TypedSignal>(at).read().next
+            context(base).table.mem_free2(at, 0)
+            at = next
+        }
+    }
+
+    priv fn is_same_text(text: str, other: u64) -> bool needs { std.Unsafe } {
+        let bytes = std.ffi.Ptr.from_raw<u8>(other)
+        for i in 0..text.len() { if bytes.read_at(i) != text.byte(i) { return false } }
+        bytes.read_at(text.len()) == 0
+    }
+    /// Gives the lists of a signal the types that nodes.json names. A function that wants a type refuses any other list.
+    /// `values` are the arguments of `emit_signal`, of which the first one is the name.
+    priv fn type_signal(base: u64, object: u64, signal: str, values: u64, count: u64) needs { std.Unsafe, raw.Calls } {
+        let t = context(base).table
+        let at = context(base).signals
+        while at != 0 {
+            let s = std.ffi.Ptr.from_raw<TypedSignal>(at).read()
+            at = s.next
+            if s.class == 0 || !is_same_text(signal, s.name) || !extends(base, object, s.class) { continue }
+            for i in 1..count {
+                if i > 8 || s.holds[i - 1] == 0 { continue }
+                let value = values + i * raw.SIZE_VARIANT
+                if t.variant_can_convert_strict(t.variant_get_type(value), raw.VARIANT_TYPE_ARRAY) == 0 { continue }
+                let place = misfit_in(base, value, s.holds[i - 1])
+                if place != ALL_FIT {
+                    report_misfit(base, place, s.holds[i - 1], s.name)
+                    for k in 0..count { t.variant_destroy(values + k * raw.SIZE_VARIANT) }
+                    assert false
+                }
+                retype_in(base, value, s.holds[i - 1])
+            }
+            return
+        }
+    }
+
     pub fn read_dictionary(base: u64, at: u64, above: u64) -> Dictionary needs { std.Unsafe, raw.Calls } {
         let out: Vec<DictionaryEntry> = []
         let note = step_into(base, at, above)
@@ -1091,6 +1364,7 @@ pub const SUPPORT: str = """
                 word(frame).write_at(i, values + i * size)
                 write_variant(base, values + i * size, if i < first.len() { first[i] } else { more[i - first.len()] })
             }
+            if method == METHOD_EMIT && context(base).signals != 0 { match first[0] { .Text { value } => type_signal(base, object, value, values, count), _ => {} } }
             let c = context(base)
             word(base).write_at(4, c.calls + 1)
             c.table.object_method_bind_call(b, object, frame, count.to_i64(), out, std.ffi.MutPtr.from_raw<raw.CallError>(error))

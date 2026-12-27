@@ -13,3 +13,9 @@ cat = NodePath("Cat")
 lure = SubResource("lure")
 
 [node name="Cat" type="TendonCat" parent="Nest"]
+
+[node name="Shelf" type="TendonShelf" parent="." node_paths=PackedStringArray("friends")]
+marks = Array[int]([1, 2])
+parts = [1, 2.0]
+friends = [NodePath("../Nest/Cat")]
+lures = Array[TendonLure]([SubResource("lure")])

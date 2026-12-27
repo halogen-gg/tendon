@@ -25,7 +25,7 @@ compiler.
   every value that goes in and out. Godot itself calls 185 of them in our tests. The others, such as
   a whole text server or physics engine, have never run inside Godot, so tell us how it goes.
 - The methods and properties of your own classes can't have the types `StringName`, `NodePath`, `Callable`, `Signal` or
-  a typed array, and a property can't be a `Variant`. Use `String` or `Array`. 16 of Godot's own methods are left out,
+  a typed dictionary, and a property can't be a `Variant`. Use `String`, `Dictionary` or `Array`. 16 of Godot's own methods are left out,
   mostly because they return a `Callable` or use a `Signal` or a raw pointer. `sdk/generated/manifest.json` lists them
   and says why.
 - Blood code in a game can't call C or C++ code. Put that into an extension of its own, and use its classes by name.
@@ -49,8 +49,8 @@ compiler.
   [ask for it](getting-started.md#in-the-editor).
 - An open editor can [load a new build](getting-started.md#building-while-the-editor-is-open), but a running game
   can't.
-- Arrays and dictionaries are copied on every call. Packed arrays are quick to copy. A large `Array` or `Dictionary`
-  costs time, unless you [ask for one entry](getting-started.md#text-lists-and-objects-as-properties).
+- Arrays and dictionaries are copied on every call. Packed arrays are quick to copy. A large `Array` or `Dictionary`,
+  also one that says what it holds, costs time, unless you [ask for one entry](getting-started.md#text-lists-and-objects-as-properties).
 - Up to 1.6.0, a game for Windows needs `VCRUNTIME140.dll` on the player's computer, from Microsoft's Visual C++ Redistributable.
   Many computers have it already, but it isn't part of Windows. Games built with a later version don't need it.
 - Exported libraries aren't signed, so Windows may warn about a downloaded game.
