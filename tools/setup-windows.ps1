@@ -65,10 +65,10 @@ $ws = Join-Path $work 'ws'
 if (Test-Path $ws) { Remove-Item -Recurse -Force $ws }
 New-Item -ItemType Directory -Force "$ws\pkg" | Out-Null
 Copy-Item "$src\package.blood" $ws
-foreach ($line in Get-Content "$src\tools\bootstrap-members.txt") {
-    if ($line -and -not $line.StartsWith('#')) { Copy-Item -Recurse "$src\$line" "$ws\$line" }
-}
-[IO.File]::WriteAllText("$ws\workspace.blood", "Workspace { members: [`"std`", `"compiler`", `"pkg/*`"] }`n")
+$members = Get-Content "$src\tools\bootstrap-members.txt" | Where-Object { $_ -and -not $_.StartsWith('#') }
+foreach ($member in $members) { Copy-Item -Recurse "$src\$member" "$ws\$member" }
+$listed = ($members | ForEach-Object { '"{0}"' -f $_ }) -join ', '
+[IO.File]::WriteAllText("$ws\workspace.blood", "Workspace { members: [$listed] }`n")
 python (Join-Path $PSScriptRoot 'patch_blood.py') $ws
 Assert-Exit 'patching Blood'
 

@@ -15,10 +15,10 @@ Measurements are in docs/decisions/0003-performance.md.
 Not offered upstream yet.
 
 diff --git a/std/rt/buf.blood b/std/rt/buf.blood
-index 549b812ec5eeaba703fae357be22ce92488519b1..a2248e92d091630f6ff10ca5d4f37e04a1df3c86 100644
+index e977616..e67660a 100644
 --- a/std/rt/buf.blood
 +++ b/std/rt/buf.blood
-@@ -1809,6 +1809,82 @@ priv fn buf_alloc_class_aligned(k: u64, cap: u64, elem_size: u64, elem_align: u6
+@@ -1813,6 +1813,82 @@ priv fn buf_alloc_class_aligned(k: u64, cap: u64, elem_size: u64, elem_align: u6
      }
  }
  
@@ -101,7 +101,7 @@ index 549b812ec5eeaba703fae357be22ce92488519b1..a2248e92d091630f6ff10ca5d4f37e04
  /// [[buf_block]] when the caller has already latched `flags` via [[rt_sanitize_flags]].
  @inline
  @overflow(trap)
-@@ -1818,7 +1894,14 @@ priv fn buf_block_flags(total: u64, align: u64, flags: u64) -> u64 {
+@@ -1822,7 +1898,14 @@ priv fn buf_block_flags(total: u64, align: u64, flags: u64) -> u64 {
      // would move the trailing guard page away from the last requested byte.
      if (flags & CACHE_GUARD_ON) != 0u64 { return block_fresh_guarded(total, align) }
      let k: u64 = class_of(total);
@@ -117,7 +117,7 @@ index 549b812ec5eeaba703fae357be22ce92488519b1..a2248e92d091630f6ff10ca5d4f37e04
  }
  
  /// A block of at least `total` bytes aligned to `align`: the smallest cached class that holds it,
-@@ -1891,6 +1974,7 @@ pub fn buf_free_bytes(addr: u64, bytes: u64) {
+@@ -1895,6 +1978,7 @@ pub fn buf_free_bytes(addr: u64, bytes: u64) {
              }
          }
      } else if !slab_holds(addr) {
@@ -125,16 +125,16 @@ index 549b812ec5eeaba703fae357be22ce92488519b1..a2248e92d091630f6ff10ca5d4f37e04
          rt_host_free(addr)
      } else {
          block_release(BUF_CLASS_UNCACHED, addr, bytes, false)
-@@ -2701,6 +2785,7 @@ pub fn buf_flush() {
+@@ -2713,6 +2797,7 @@ pub fn buf_flush_caches() {
      let scrub: bool = rt_scrub_enabled();
      box_flush_16(scrub);
      for k: u64 in 0..BUF_CACHE_CLASSES { buf_flush_class(k, table, scrub) }
 +    if std.os.target_os() == 2u8 && table >= 8u64 { big_flush(table) }
      if table >= 8u64 { slab_abandon_all(table) }
      if table >= 8u64 && buf_cache_ext_unused(table) {
-         rt_free(table);
+         tls_set(TLS_BUF_EXT, 0)
 diff --git a/std/rt/buf_tests.blood b/std/rt/buf_tests.blood
-index 6755c26d9fe35accf53b3c0d6a781c948b483f0b..efa676c439896ca627365aeb15aa6eac7541b13d 100644
+index 408646c..4954f5d 100644
 --- a/std/rt/buf_tests.blood
 +++ b/std/rt/buf_tests.blood
 @@ -327,7 +327,7 @@ test "class_of and alloc_size agree across all fifteen size classes and (cap, el
@@ -146,7 +146,7 @@ index 6755c26d9fe35accf53b3c0d6a781c948b483f0b..efa676c439896ca627365aeb15aa6eac
      for k in 0..BUF_CACHE_CLASSES {
          assert alloc_size(k) == sizes[k]
          assert alloc_size(k) - BUF_GUARD_BYTES == usable[k]
-@@ -1763,6 +1763,82 @@ test "BLOOD_RT_SCRUB caches only a class-k block its own thread's slab carved" {
+@@ -1849,6 +1849,82 @@ test "BLOOD_RT_SCRUB caches only a class-k block its own thread's slab carved" {
      assert foreign && released
  }
  
@@ -230,7 +230,7 @@ index 6755c26d9fe35accf53b3c0d6a781c948b483f0b..efa676c439896ca627365aeb15aa6eac
      buf_flush()
      let host = block_fresh(32u64, 32u64)
 diff --git a/std/rt/mem.blood b/std/rt/mem.blood
-index 765afac66f51e855af31489d355f0a97b803c9c2..0aa1d2eb221a0c44d23d168c307fea2b59d43671 100644
+index 8d08b72..65342fd 100644
 --- a/std/rt/mem.blood
 +++ b/std/rt/mem.blood
 @@ -57,8 +57,9 @@ pub fn buf_cache_depth(k: u64) -> u64 {
