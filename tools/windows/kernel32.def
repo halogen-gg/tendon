@@ -43,6 +43,7 @@ EXPORTS
     GetCurrentProcessId
     GetCurrentThread
     GetCurrentThreadId
+    GetCurrentThreadStackLimits
     GetEnvironmentStringsW
     GetEnvironmentVariableW
     GetExitCodeProcess
@@ -64,6 +65,8 @@ EXPORTS
     GetNumberOfConsoleInputEvents
     GetOverlappedResult
     GetProcAddress
+    GetProcessAffinityMask
+    GetProcessGroupAffinity
     GetProcessHandleCount
     GetProcessHeap
     GetQueuedCompletionStatusEx

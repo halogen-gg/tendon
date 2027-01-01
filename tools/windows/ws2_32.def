@@ -21,7 +21,9 @@ EXPORTS
     socket
     WSACleanup
     WSAGetLastError
+    WSAGetOverlappedResult
     WSAIoctl
     WSAPoll
+    WSASend
     WSASocketW
     WSAStartup
