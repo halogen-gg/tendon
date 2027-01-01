@@ -18,7 +18,7 @@ license = "MIT"
 # contains startup files from the GCC of the machine it was linked on.
 archive = "blood-0.0.29-linux-x86_64.tar.gz"
 sha256 = "9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083"
-ir_sha256 = "3a04bff62e2b23960573ad860a938061d3f64b4e94f13b74500abc39b5ad018c"
+ir_sha256 = "ba188bf09faa678ec35fae914f90da3fc2be3df4892df13aaeda744ef32ba0a4"
 
 [blood.windows]
 # The archive only builds the patched compiler, as on Linux. binary_sha256 is the result of
