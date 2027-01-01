@@ -1,10 +1,10 @@
 # 1. Pin Blood and build it ourselves
 
-Date: 2026-12-22, moved from Blood 0.0.19 to 0.0.21 and then 0.0.22 on 2026-12-24, and to 0.0.23 on 2026-12-25
+Date: 2026-12-22, moved from Blood 0.0.19 to 0.0.21 and then 0.0.22 on 2026-12-24, to 0.0.23 on 2026-12-25, and to 0.0.29 on 2027-01-01
 
 ## Decision
 
-- Use Blood 0.0.23 at commit `f3fc22c` on both systems. We started on 0.0.19. 0.0.21 fixed ways
+- Use Blood 0.0.29 at commit `e81cbcb` on both systems. We started on 0.0.19. 0.0.21 fixed ways
   to break memory safety in Blood's ownership checker, and it has an official Windows build. 0.0.23 fixes
   loops that computed wrong results in 0.0.21 and 0.0.22. The smoke probe has one of them.
 - Use the official archives only to build our patched compiler, see [decision 3](0003-performance.md).

@@ -19,7 +19,7 @@ We make them ourselves, each time a game is built, which takes 0.1 seconds. `too
 This is the only C outside of the tests. Blood can't express a table in a section with a given name, or a function with a
 variable number of arguments. The step `inventory` allows C in this folder only.
 
-The lists have every Windows function that Blood 0.0.23's standard library names, plus those that the compiler itself uses. On
+The lists have every Windows function that Blood 0.0.29's standard library names, plus those that the compiler itself uses. On
 Windows the gate checks that all of them exist.
 
 Everything comes from libraries that are part of Windows. We tested it on Windows 11. The C functions are taken from `ucrtbase.dll`.

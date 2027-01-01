@@ -18,10 +18,10 @@ Measurements are in docs/benchmarks/README.md.
 Not offered upstream yet.
 
 diff --git a/compiler/llvm/cdylib_trap_abi_tests.blood b/compiler/llvm/cdylib_trap_abi_tests.blood
-index 73dec83..5164173 100644
+index bfae6da..7655221 100644
 --- a/compiler/llvm/cdylib_trap_abi_tests.blood
 +++ b/compiler/llvm/cdylib_trap_abi_tests.blood
-@@ -1010,6 +1010,84 @@ test "cdylib trap-free pure-leaf @export elides setjmp only when wrapper and tra
+@@ -1297,6 +1297,84 @@ test "cdylib trap-free pure-leaf @export elides setjmp only when wrapper and tra
      assert w_int.contains("setjmp")
  }
  
@@ -107,10 +107,10 @@ index 73dec83..5164173 100644
      let m = unit_empty_module()
      m.refs = [tcallee(0xD210u64), tlayout(0xD211u64), tlayout(0xD212u64)]
 diff --git a/compiler/llvm/unit/export.blood b/compiler/llvm/unit/export.blood
-index 02a39ea..226d68b 100644
+index c411562..e2ece10 100644
 --- a/compiler/llvm/unit/export.blood
 +++ b/compiler/llvm/unit/export.blood
-@@ -300,11 +300,97 @@ priv fn export_atom_target_is_trap_free(target: AtomTarget) -> bool {
+@@ -302,11 +302,97 @@ priv fn export_atom_target_is_trap_free(target: AtomTarget) -> bool {
      }
  }
  
@@ -210,7 +210,7 @@ index 02a39ea..226d68b 100644
          | BirOp.Copy { .. }
          | BirOp.MathUnary { .. }
          | BirOp.CarryArith { .. }
-@@ -322,8 +408,11 @@ priv fn export_op_is_trap_free(op: BirOp) -> bool {
+@@ -324,8 +410,11 @@ priv fn export_op_is_trap_free(op: BirOp) -> bool {
          | BirOp.ExtractEnumField { .. }
          | BirOp.TakeSlot { .. }
          | BirOp.AtomicFence { .. }
@@ -222,7 +222,7 @@ index 02a39ea..226d68b 100644
          BirOp.Unary { op: inst, .. } => export_unary_is_trap_free(inst)
          BirOp.Binary { op: inst, .. } | BirOp.LaneBinary { op: inst, .. } =>
              !bin_op_traps(inst) && !(inst is BirBinOp.Clmul)
-@@ -427,6 +516,12 @@ priv fn export_fn_is_trap_free_rec(cx: ExportTrapCtx, mut memo: AbiMemo, f: BirF
+@@ -431,6 +520,12 @@ priv fn export_fn_is_trap_free_rec(cx: ExportTrapCtx, mut memo: AbiMemo, f: BirF
              if !export_ownership_is_trap_free(inst.ownership) { return false }
              let op = inst.op
              if export_op_is_trap_free(op) { continue }
@@ -235,7 +235,7 @@ index 02a39ea..226d68b 100644
              let BirOp.Call { callee, args, .. } = op else { return false }
              if !export_call_args_trap_free(args) { return false }
              if export_def_is_runtime(m, callee, mut st.idx) { return false }
-@@ -1193,6 +1288,12 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+@@ -1194,6 +1289,12 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
          }
      }
      let bare_hook: Option<BareRuntimeHook> = bare_runtime_export_hook(syms.c_name, ctx.rt_mode, target, f.signal_safe)
@@ -248,7 +248,7 @@ index 02a39ea..226d68b 100644
      let lean_uncounted: bool = (ctx.need is ExportFrameNeed.Lean) && (ctx.steps is StepCount.Off)
      let is_framed: bool = (bare_hook is Option.None) && !f.signal_safe && !pure_leaf && !lean_uncounted
      let firewall: bool = cdylib_firewall(ctx.rt_mode, target)
-@@ -1277,11 +1378,8 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
+@@ -1278,11 +1379,8 @@ priv fn emit_export_wrapper_plan_at(m: BirModule, mut e: Emit, target: LlvmTarge
      // `EXPORT_FRAME_ARENA_SKIP` (`inttoptr(2)`) as word 4 and emits no arena enter/exit.
      if f.signal_safe || pure_leaf || lean_uncounted {
          let out: str = if firewall && !f.signal_safe {
@@ -262,10 +262,10 @@ index 02a39ea..226d68b 100644
                  push_trap_guard_reset_decl(mut e.traps, ctx.rt_mode)
                  export_trap_free_leaf(GuardedLeafSpec { header: header, allocas: t.allocas, body: st.body, ret_inst: ret_inst })
 diff --git a/std/ffi/ptr.blood b/std/ffi/ptr.blood
-index 83041a2..9405ec8 100644
+index 5f0361e..312307c 100644
 --- a/std/ffi/ptr.blood
 +++ b/std/ffi/ptr.blood
-@@ -61,6 +61,12 @@ pub fn MutPtr.write<T: std.Copy>(p: MutPtr<T>, move value: T) needs { std.Unsafe
+@@ -67,6 +67,12 @@ pub fn MutPtr.write<T: std.Copy>(p: MutPtr<T>, move value: T) needs { std.Unsafe
      std.rt.cell_store_at<T>(p.addr, move value)
  }
  
